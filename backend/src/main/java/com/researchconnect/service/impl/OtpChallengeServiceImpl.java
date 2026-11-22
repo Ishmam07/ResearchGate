@@ -3,14 +3,20 @@ package com.researchconnect.service.impl;
 
 import com.researchconnect.configs.OtpPolicyProperties;
 import com.researchconnect.entity.EmailOtpChallenge;
+import com.researchconnect.entity.PasswordResetToken;
 import com.researchconnect.entity.SignupToken;
+import com.researchconnect.entity.User;
+import com.researchconnect.enums.AccountStatus;
 import com.researchconnect.enums.AccountType;
+import com.researchconnect.enums.OtpChallengePurpose;
 import com.researchconnect.enums.OtpChallengeStatus;
 import com.researchconnect.enums.OtpVerificationOutcome;
 import com.researchconnect.enums.RateLimitBucketType;
 import com.researchconnect.exceptions.OtpFlowException;
 import com.researchconnect.repository.EmailOtpChallengeRepository;
+import com.researchconnect.repository.PasswordResetTokenRepository;
 import com.researchconnect.repository.SignupTokenRepository;
+import com.researchconnect.repository.UserRepository;
 import com.researchconnect.service.AccountEmailEligibilityService;
 import com.researchconnect.service.OtpChallengeService;
 import com.researchconnect.service.OtpCryptographyService;
@@ -18,6 +24,9 @@ import com.researchconnect.service.OtpEmailService;
 import com.researchconnect.service.RateLimitService;
 
 import jakarta.annotation.PostConstruct;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -35,6 +44,9 @@ import java.util.UUID;
 @Service
 public class OtpChallengeServiceImpl implements OtpChallengeService {
 
+    private static final Logger LOGGER =
+            LoggerFactory.getLogger(OtpChallengeServiceImpl.class);
+
     private static final List<OtpChallengeStatus> ACTIVE_STATUSES =
             List.of(
                     OtpChallengeStatus.PENDING,
@@ -50,6 +62,12 @@ public class OtpChallengeServiceImpl implements OtpChallengeService {
 
     @Autowired
     private SignupTokenRepository signupTokenRepository;
+
+    @Autowired
+    private PasswordResetTokenRepository passwordResetTokenRepository;
+
+    @Autowired
+    private UserRepository userRepository;
 
     @Autowired
     private AccountEmailEligibilityService emailEligibilityService;
@@ -84,10 +102,10 @@ public class OtpChallengeServiceImpl implements OtpChallengeService {
         validatePolicy();
 
         /*
-         * Database operations for challenge creation,
-         * verification and cleanup use an independent
-         * transaction.
+         * Challenge creation, verification and cleanup use
+         * independent database transactions.
          */
+
         transactionTemplate =
                 new TransactionTemplate(transactionManager);
 
@@ -97,45 +115,157 @@ public class OtpChallengeServiceImpl implements OtpChallengeService {
     }
 
     // ==========================================
-    // 1. REQUEST OTP
+    // 1. REQUEST SIGNUP OTP
     // ==========================================
 
     @Override
     public OtpRequestResult requestOtp(
             String email,
-            AccountType accountType,
             String clientIpAddress
     ) {
 
         validateClientIp(clientIpAddress);
 
         // Apply IP-based request limit first.
+
         enforceRateLimit(
                 RateLimitBucketType.OTP_REQUEST_IP,
                 clientIpAddress
         );
 
+        AccountEmailEligibilityService.ValidatedAccountEmail
+                validatedEmail =
+                emailEligibilityService.validateAndClassify(email);
+
         String normalizedEmail =
-                emailEligibilityService.validateAndNormalize(
-                        email,
-                        accountType
-                );
+                validatedEmail.normalizedEmail();
+
+        AccountType accountType =
+                validatedEmail.accountType();
 
         // Apply email-based request limit.
+
         enforceRateLimit(
                 RateLimitBucketType.OTP_REQUEST_EMAIL,
                 normalizedEmail
         );
 
-        PreparedOtp preparedOtp;
+        PreparedOtp preparedOtp = createPreparedOtp(
+                normalizedEmail,
+                accountType,
+                OtpChallengePurpose.SIGNUP
+        );
+
+        deliverOtp(preparedOtp);
+
+        return new OtpRequestResult(
+                preparedOtp.challengeId(),
+                preparedOtp.expiresAt(),
+                preparedOtp.resendAvailableAt()
+        );
+    }
+
+    // ==========================================
+    // 2. REQUEST PASSWORD RESET OTP
+    // ==========================================
+
+    @Override
+    public void requestPasswordResetOtp(
+            String email,
+            String clientIpAddress
+    ) {
+
+        validateClientIp(clientIpAddress);
+
+        /*
+         * Rate limiting happens before account lookup.
+         */
+
+        enforceRateLimit(
+                RateLimitBucketType.OTP_REQUEST_IP,
+                clientIpAddress
+        );
+
+        AccountEmailEligibilityService.ValidatedAccountEmail
+                validatedEmail =
+                emailEligibilityService.validateAndClassify(email);
+
+        String normalizedEmail =
+                validatedEmail.normalizedEmail();
+
+        AccountType accountType =
+                validatedEmail.accountType();
+
+        enforceRateLimit(
+                RateLimitBucketType.OTP_REQUEST_EMAIL,
+                normalizedEmail
+        );
+
+        /*
+         * Only registered and active accounts receive
+         * password-reset OTP emails.
+         *
+         * The public controller returns a generic response
+         * regardless of whether an eligible account exists.
+         */
+
+        Optional<User> optionalUser =
+                userRepository.findByEmail(normalizedEmail);
+
+        if (optionalUser.isEmpty()
+                || optionalUser.get().getAccountStatus()
+                != AccountStatus.ACTIVE) {
+
+            return;
+        }
+
+        try {
+
+            PreparedOtp preparedOtp = createPreparedOtp(
+                    normalizedEmail,
+                    accountType,
+                    OtpChallengePurpose.PASSWORD_RESET
+            );
+
+            deliverOtp(preparedOtp);
+
+        } catch (RuntimeException exception) {
+
+            /*
+             * Do not reveal account-specific challenge state
+             * or email-delivery failures in the public response.
+             *
+             * Do not log the submitted email or OTP.
+             */
+
+            LOGGER.warn(
+                    "Password-reset OTP request was not completed. "
+                            + "Failure type: {}",
+                    exception.getClass().getSimpleName()
+            );
+        }
+    }
+
+    // ==========================================
+    // 3. PREPARE A NEW OTP CHALLENGE
+    // ==========================================
+
+    private PreparedOtp createPreparedOtp(
+            String email,
+            AccountType accountType,
+            OtpChallengePurpose purpose
+    ) {
+
+        final PreparedOtp preparedOtp;
 
         try {
 
             preparedOtp = transactionTemplate.execute(
                     transactionStatus ->
                             createChallengeTransaction(
-                                    normalizedEmail,
-                                    accountType
+                                    email,
+                                    accountType,
+                                    purpose
                             )
             );
 
@@ -151,79 +281,49 @@ public class OtpChallengeServiceImpl implements OtpChallengeService {
             );
         }
 
-        /*
-         * Database transaction has committed.
-         * SMTP runs outside the database transaction.
-         */
-
-        try {
-
-            emailService.sendSignupOtp(
-                    preparedOtp.email(),
-                    preparedOtp.accountType(),
-                    preparedOtp.otp(),
-                    policy.getOtpLifetime()
-            );
-
-        } catch (RuntimeException deliveryFailure) {
-
-            try {
-
-                expirePendingChallenge(
-                        preparedOtp.challengeId()
-                );
-
-            } catch (RuntimeException cleanupFailure) {
-
-                deliveryFailure.addSuppressed(cleanupFailure);
-            }
-
-            if (deliveryFailure instanceof OtpFlowException otpException) {
-                throw otpException;
-            }
-
-            throw OtpFlowException.emailDeliveryFailed(
-                    deliveryFailure
-            );
-        }
-
-        return new OtpRequestResult(
-                preparedOtp.challengeId(),
-                preparedOtp.expiresAt(),
-                preparedOtp.resendAvailableAt()
-        );
+        return preparedOtp;
     }
 
     // ==========================================
-    // CREATE OTP CHALLENGE TRANSACTION
+    // 4. CREATE OTP CHALLENGE TRANSACTION
     // ==========================================
 
     private PreparedOtp createChallengeTransaction(
             String email,
-            AccountType accountType
+            AccountType accountType,
+            OtpChallengePurpose purpose
     ) {
 
         Instant now = clock.instant();
 
+        /*
+         * Only inspect active challenges belonging to
+         * the same email AND purpose.
+         *
+         * SIGNUP and PASSWORD_RESET remain independent.
+         */
+
         List<EmailOtpChallenge> activeChallenges =
-                challengeRepository.findActiveByEmailForUpdate(
+                challengeRepository.findActiveByEmailAndPurposeForUpdate(
                         email,
+                        purpose,
                         ACTIVE_STATUSES
                 );
 
         if (activeChallenges.size() > 1) {
 
             throw new IllegalStateException(
-                    "Multiple active OTP challenges exist for one email."
+                    "Multiple active OTP challenges exist "
+                            + "for one email and purpose."
             );
         }
 
         if (!activeChallenges.isEmpty()) {
 
-            EmailOtpChallenge existing =
-                    activeChallenges.get(0);
-
-            handleExistingChallenge(existing, now);
+            handleExistingChallenge(
+                    activeChallenges.get(0),
+                    now
+            );
         }
 
         UUID challengeId = UUID.randomUUID();
@@ -232,7 +332,8 @@ public class OtpChallengeServiceImpl implements OtpChallengeService {
                 cryptographyService.generateOtp(
                         challengeId,
                         email,
-                        accountType.name()
+                        accountType.name(),
+                        purpose
                 );
 
         Instant expiresAt = now.plus(
@@ -248,6 +349,7 @@ public class OtpChallengeServiceImpl implements OtpChallengeService {
         challenge.setId(challengeId);
         challenge.setEmail(email);
         challenge.setAccountType(accountType);
+        challenge.setPurpose(purpose);
         challenge.setOtpVerifier(generatedOtp.verifier());
         challenge.setStatus(OtpChallengeStatus.PENDING);
         challenge.setFailedAttempts((short) 0);
@@ -262,6 +364,7 @@ public class OtpChallengeServiceImpl implements OtpChallengeService {
                 challengeId,
                 email,
                 accountType,
+                purpose,
                 generatedOtp.value(),
                 expiresAt,
                 resendAvailableAt
@@ -269,7 +372,7 @@ public class OtpChallengeServiceImpl implements OtpChallengeService {
     }
 
     // ==========================================
-    // 2. HANDLE EXISTING CHALLENGE
+    // 5. HANDLE EXISTING CHALLENGE
     // ==========================================
 
     private void handleExistingChallenge(
@@ -306,63 +409,152 @@ public class OtpChallengeServiceImpl implements OtpChallengeService {
             return;
         }
 
-        if (existing.getStatus() == OtpChallengeStatus.VERIFIED) {
+        if (existing.getStatus() != OtpChallengeStatus.VERIFIED) {
+            return;
+        }
 
-            Optional<SignupToken> optionalToken =
-                    signupTokenRepository.findByChallenge_Id(
-                            existing.getId()
-                    );
+        /*
+         * Each purpose has its own authorization token type.
+         */
 
-            if (optionalToken.isEmpty()) {
+        if (existing.getPurpose() == OtpChallengePurpose.SIGNUP) {
 
-                closeChallenge(
-                        existing,
-                        OtpChallengeStatus.EXPIRED,
-                        now
-                );
+            handleExistingSignupToken(existing, now);
 
-                return;
-            }
+            return;
+        }
 
-            SignupToken token = optionalToken.get();
+        if (existing.getPurpose()
+                == OtpChallengePurpose.PASSWORD_RESET) {
 
-            if (token.getConsumedAt() != null) {
-
-                closeChallenge(
-                        existing,
-                        OtpChallengeStatus.CONSUMED,
-                        now
-                );
-
-                return;
-            }
-
-            boolean tokenStillUsable =
-                    token.getRevokedAt() == null
-                            && token.getExpiresAt().isAfter(now);
-
-            if (tokenStillUsable) {
-
-                throw OtpFlowException.alreadyVerified();
-            }
-
-            if (token.getRevokedAt() == null) {
-
-                token.setRevokedAt(now);
-
-                signupTokenRepository.save(token);
-            }
-
-            closeChallenge(
-                    existing,
-                    OtpChallengeStatus.EXPIRED,
-                    now
-            );
+            handleExistingPasswordResetToken(existing, now);
         }
     }
 
     // ==========================================
-    // CLOSE CHALLENGE
+    // 6. HANDLE EXISTING SIGNUP TOKEN
+    // ==========================================
+
+    private void handleExistingSignupToken(
+            EmailOtpChallenge challenge,
+            Instant now
+    ) {
+
+        Optional<SignupToken> optionalToken =
+                signupTokenRepository.findByChallenge_Id(
+                        challenge.getId()
+                );
+
+        if (optionalToken.isEmpty()) {
+
+            closeChallenge(
+                    challenge,
+                    OtpChallengeStatus.EXPIRED,
+                    now
+            );
+
+            return;
+        }
+
+        SignupToken token = optionalToken.get();
+
+        if (token.getConsumedAt() != null) {
+
+            closeChallenge(
+                    challenge,
+                    OtpChallengeStatus.CONSUMED,
+                    now
+            );
+
+            return;
+        }
+
+        boolean tokenStillUsable =
+                token.getRevokedAt() == null
+                        && token.getExpiresAt().isAfter(now);
+
+        if (tokenStillUsable) {
+
+            throw OtpFlowException.alreadyVerified();
+        }
+
+        if (token.getRevokedAt() == null) {
+
+            token.setRevokedAt(now);
+
+            signupTokenRepository.save(token);
+        }
+
+        closeChallenge(
+                challenge,
+                OtpChallengeStatus.EXPIRED,
+                now
+        );
+    }
+
+    // ==========================================
+    // 7. HANDLE EXISTING PASSWORD RESET TOKEN
+    // ==========================================
+
+    private void handleExistingPasswordResetToken(
+            EmailOtpChallenge challenge,
+            Instant now
+    ) {
+
+        Optional<PasswordResetToken> optionalToken =
+                passwordResetTokenRepository.findByChallenge_Id(
+                        challenge.getId()
+                );
+
+        if (optionalToken.isEmpty()) {
+
+            closeChallenge(
+                    challenge,
+                    OtpChallengeStatus.EXPIRED,
+                    now
+            );
+
+            return;
+        }
+
+        PasswordResetToken token = optionalToken.get();
+
+        if (token.getConsumedAt() != null) {
+
+            closeChallenge(
+                    challenge,
+                    OtpChallengeStatus.CONSUMED,
+                    now
+            );
+
+            return;
+        }
+
+        boolean tokenStillUsable =
+                token.getRevokedAt() == null
+                        && token.getExpiresAt().isAfter(now);
+
+        if (tokenStillUsable) {
+
+            throw OtpFlowException.alreadyVerified();
+        }
+
+        if (token.getRevokedAt() == null) {
+
+            token.setRevokedAt(now);
+
+            passwordResetTokenRepository.save(token);
+        }
+
+        closeChallenge(
+                challenge,
+                OtpChallengeStatus.EXPIRED,
+                now
+        );
+    }
+
+    // ==========================================
+    // 8. CLOSE CHALLENGE
     // ==========================================
 
     private void closeChallenge(
@@ -375,11 +567,76 @@ public class OtpChallengeServiceImpl implements OtpChallengeService {
         challenge.setClosedAt(now);
         challenge.setUpdatedAt(now);
 
-        challengeRepository.save(challenge);
+        /*
+         * Flush terminal status before inserting a replacement.
+         *
+         * V9 permits at most one active challenge per
+         * (email, purpose) pair.
+         */
+
+        challengeRepository.saveAndFlush(challenge);
     }
 
     // ==========================================
-    // 3. EMAIL DELIVERY FAILURE CLEANUP
+    // 9. OTP EMAIL DELIVERY
+    // ==========================================
+
+    private void deliverOtp(PreparedOtp preparedOtp) {
+
+        try {
+
+            if (preparedOtp.purpose()
+                    == OtpChallengePurpose.SIGNUP) {
+
+                emailService.sendSignupOtp(
+                        preparedOtp.email(),
+                        preparedOtp.accountType(),
+                        preparedOtp.otp(),
+                        policy.getOtpLifetime()
+                );
+
+            } else if (preparedOtp.purpose()
+                    == OtpChallengePurpose.PASSWORD_RESET) {
+
+                emailService.sendPasswordResetOtp(
+                        preparedOtp.email(),
+                        preparedOtp.accountType(),
+                        preparedOtp.otp(),
+                        policy.getOtpLifetime()
+                );
+
+            } else {
+
+                throw new IllegalStateException(
+                        "Unsupported OTP challenge purpose."
+                );
+            }
+
+        } catch (RuntimeException deliveryFailure) {
+
+            try {
+
+                expirePendingChallenge(
+                        preparedOtp.challengeId()
+                );
+
+            } catch (RuntimeException cleanupFailure) {
+
+                deliveryFailure.addSuppressed(cleanupFailure);
+            }
+
+            if (deliveryFailure instanceof OtpFlowException otpException) {
+                throw otpException;
+            }
+
+            throw OtpFlowException.emailDeliveryFailed(
+                    deliveryFailure
+            );
+        }
+    }
+
+    // ==========================================
+    // 10. EMAIL DELIVERY FAILURE CLEANUP
     // ==========================================
 
     private void expirePendingChallenge(UUID challengeId) {
@@ -403,7 +660,7 @@ public class OtpChallengeServiceImpl implements OtpChallengeService {
     }
 
     // ==========================================
-    // 4. VERIFY OTP
+    // 11. VERIFY SIGNUP OTP
     // ==========================================
 
     @Override
@@ -415,13 +672,6 @@ public class OtpChallengeServiceImpl implements OtpChallengeService {
 
         validateClientIp(clientIpAddress);
 
-        /*
-         * STEP 1:
-         * Consume the IP-based rate-limit bucket.
-         *
-         * This happens before acquiring the challenge row lock.
-         */
-
         enforceRateLimit(
                 RateLimitBucketType.OTP_VERIFY_IP,
                 clientIpAddress
@@ -432,27 +682,11 @@ public class OtpChallengeServiceImpl implements OtpChallengeService {
             throw OtpFlowException.challengeNotFound();
         }
 
-        /*
-         * STEP 2:
-         * Read the challenge snapshot without acquiring
-         * a pessimistic write lock.
-         *
-         * This read helps identify the email for rate limiting.
-         */
-
         EmailOtpChallenge challengeSnapshot =
                 challengeRepository.findById(challengeId)
                         .orElseThrow(
                                 OtpFlowException::challengeNotFound
                         );
-
-        /*
-         * STEP 3:
-         * Consume email-based and challenge-based limits.
-         *
-         * Each RateLimitService call commits its own
-         * REQUIRES_NEW transaction before verification starts.
-         */
 
         enforceRateLimit(
                 RateLimitBucketType.OTP_VERIFY_EMAIL,
@@ -463,13 +697,6 @@ public class OtpChallengeServiceImpl implements OtpChallengeService {
                 RateLimitBucketType.OTP_VERIFY_CHALLENGE,
                 challengeId.toString()
         );
-
-        /*
-         * STEP 4:
-         * All rate-limit transactions have completed.
-         *
-         * Start the actual challenge verification transaction.
-         */
 
         OtpVerificationResult result =
                 transactionTemplate.execute(
@@ -491,7 +718,7 @@ public class OtpChallengeServiceImpl implements OtpChallengeService {
     }
 
     // ==========================================
-    // VERIFY OTP INSIDE DATABASE TRANSACTION
+    // 12. VERIFY SIGNUP OTP TRANSACTION
     // ==========================================
 
     private OtpVerificationResult verifyOtpTransaction(
@@ -499,16 +726,21 @@ public class OtpChallengeServiceImpl implements OtpChallengeService {
             String suppliedOtp
     ) {
 
-        /*
-         * This transaction begins only after all
-         * independent rate-limit transactions finish.
-         */
-
         EmailOtpChallenge challenge =
                 challengeRepository.findByIdForUpdate(challengeId)
                         .orElseThrow(
                                 OtpFlowException::challengeNotFound
                         );
+
+        /*
+         * A password-reset challenge must never issue
+         * a signup authorization token.
+         */
+
+        if (challenge.getPurpose() != OtpChallengePurpose.SIGNUP) {
+
+            throw OtpFlowException.challengeNotFound();
+        }
 
         Instant now = clock.instant();
 
@@ -535,12 +767,13 @@ public class OtpChallengeServiceImpl implements OtpChallengeService {
             );
         }
 
-        // Verify submitted OTP against the stored HMAC verifier.
+        // Verify OTP against the stored HMAC verifier.
 
         boolean validOtp = cryptographyService.verifyOtp(
                 challenge.getId(),
                 challenge.getEmail(),
                 challenge.getAccountType().name(),
+                OtpChallengePurpose.SIGNUP,
                 suppliedOtp,
                 challenge.getOtpVerifier()
         );
@@ -596,7 +829,7 @@ public class OtpChallengeServiceImpl implements OtpChallengeService {
             );
         }
 
-        // Generate a high-entropy signup token.
+        // Generate signup authorization token.
 
         OtpCryptographyService.GeneratedSignupToken generatedToken =
                 cryptographyService.generateSignupToken();
@@ -635,7 +868,258 @@ public class OtpChallengeServiceImpl implements OtpChallengeService {
     }
 
     // ==========================================
-    // 5. ENFORCE RATE LIMIT
+    // 13. VERIFY PASSWORD RESET OTP
+    // ==========================================
+
+    @Override
+    public PasswordResetOtpVerificationResult verifyPasswordResetOtp(
+            String email,
+            String suppliedOtp,
+            String clientIpAddress
+    ) {
+
+        validateClientIp(clientIpAddress);
+
+        // Apply IP-based verification rate limit.
+
+        enforceRateLimit(
+                RateLimitBucketType.OTP_VERIFY_IP,
+                clientIpAddress
+        );
+
+        // Validate and normalize institutional email.
+
+        AccountEmailEligibilityService.ValidatedAccountEmail
+                validatedEmail =
+                emailEligibilityService.validateAndClassify(email);
+
+        String normalizedEmail =
+                validatedEmail.normalizedEmail();
+
+        // Apply email-based verification rate limit.
+
+        enforceRateLimit(
+                RateLimitBucketType.OTP_VERIFY_EMAIL,
+                normalizedEmail
+        );
+
+        /*
+         * Find only active password-reset challenges.
+         *
+         * Signup challenges must never be selected here.
+         */
+
+        Optional<EmailOtpChallenge> optionalChallenge =
+                challengeRepository
+                        .findFirstByEmailAndPurposeAndStatusInOrderByCreatedAtDesc(
+                                normalizedEmail,
+                                OtpChallengePurpose.PASSWORD_RESET,
+                                ACTIVE_STATUSES
+                        );
+
+        if (optionalChallenge.isEmpty()) {
+
+            return createPasswordResetResult(
+                    OtpVerificationOutcome.INVALID,
+                    0,
+                    null,
+                    null
+            );
+        }
+
+        EmailOtpChallenge challengeSnapshot =
+                optionalChallenge.get();
+
+        // Apply challenge-specific verification limit.
+
+        enforceRateLimit(
+                RateLimitBucketType.OTP_VERIFY_CHALLENGE,
+                challengeSnapshot.getId().toString()
+        );
+
+        PasswordResetOtpVerificationResult result =
+                transactionTemplate.execute(
+                        transactionStatus ->
+                                verifyPasswordResetOtpTransaction(
+                                        challengeSnapshot.getId(),
+                                        suppliedOtp
+                                )
+                );
+
+        if (result == null) {
+
+            throw new IllegalStateException(
+                    "Password-reset OTP verification returned no result."
+            );
+        }
+
+        return result;
+    }
+
+    // ==========================================
+    // 14. VERIFY PASSWORD RESET OTP TRANSACTION
+    // ==========================================
+
+    private PasswordResetOtpVerificationResult
+    verifyPasswordResetOtpTransaction(
+            UUID challengeId,
+            String suppliedOtp
+    ) {
+
+        EmailOtpChallenge challenge =
+                challengeRepository.findByIdForUpdate(challengeId)
+                        .orElseThrow(
+                                OtpFlowException::challengeNotFound
+                        );
+
+        /*
+         * Defensive purpose check.
+         * Only PASSWORD_RESET challenges may issue reset tokens.
+         */
+
+        if (challenge.getPurpose()
+                != OtpChallengePurpose.PASSWORD_RESET) {
+
+            return createPasswordResetResult(
+                    OtpVerificationOutcome.INVALID,
+                    0,
+                    null,
+                    null
+            );
+        }
+
+        Instant now = clock.instant();
+
+        /*
+         * Every non-pending public result is mapped to
+         * the same generic INVALID response.
+         */
+
+        if (challenge.getStatus() != OtpChallengeStatus.PENDING) {
+
+            return passwordResetResultForExistingStatus(challenge);
+        }
+
+        // Check OTP expiry.
+
+        if (!challenge.getExpiresAt().isAfter(now)) {
+
+            closeChallenge(
+                    challenge,
+                    OtpChallengeStatus.EXPIRED,
+                    now
+            );
+
+            return createPasswordResetResult(
+                    OtpVerificationOutcome.INVALID,
+                    0,
+                    null,
+                    null
+            );
+        }
+
+        // Verify submitted OTP.
+
+        boolean validOtp = cryptographyService.verifyOtp(
+                challenge.getId(),
+                challenge.getEmail(),
+                challenge.getAccountType().name(),
+                OtpChallengePurpose.PASSWORD_RESET,
+                suppliedOtp,
+                challenge.getOtpVerifier()
+        );
+
+        // Handle incorrect OTP.
+
+        if (!validOtp) {
+
+            int failedAttempts =
+                    challenge.getFailedAttempts() + 1;
+
+            challenge.setFailedAttempts(
+                    (short) failedAttempts
+            );
+
+            if (failedAttempts >= policy.getMaxFailedAttempts()) {
+
+                closeChallenge(
+                        challenge,
+                        OtpChallengeStatus.LOCKED,
+                        now
+                );
+
+            } else {
+
+                challengeRepository.save(challenge);
+            }
+
+            /*
+             * Do not reveal remaining attempts or the challenge
+             * state through the password-reset endpoint.
+             */
+
+            return createPasswordResetResult(
+                    OtpVerificationOutcome.INVALID,
+                    0,
+                    null,
+                    null
+            );
+        }
+
+        // Prevent duplicate password-reset token issuance.
+
+        if (passwordResetTokenRepository
+                .findByChallenge_Id(challenge.getId())
+                .isPresent()) {
+
+            return createPasswordResetResult(
+                    OtpVerificationOutcome.INVALID,
+                    0,
+                    null,
+                    null
+            );
+        }
+
+        // Generate separate password-reset authorization token.
+
+        OtpCryptographyService.GeneratedPasswordResetToken generatedToken =
+                cryptographyService.generatePasswordResetToken();
+
+        Instant tokenExpiresAt = now.plus(
+                policy.getPasswordResetTokenLifetime()
+        );
+
+        PasswordResetToken resetToken = new PasswordResetToken();
+
+        resetToken.setChallenge(challenge);
+        resetToken.setTokenDigest(generatedToken.digest());
+        resetToken.setIssuedAt(now);
+        resetToken.setExpiresAt(tokenExpiresAt);
+
+        // Update challenge state.
+
+        challenge.setStatus(OtpChallengeStatus.VERIFIED);
+        challenge.setVerifiedAt(now);
+        challenge.setUpdatedAt(now);
+
+        challengeRepository.save(challenge);
+        passwordResetTokenRepository.saveAndFlush(resetToken);
+
+        /*
+         * The raw token is returned only after the transaction
+         * commits. The database stores only its digest.
+         */
+
+        return createPasswordResetResult(
+                OtpVerificationOutcome.VERIFIED,
+                0,
+                generatedToken.rawToken(),
+                tokenExpiresAt
+        );
+    }
+
+    // ==========================================
+    // 15. ENFORCE RATE LIMIT
     // ==========================================
 
     private void enforceRateLimit(
@@ -658,7 +1142,7 @@ public class OtpChallengeServiceImpl implements OtpChallengeService {
     }
 
     // ==========================================
-    // 6. VALIDATE CLIENT IP
+    // 16. VALIDATE CLIENT IP
     // ==========================================
 
     private void validateClientIp(String clientIpAddress) {
@@ -672,7 +1156,7 @@ public class OtpChallengeServiceImpl implements OtpChallengeService {
     }
 
     // ==========================================
-    // 7. MAP EXISTING CHALLENGE STATUS
+    // 17. MAP EXISTING SIGNUP CHALLENGE STATUS
     // ==========================================
 
     private OtpVerificationResult resultForExistingStatus(
@@ -704,7 +1188,36 @@ public class OtpChallengeServiceImpl implements OtpChallengeService {
     }
 
     // ==========================================
-    // RESULT CREATION
+    // 18. MAP EXISTING PASSWORD RESET CHALLENGE STATUS
+    // ==========================================
+
+    private PasswordResetOtpVerificationResult
+    passwordResetResultForExistingStatus(
+            EmailOtpChallenge challenge
+    ) {
+
+        /*
+         * Do not expose whether the challenge is:
+         *
+         * - Already verified
+         * - Expired
+         * - Locked
+         * - Superseded
+         * - Consumed
+         *
+         * All failure states use the same public response.
+         */
+
+        return createPasswordResetResult(
+                OtpVerificationOutcome.INVALID,
+                0,
+                null,
+                null
+        );
+    }
+
+    // ==========================================
+    // 19. CREATE SIGNUP VERIFICATION RESULT
     // ==========================================
 
     private OtpVerificationResult createResult(
@@ -723,7 +1236,27 @@ public class OtpChallengeServiceImpl implements OtpChallengeService {
     }
 
     // ==========================================
-    // 8. VALIDATE OTP POLICY
+    // 20. CREATE PASSWORD RESET VERIFICATION RESULT
+    // ==========================================
+
+    private PasswordResetOtpVerificationResult
+    createPasswordResetResult(
+            OtpVerificationOutcome outcome,
+            int remainingAttempts,
+            String passwordResetToken,
+            Instant tokenExpiresAt
+    ) {
+
+        return new PasswordResetOtpVerificationResult(
+                outcome,
+                remainingAttempts,
+                passwordResetToken,
+                tokenExpiresAt
+        );
+    }
+
+    // ==========================================
+    // 21. VALIDATE OTP POLICY
     // ==========================================
 
     private void validatePolicy() {
@@ -754,6 +1287,15 @@ public class OtpChallengeServiceImpl implements OtpChallengeService {
             );
         }
 
+        if (policy.getPasswordResetTokenLifetime() == null
+                || policy.getPasswordResetTokenLifetime().isZero()
+                || policy.getPasswordResetTokenLifetime().isNegative()) {
+
+            throw new IllegalStateException(
+                    "Password-reset token lifetime must be positive."
+            );
+        }
+
         if (policy.getMaxFailedAttempts() < 1
                 || policy.getMaxFailedAttempts() > Short.MAX_VALUE) {
 
@@ -764,13 +1306,14 @@ public class OtpChallengeServiceImpl implements OtpChallengeService {
     }
 
     // ==========================================
-    // INTERNAL RESULT
+    // 22. INTERNAL PREPARED OTP
     // ==========================================
 
     private record PreparedOtp(
             UUID challengeId,
             String email,
             AccountType accountType,
+            OtpChallengePurpose purpose,
             String otp,
             Instant expiresAt,
             Instant resendAvailableAt

@@ -37,7 +37,6 @@ public class SignupOtpController {
         OtpChallengeService.OtpRequestResult result =
                 otpChallengeService.requestOtp(
                         request.email(),
-                        request.accountType(),
                         clientIpAddress
                 );
 
