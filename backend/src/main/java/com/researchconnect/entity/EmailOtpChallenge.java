@@ -2,6 +2,7 @@ package com.researchconnect.entity;
 
 import com.researchconnect.enums.AccountType;
 import com.researchconnect.enums.OtpChallengeStatus;
+import com.researchconnect.enums.OtpChallengePurpose;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -31,6 +32,10 @@ public class EmailOtpChallenge {
     @Enumerated(EnumType.STRING)
     @Column(name = "account_type", nullable = false, length = 20)
     private AccountType accountType;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "purpose", nullable = false, length = 30)
+    private OtpChallengePurpose purpose;
 
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)

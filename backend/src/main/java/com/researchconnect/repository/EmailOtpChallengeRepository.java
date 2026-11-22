@@ -1,7 +1,7 @@
-
 package com.researchconnect.repository;
 
 import com.researchconnect.entity.EmailOtpChallenge;
+import com.researchconnect.enums.OtpChallengePurpose;
 import com.researchconnect.enums.OtpChallengeStatus;
 
 import jakarta.persistence.LockModeType;
@@ -39,6 +39,28 @@ public interface EmailOtpChallengeRepository
             @Param("challengeId") UUID challengeId
     );
 
+    // ==========================================
+    // PURPOSE-SPECIFIC ACTIVE CHALLENGE LOOKUP
+    // ==========================================
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT challenge
+            FROM EmailOtpChallenge challenge
+            WHERE challenge.email = :email
+              AND challenge.purpose = :purpose
+              AND challenge.status IN :statuses
+            ORDER BY challenge.createdAt DESC
+            """)
+    List<EmailOtpChallenge> findActiveByEmailAndPurposeForUpdate(
+            @Param("email") String email,
+            @Param("purpose") OtpChallengePurpose purpose,
+            @Param("statuses") Collection<OtpChallengeStatus> statuses
+    );
+
+    // Retained temporarily for compatibility with the existing
+    // signup service. It will be replaced by the purpose-specific
+    // method when OtpChallengeServiceImpl is updated.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             SELECT challenge
@@ -50,5 +72,12 @@ public interface EmailOtpChallengeRepository
     List<EmailOtpChallenge> findActiveByEmailForUpdate(
             @Param("email") String email,
             @Param("statuses") Collection<OtpChallengeStatus> statuses
+    );
+
+    Optional<EmailOtpChallenge>
+    findFirstByEmailAndPurposeAndStatusInOrderByCreatedAtDesc(
+            String email,
+            OtpChallengePurpose purpose,
+            Collection<OtpChallengeStatus> statuses
     );
 }

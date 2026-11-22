@@ -16,6 +16,16 @@ public interface SignupTokenRepository
 
     Optional<SignupToken> findByTokenDigest(byte[] tokenDigest);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT token
+        FROM SignupToken token
+        WHERE token.tokenDigest = :tokenDigest
+        """)
+    Optional<SignupToken> findByTokenDigestForUpdate(
+            @Param("tokenDigest") byte[] tokenDigest
+    );
+
     Optional<SignupToken> findByChallenge_Id(UUID challengeId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

@@ -1,6 +1,6 @@
-
 package com.researchconnect.service.impl;
 
+import com.researchconnect.enums.OtpChallengePurpose;
 import com.researchconnect.service.OtpCryptographyService;
 
 import jakarta.annotation.PostConstruct;
@@ -32,14 +32,27 @@ public class OtpCryptographyServiceImpl
 
     private static final int OTP_BOUND = 1_000_000;
     private static final int CRYPTO_OUTPUT_LENGTH = 32;
-    private static final int SIGNUP_TOKEN_BYTES = 32;
+    private static final int TOKEN_BYTES = 32;
 
     /*
-     * Internal cryptographic domain identifier.
-     * Keep stable to preserve verification of existing challenges.
+     * Preserve the original signup OTP domain.
+     * This is required to verify previously generated
+     * signup OTP challenges.
      */
-    private static final String OTP_DOMAIN =
+    private static final String SIGNUP_OTP_DOMAIN =
             "researchconnect:signup-otp:v1";
+
+    /*
+     * Separate domain for password-reset OTP.
+     */
+    private static final String PASSWORD_RESET_OTP_DOMAIN =
+            "researchconnect:password-reset-otp:v1";
+
+    /*
+     * Separate digest domain for password-reset authorization tokens.
+     */
+    private static final String PASSWORD_RESET_TOKEN_DOMAIN =
+            "researchconnect:password-reset-token:v1";
 
     private static final SecureRandom SECURE_RANDOM =
             new SecureRandom();
@@ -48,6 +61,9 @@ public class OtpCryptographyServiceImpl
             Pattern.compile("^[0-9]{6}$");
 
     private static final Pattern SIGNUP_TOKEN_PATTERN =
+            Pattern.compile("^[A-Za-z0-9_-]{43}$");
+
+    private static final Pattern PASSWORD_RESET_TOKEN_PATTERN =
             Pattern.compile("^[A-Za-z0-9_-]{43}$");
 
     @Value("${researchconnect.security.otp.hmac-key:}")
@@ -71,10 +87,12 @@ public class OtpCryptographyServiceImpl
         final byte[] keyBytes;
 
         try {
+
             keyBytes = Base64.getDecoder()
                     .decode(encodedHmacKey.trim());
 
         } catch (IllegalArgumentException exception) {
+
             throw new IllegalStateException(
                     "OTP HMAC key must be valid Base64.",
                     exception
@@ -95,7 +113,9 @@ public class OtpCryptographyServiceImpl
             );
 
         } finally {
+
             Arrays.fill(keyBytes, (byte) 0);
+
             encodedHmacKey = null;
         }
     }
@@ -104,6 +124,13 @@ public class OtpCryptographyServiceImpl
     // 1. GENERATE OTP
     // ==========================================
 
+    /*
+     * Backward-compatible signup method.
+     *
+     * Existing callers continue to generate signup OTPs
+     * using the original cryptographic domain.
+     */
+
     @Override
     public GeneratedOtp generateOtp(
             UUID challengeId,
@@ -111,9 +138,34 @@ public class OtpCryptographyServiceImpl
             String accountType
     ) {
 
+        return generateOtp(
+                challengeId,
+                email,
+                accountType,
+                OtpChallengePurpose.SIGNUP
+        );
+    }
+
+    /*
+     * Purpose-aware OTP generation.
+     */
+
+    @Override
+    public GeneratedOtp generateOtp(
+            UUID challengeId,
+            String email,
+            String accountType,
+            OtpChallengePurpose purpose
+    ) {
+
         Objects.requireNonNull(
                 challengeId,
                 "Challenge ID is required."
+        );
+
+        Objects.requireNonNull(
+                purpose,
+                "OTP challenge purpose is required."
         );
 
         String normalizedEmail = normalizeEmail(email);
@@ -133,6 +185,7 @@ public class OtpCryptographyServiceImpl
                 challengeId,
                 normalizedEmail,
                 normalizedAccountType,
+                purpose,
                 otp
         );
 
@@ -143,6 +196,10 @@ public class OtpCryptographyServiceImpl
     // 2. VERIFY OTP
     // ==========================================
 
+    /*
+     * Backward-compatible signup verification.
+     */
+
     @Override
     public boolean verifyOtp(
             UUID challengeId,
@@ -152,18 +209,49 @@ public class OtpCryptographyServiceImpl
             byte[] storedVerifier
     ) {
 
+        return verifyOtp(
+                challengeId,
+                email,
+                accountType,
+                OtpChallengePurpose.SIGNUP,
+                suppliedOtp,
+                storedVerifier
+        );
+    }
+
+    /*
+     * Purpose-aware verification.
+     */
+
+    @Override
+    public boolean verifyOtp(
+            UUID challengeId,
+            String email,
+            String accountType,
+            OtpChallengePurpose purpose,
+            String suppliedOtp,
+            byte[] storedVerifier
+    ) {
+
         Objects.requireNonNull(
                 challengeId,
                 "Challenge ID is required."
         );
 
+        Objects.requireNonNull(
+                purpose,
+                "OTP challenge purpose is required."
+        );
+
         if (storedVerifier == null
                 || storedVerifier.length != CRYPTO_OUTPUT_LENGTH) {
+
             return false;
         }
 
         if (suppliedOtp == null
                 || !OTP_PATTERN.matcher(suppliedOtp).matches()) {
+
             return false;
         }
 
@@ -176,6 +264,7 @@ public class OtpCryptographyServiceImpl
                 challengeId,
                 normalizedEmail,
                 normalizedAccountType,
+                purpose,
                 suppliedOtp
         );
 
@@ -193,10 +282,21 @@ public class OtpCryptographyServiceImpl
             UUID challengeId,
             String email,
             String accountType,
+            OtpChallengePurpose purpose,
             String otp
     ) {
 
+        String domain = switch (purpose) {
+
+            case SIGNUP ->
+                    SIGNUP_OTP_DOMAIN;
+
+            case PASSWORD_RESET ->
+                    PASSWORD_RESET_OTP_DOMAIN;
+        };
+
         byte[] payload = createOtpPayload(
+                domain,
                 challengeId,
                 email,
                 accountType,
@@ -219,12 +319,15 @@ public class OtpCryptographyServiceImpl
             );
 
         } finally {
+
             Arrays.fill(payload, (byte) 0);
         }
     }
 
     /*
      * Bind the OTP verifier to:
+     *
+     * - Cryptographic domain
      * - Challenge ID
      * - Normalized email
      * - Account type
@@ -234,6 +337,7 @@ public class OtpCryptographyServiceImpl
      */
 
     private static byte[] createOtpPayload(
+            String domain,
             UUID challengeId,
             String email,
             String accountType,
@@ -241,24 +345,32 @@ public class OtpCryptographyServiceImpl
     ) {
 
         byte[][] fields = {
-                OTP_DOMAIN.getBytes(StandardCharsets.UTF_8),
+
+                domain.getBytes(StandardCharsets.UTF_8),
+
                 challengeId.toString()
                         .getBytes(StandardCharsets.UTF_8),
+
                 email.getBytes(StandardCharsets.UTF_8),
+
                 accountType.getBytes(StandardCharsets.UTF_8),
+
                 otp.getBytes(StandardCharsets.US_ASCII)
         };
 
         int totalLength = 0;
 
         for (byte[] field : fields) {
+
             totalLength += Integer.BYTES + field.length;
         }
 
         ByteBuffer buffer = ByteBuffer.allocate(totalLength);
 
         for (byte[] field : fields) {
+
             buffer.putInt(field.length);
+
             buffer.put(field);
         }
 
@@ -272,23 +384,36 @@ public class OtpCryptographyServiceImpl
     @Override
     public GeneratedSignupToken generateSignupToken() {
 
-        byte[] tokenBytes = new byte[SIGNUP_TOKEN_BYTES];
-
-        SECURE_RANDOM.nextBytes(tokenBytes);
-
-        String rawToken = Base64.getUrlEncoder()
-                .withoutPadding()
-                .encodeToString(tokenBytes);
-
-        Arrays.fill(tokenBytes, (byte) 0);
+        String rawToken = generateRawToken();
 
         byte[] digest = calculateSignupTokenDigest(rawToken);
 
-        return new GeneratedSignupToken(rawToken, digest);
+        return new GeneratedSignupToken(
+                rawToken,
+                digest
+        );
     }
 
     // ==========================================
-    // 5. VERIFY SIGNUP TOKEN
+    // 5. PUBLIC SIGNUP TOKEN DIGEST
+    // ==========================================
+
+    @Override
+    public byte[] digestSignupToken(String rawToken) {
+
+        if (rawToken == null
+                || !SIGNUP_TOKEN_PATTERN.matcher(rawToken).matches()) {
+
+            throw new IllegalArgumentException(
+                    "Signup token format is invalid."
+            );
+        }
+
+        return calculateSignupTokenDigest(rawToken);
+    }
+
+    // ==========================================
+    // 6. VERIFY SIGNUP TOKEN
     // ==========================================
 
     @Override
@@ -299,11 +424,13 @@ public class OtpCryptographyServiceImpl
 
         if (suppliedToken == null
                 || !SIGNUP_TOKEN_PATTERN.matcher(suppliedToken).matches()) {
+
             return false;
         }
 
         if (storedDigest == null
                 || storedDigest.length != CRYPTO_OUTPUT_LENGTH) {
+
             return false;
         }
 
@@ -317,8 +444,107 @@ public class OtpCryptographyServiceImpl
     }
 
     // ==========================================
-    // 6. CALCULATE SIGNUP TOKEN DIGEST
+    // 7. GENERATE PASSWORD RESET TOKEN
     // ==========================================
+
+    @Override
+    public GeneratedPasswordResetToken generatePasswordResetToken() {
+
+        String rawToken = generateRawToken();
+
+        byte[] digest =
+                calculatePasswordResetTokenDigest(rawToken);
+
+        return new GeneratedPasswordResetToken(
+                rawToken,
+                digest
+        );
+    }
+
+    // ==========================================
+    // 8. PUBLIC PASSWORD RESET TOKEN DIGEST
+    // ==========================================
+
+    @Override
+    public byte[] digestPasswordResetToken(String rawToken) {
+
+        if (rawToken == null
+                || !PASSWORD_RESET_TOKEN_PATTERN
+                .matcher(rawToken)
+                .matches()) {
+
+            throw new IllegalArgumentException(
+                    "Password reset token format is invalid."
+            );
+        }
+
+        return calculatePasswordResetTokenDigest(rawToken);
+    }
+
+    // ==========================================
+    // 9. VERIFY PASSWORD RESET TOKEN
+    // ==========================================
+
+    @Override
+    public boolean verifyPasswordResetToken(
+            String suppliedToken,
+            byte[] storedDigest
+    ) {
+
+        if (suppliedToken == null
+                || !PASSWORD_RESET_TOKEN_PATTERN
+                .matcher(suppliedToken)
+                .matches()) {
+
+            return false;
+        }
+
+        if (storedDigest == null
+                || storedDigest.length != CRYPTO_OUTPUT_LENGTH) {
+
+            return false;
+        }
+
+        byte[] candidateDigest =
+                calculatePasswordResetTokenDigest(suppliedToken);
+
+        return MessageDigest.isEqual(
+                candidateDigest,
+                storedDigest
+        );
+    }
+
+    // ==========================================
+    // 10. GENERATE HIGH-ENTROPY RAW TOKEN
+    // ==========================================
+
+    private String generateRawToken() {
+
+        byte[] tokenBytes = new byte[TOKEN_BYTES];
+
+        try {
+
+            SECURE_RANDOM.nextBytes(tokenBytes);
+
+            return Base64.getUrlEncoder()
+                    .withoutPadding()
+                    .encodeToString(tokenBytes);
+
+        } finally {
+
+            Arrays.fill(tokenBytes, (byte) 0);
+        }
+    }
+
+    // ==========================================
+    // 11. CALCULATE SIGNUP TOKEN DIGEST
+    // ==========================================
+
+    /*
+     * IMPORTANT:
+     * Keep the original signup digest calculation unchanged.
+     * Existing stored signup tokens must remain verifiable.
+     */
 
     private static byte[] calculateSignupTokenDigest(
             String rawToken
@@ -343,12 +569,67 @@ public class OtpCryptographyServiceImpl
     }
 
     // ==========================================
-    // 7. INPUT NORMALIZATION
+    // 12. CALCULATE PASSWORD RESET TOKEN DIGEST
+    // ==========================================
+
+    /*
+     * Password reset tokens use a separate domain.
+     * This prevents cross-purpose digest reuse.
+     */
+
+    private static byte[] calculatePasswordResetTokenDigest(
+            String rawToken
+    ) {
+
+        byte[] domainBytes =
+                PASSWORD_RESET_TOKEN_DOMAIN
+                        .getBytes(StandardCharsets.UTF_8);
+
+        byte[] tokenBytes =
+                rawToken.getBytes(StandardCharsets.US_ASCII);
+
+        byte[] payload = ByteBuffer.allocate(
+                        Integer.BYTES
+                                + domainBytes.length
+                                + Integer.BYTES
+                                + tokenBytes.length
+                )
+                .putInt(domainBytes.length)
+                .put(domainBytes)
+                .putInt(tokenBytes.length)
+                .put(tokenBytes)
+                .array();
+
+        try {
+
+            MessageDigest digest =
+                    MessageDigest.getInstance(SHA256_ALGORITHM);
+
+            return digest.digest(payload);
+
+        } catch (GeneralSecurityException exception) {
+
+            throw new IllegalStateException(
+                    "Unable to calculate password reset token digest.",
+                    exception
+            );
+
+        } finally {
+
+            Arrays.fill(payload, (byte) 0);
+            Arrays.fill(domainBytes, (byte) 0);
+            Arrays.fill(tokenBytes, (byte) 0);
+        }
+    }
+
+    // ==========================================
+    // 13. INPUT NORMALIZATION
     // ==========================================
 
     private static String normalizeEmail(String email) {
 
         if (email == null || email.isBlank()) {
+
             throw new IllegalArgumentException(
                     "Email is required."
             );
@@ -374,6 +655,7 @@ public class OtpCryptographyServiceImpl
     ) {
 
         if (accountType == null || accountType.isBlank()) {
+
             throw new IllegalArgumentException(
                     "Account type is required."
             );

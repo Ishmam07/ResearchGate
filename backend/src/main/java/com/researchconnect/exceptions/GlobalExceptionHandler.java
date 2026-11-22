@@ -51,18 +51,135 @@ public class GlobalExceptionHandler {
         );
 
         problem.setTitle("OTP Operation Failed");
-
-        problem.setProperty(
-                "code",
-                exception.getReason().name()
-        );
+        problem.setProperty("code", exception.getReason().name());
 
         if (exception.getRetryAt() != null) {
-            problem.setProperty(
-                    "retryAt",
-                    exception.getRetryAt()
-            );
+            problem.setProperty("retryAt", exception.getRetryAt());
         }
+
+        return ResponseEntity
+                .status(status)
+                .body(problem);
+    }
+
+    // ==========================================
+    // PASSWORD RESET FLOW EXCEPTIONS
+    // ==========================================
+
+    @ExceptionHandler(PasswordResetFlowException.class)
+    public ResponseEntity<ProblemDetail> handlePasswordResetFlowException(
+            PasswordResetFlowException exception
+    ) {
+
+        HttpStatus status = switch (exception.getReason()) {
+
+            case INVALID_OR_UNAVAILABLE_TOKEN ->
+                    HttpStatus.BAD_REQUEST;
+
+            case INVALID_PASSWORD ->
+                    HttpStatus.BAD_REQUEST;
+        };
+
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                status,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Password Reset Failed");
+        problem.setProperty("code", exception.getReason().name());
+
+        return ResponseEntity
+                .status(status)
+                .body(problem);
+    }
+
+    // ==========================================
+    // SIGNUP FLOW EXCEPTIONS
+    // ==========================================
+
+    @ExceptionHandler(SignupFlowException.class)
+    public ResponseEntity<ProblemDetail> handleSignupFlowException(
+            SignupFlowException exception
+    ) {
+
+        HttpStatus status = switch (exception.getReason()) {
+
+            case INVALID_PROFILE_INPUT,
+                 INVALID_OR_UNAVAILABLE_TOKEN ->
+                    HttpStatus.BAD_REQUEST;
+
+            case EMAIL_ALREADY_REGISTERED,
+                 USERNAME_ALREADY_TAKEN,
+                 ACCOUNT_CREATION_CONFLICT ->
+                    HttpStatus.CONFLICT;
+
+            case ROLE_NOT_CONFIGURED ->
+                    HttpStatus.INTERNAL_SERVER_ERROR;
+        };
+
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                status,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Signup Operation Failed");
+        problem.setProperty("code", exception.getReason().name());
+
+        return ResponseEntity
+                .status(status)
+                .body(problem);
+    }
+
+    // ==========================================
+    // LOGIN FLOW EXCEPTIONS
+    // ==========================================
+
+    @ExceptionHandler(LoginFlowException.class)
+    public ResponseEntity<ProblemDetail> handleLoginFlowException(
+            LoginFlowException exception
+    ) {
+
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.UNAUTHORIZED,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Authentication Failed");
+        problem.setProperty("code", exception.getReason().name());
+
+        return ResponseEntity
+                .status(HttpStatus.UNAUTHORIZED)
+                .body(problem);
+    }
+
+    // ==========================================
+    // PROFILE FLOW EXCEPTIONS
+    // ==========================================
+
+    @ExceptionHandler(ProfileFlowException.class)
+    public ResponseEntity<ProblemDetail> handleProfileFlowException(
+            ProfileFlowException exception
+    ) {
+
+        HttpStatus status = switch (exception.getReason()) {
+
+            case INVALID_PROFILE_INPUT ->
+                    HttpStatus.BAD_REQUEST;
+
+            case PROFILE_ALREADY_EXISTS ->
+                    HttpStatus.CONFLICT;
+
+            case PROFILE_NOT_FOUND, USER_NOT_FOUND ->
+                    HttpStatus.NOT_FOUND;
+        };
+
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                status,
+                exception.getMessage()
+        );
+
+        problem.setTitle("Profile Operation Failed");
+        problem.setProperty("code", exception.getReason().name());
 
         return ResponseEntity
                 .status(status)
