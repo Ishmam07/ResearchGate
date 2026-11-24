@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { getMockResearcherMatch, getMockOpportunityMatch } from './matching.js';
 import { researchers as peopleSeed, seedOpportunities, seedProjects, seedRequests, seedActivities, seedMessages, seedFeedback, seedAdminReports, seedVerifications, seedAdminUsers, seedAudit, departments, topics as initialTopics } from './data.js';
+import { researchGateApi as api } from './api.js';
 
 const strings = {
   en: {
@@ -136,8 +137,12 @@ function Toggle({ checked, onChange, label }) { return <button type="button" rol
 
 export default function App() {
   const [mode,setMode]=useState('public'), [page,setPage]=useState('home'), [authView,setAuthView]=useState(null);
+  const [authSession,setAuthSession]=useState(()=>{try{return JSON.parse(sessionStorage.getItem('research-gate-session')||'null');}catch{return null;}});
+  const [researchProfile,setResearchProfile]=useState(null), [availability,setAvailability]=useState({availabilityTimezone:'Asia/Dhaka',slots:[]});
+  const [profileMissing,setProfileMissing]=useState(false), [profileDraftName,setProfileDraftName]=useState(''), [profileSaving,setProfileSaving]=useState(false);
+  const [sessionRestoring,setSessionRestoring]=useState(()=>{try{return JSON.parse(sessionStorage.getItem('research-gate-session')||'null')?.kind==='backend';}catch{return false;}});
   const [guideState,setGuideState]=useState(null);
-  const [theme,setTheme]=useState(()=>localStorage.getItem('rc-theme')||'light'), [lang,setLang]=useState(()=>localStorage.getItem('rc-lang')||'en');
+  const [theme,setTheme]=useState(()=>localStorage.getItem('rc-theme')||'dark'), [lang,setLang]=useState(()=>localStorage.getItem('rc-lang')||'en');
   const [query,setQuery]=useState(''), [researcherFilter,setResearcherFilter]=useState('All departments'), [roleFilter,setRoleFilter]=useState('All roles'), [oppFilter,setOppFilter]=useState('All');
   const [savedIds,setSavedIds]=useState(['r3','o4']), [appliedIds,setAppliedIds]=useState(['o6']);
   const [savedSearches,setSavedSearches]=useState([{id:'ss1',query:'Medical AI',dept:'All departments',role:'All roles',alerts:true,created:'Nov 15, 2026'}]);
@@ -146,23 +151,82 @@ export default function App() {
   const [notifications,setNotifications]=useState([{id:'n1',title:'New collaborator match',text:'Samia Karim shares interests in medical data and literature review.',time:'2 hours ago',read:false,type:'match'},{id:'n2',title:'Project milestone approaching',text:'Model comparison review is due in 3 days.',time:'Yesterday',read:false,type:'project'},{id:'n3',title:'Feedback is ready',text:'A feedback window opened for Accessible Research Collaboration Tools.',time:'Yesterday',read:true,type:'feedback'}]);
   const [activities,setActivities]=useState(seedActivities), [messages,setMessages]=useState(seedMessages), [activeConversation,setActiveConversation]=useState('m1'), [messageDraft,setMessageDraft]=useState('');
   const [modal,setModal]=useState(null), [toast,setToast]=useState(''), [mobileNavOpen,setMobileNavOpen]=useState(false), [profileVisible,setProfileVisible]=useState('campus'), [emailAlerts,setEmailAlerts]=useState(true), [matchAlerts,setMatchAlerts]=useState(true), [projectReminders,setProjectReminders]=useState(true), [compactMode,setCompactMode]=useState(false);
+  const [sidebarCollapsed,setSidebarCollapsed]=useState(()=>localStorage.getItem('rg-sidebar-collapsed')==='true');
   const t=(key)=>strings[lang]?.[key]||strings.en[key]||key;
   const isAdmin=mode==='admin';
-  const currentUser=mode==='faculty'?{name:'Nadia Rahman',initials:'NR',role:'Faculty researcher',dept:'CSE',color:'sage'}:isAdmin?{name:'Research Admin',initials:'RA',role:'Platform administrator',dept:'Institutional office',color:'lilac'}:{name:'Arif Hasan',initials:'AH',role:'Student researcher',dept:'CSE',color:'blue'};
+  const backendUser=authSession?.kind==='backend';
+  const backendDisplayName=researchProfile?.displayName||authSession?.username||'Student researcher';
+  const backendInitials=backendDisplayName.split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]?.toUpperCase()).join('')||'RG';
+  const currentUser=backendUser?{name:backendDisplayName,initials:backendInitials,role:authSession?.roles?.includes('ADMIN')?'Platform administrator':authSession?.roles?.includes('FACULTY')?'Faculty researcher':'Student researcher',dept:'DIU',color:'sage'}:mode==='faculty'?{name:'Faculty Demo',initials:'FD',role:'Faculty demo workspace',dept:'CSE',color:'sage'}:isAdmin?{name:'Research Admin',initials:'RA',role:'Admin demo workspace',dept:'Institutional office',color:'lilac'}:{name:'Researcher',initials:'RG',role:'Public visitor',dept:'DIU',color:'sage'};
   useEffect(()=>{document.documentElement.dataset.theme=theme;document.documentElement.lang=lang==='bn'?'bn':'en';localStorage.setItem('rc-theme',theme);localStorage.setItem('rc-lang',lang);},[theme,lang]);
+  useEffect(()=>{localStorage.setItem('rg-sidebar-collapsed',String(sidebarCollapsed));},[sidebarCollapsed]);
   useEffect(()=>{if(!toast)return;const id=window.setTimeout(()=>setToast(''),3400);return()=>clearTimeout(id);},[toast]);
   useEffect(()=>{if(guideState?.role===mode&&guideState.phase==='navigate'&&mode!=='public'&&window.innerWidth<=820)setMobileNavOpen(true);},[guideState?.role,guideState?.phase,guideState?.index,mode]);
   const notify=(msg=t('success'))=>setToast(msg);
-  const roleNavigate=(next)=>{setMode(next);setAuthView(null);setMobileNavOpen(false);setQuery('');setPage(next==='public'?'home':next==='admin'?'admin-overview':'dashboard');if(next==='public'){setGuideState(null);}else{const completed=localStorage.getItem(`research-gate-guide-v2-${next}-completed`)==='1';setGuideState(completed?null:{role:next,index:0,phase:'welcome',automatic:true});}};
+  const clearLocalSession=()=>{sessionStorage.removeItem('research-gate-session');setAuthSession(null);setResearchProfile(null);setAvailability({availabilityTimezone:'Asia/Dhaka',slots:[]});setProfileMissing(false);setProfileDraftName('');};
+  const roleNavigate=(next)=>{
+    if(next==='public'){
+      clearLocalSession();setMode('public');setAuthView(null);setMobileNavOpen(false);setQuery('');setPage('home');setGuideState(null);return;
+    }
+    // Student workspaces are opened only through real backend authentication.
+    if(next==='student') return;
+    if(!['faculty','admin'].includes(next)) return;
+    const demo={kind:'demo',mode:next};sessionStorage.setItem('research-gate-session',JSON.stringify(demo));setAuthSession(demo);setMode(next);setAuthView(null);setMobileNavOpen(false);setQuery('');setPage(next==='admin'?'admin-overview':'dashboard');
+    const completed=localStorage.getItem(`research-gate-guide-v2-${next}-completed`)==='1';setGuideState(completed?null:{role:next,index:0,phase:'welcome',automatic:true});
+  };
   const dismissGuide=(role)=>{if(role&&role!=='public')localStorage.setItem(`research-gate-guide-v2-${role}-completed`,'1');setGuideState(null);};
   const restartGuide=(role=mode)=>{setGuideState({role,index:0,phase:'welcome',automatic:false});};
-  const handleSignOut=()=>{setModal(null);setAuthView(null);roleNavigate('public');notify(lang==='bn'?'আপনি সফলভাবে লগআউট করেছেন।':'You have signed out of the demo workspace.');};
-  const navigate=(next)=>{const protectedPages=['dashboard','matches','projects','requests','messages','feedback','portfolio','saved','notifications','settings','admin-overview','admin-verification','admin-reports','admin-users','admin-opportunities','admin-taxonomy','admin-audit'];if(mode==='public'&&protectedPages.includes(next)){setAuthView('login');return;}setPage(next);setMobileNavOpen(false);window.scrollTo?.({top:0,behavior:'smooth'});};
+  const hydrateBackendWorkspace=async(user,{displayNameHint='',showWelcome=true}={})=>{
+    const roles=Array.isArray(user?.roles)?user.roles:[];
+    const nextMode=roles.includes('ADMIN')?'admin':roles.includes('FACULTY')?'faculty':'student';
+    const session={kind:'backend',mode:nextMode,userId:user.userId,username:user.username,roles};
+    sessionStorage.setItem('research-gate-session',JSON.stringify(session));setAuthSession(session);setMode(nextMode);setAuthView(null);setMobileNavOpen(false);setProfileDraftName(displayNameHint||'');
+    try{
+      const profile=await api.getMyProfile();setResearchProfile(profile);setProfileMissing(false);
+      try{const currentAvailability=await api.getMyAvailability();setAvailability(currentAvailability);}catch{setAvailability({availabilityTimezone:'Asia/Dhaka',slots:[]});}
+      setPage('dashboard');
+      if(showWelcome)notify(lang==='bn'?'সফলভাবে লগইন হয়েছে।':'You are signed in to Research Gate.');
+    }catch(error){
+      if(error?.status===404){setResearchProfile(null);setAvailability({availabilityTimezone:'Asia/Dhaka',slots:[]});setProfileMissing(true);setPage('profile');if(showWelcome)notify(lang==='bn'?'অ্যাকাউন্ট তৈরি হয়েছে। এখন গবেষক প্রোফাইল সম্পূর্ণ করুন।':'Account ready. Complete your researcher profile to continue.');return;}
+      if(error?.status===401||error?.status===403){clearLocalSession();setMode('public');setPage('home');setAuthView('login');notify(lang==='bn'?'সেশন শেষ হয়েছে। আবার লগইন করুন।':'Your session is no longer valid. Please sign in again.');return;}
+      setPage('dashboard');notify(error?.message||'Signed in, but your profile could not be loaded. Open My research profile and retry.');
+    }
+  };
+  const handleBackendAuthenticated=async(user,displayNameHint='')=>hydrateBackendWorkspace(user,{displayNameHint,showWelcome:true});
+  useEffect(()=>{
+    if(!authSession)return;
+    if(authSession.kind==='demo'){
+      setMode(authSession.mode==='admin'?'admin':'faculty');setPage(authSession.mode==='admin'?'admin-overview':'dashboard');setSessionRestoring(false);return;
+    }
+    if(authSession.kind==='backend'){
+      (async()=>{try{await hydrateBackendWorkspace(authSession,{showWelcome:false});}finally{setSessionRestoring(false);}})();
+    }
+    // Session identity is stored only for UI restoration. The server-side
+    // HttpOnly session cookie remains the actual authentication authority.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[]);
+  const handleSignOut=async()=>{
+    const wasBackend=authSession?.kind==='backend';setModal(null);setAuthView(null);
+    if(wasBackend){try{await api.logout();}catch{/* Local UI must still leave a stale/expired session. */}}
+    roleNavigate('public');notify(lang==='bn'?'আপনি সফলভাবে লগআউট করেছেন।':'You have signed out of Research Gate.');
+  };
+  const saveResearchProfile=async(payload)=>{
+    setProfileSaving(true);
+    try{const saved=researchProfile?await api.updateMyProfile(payload):await api.createMyProfile(payload);setResearchProfile(saved);setProfileMissing(false);setProfileDraftName('');setPage('dashboard');notify(lang==='bn'?'গবেষক প্রোফাইল সংরক্ষিত হয়েছে।':'Researcher profile saved to your account.');return saved;}
+    catch(error){notify(error?.message||'Could not save your researcher profile.');throw error;}
+    finally{setProfileSaving(false);}
+  };
+  const saveResearchAvailability=async(payload)=>{
+    setProfileSaving(true);
+    try{const saved=await api.updateMyAvailability(payload);setAvailability(saved);notify(lang==='bn'?'সাপ্তাহিক availability সংরক্ষিত হয়েছে।':'Weekly availability saved.');return saved;}
+    catch(error){notify(error?.message||'Could not save availability.');throw error;}
+    finally{setProfileSaving(false);}
+  };
+  const navigate=(next)=>{const protectedPages=['dashboard','profile','matches','projects','requests','messages','feedback','portfolio','saved','notifications','settings','admin-overview','admin-verification','admin-reports','admin-users','admin-opportunities','admin-taxonomy','admin-audit'];if(mode==='public'&&protectedPages.includes(next)){setAuthView('login');return;}setPage(next);setMobileNavOpen(false);window.scrollTo?.({top:0,behavior:'smooth'});};
   const handleGuideNavigation=(next)=>{const activeStep=guideState?.role===mode?getGuideSteps(mode,lang)[guideState.index]:null;const isExpectedGuideClick=guideState?.role===mode&&guideState.phase==='navigate'&&activeStep?.page===next;navigate(next);if(isExpectedGuideClick)setGuideState(prev=>prev?{...prev,phase:'explain'}:prev);};
   const toggleSaved=(id)=>setSavedIds(prev=>prev.includes(id)?prev.filter(x=>x!==id):[...prev,id]);
   const sendRequest=(r)=>{if(mode==='public'){setAuthView('login');return;}setRequestRows(prev=>[{id:`q-${Date.now()}`,name:r.name,initials:r.initials,color:r.color,title:`Collaborate with ${r.name}`,detail:`${r.department} · ${r.interests[0]}`,message:'I would like to discuss a possible research collaboration.',status:'Pending',direction:'outgoing'},...prev]);setAuditRows(prev=>[{id:`au-${Date.now()}`,action:'Collaboration request created',actor:currentUser.name,target:r.name,time:'Just now',status:'Success'},...prev]);notify(t('requestSent'));};
   const applyToOpportunity=(o)=>{if(mode==='public'){setAuthView('login');return;}setAppliedIds(prev=>prev.includes(o.id)?prev:[...prev,o.id]);setRequestRows(prev=>[{id:`app-${Date.now()}`,name:o.creator,initials:o.creator.split(' ').map(s=>s[0]).slice(0,2).join(''),color:o.color,title:`Application: ${o.title}`,detail:o.department,message:'Application submitted from the opportunity board.',status:'Pending',direction:'outgoing'},...prev]);notify('Application saved in this demo.');};
-  const handleAuth=(e,type,form)=>{e.preventDefault();if(type==='login'){if(!form.email?.includes('@')||(form.password||'').length<8){notify(t('invalidLogin'));return;}roleNavigate(form.demoRole||'student');notify('Signed in to the local demo workspace.');}else{if(!form.name?.trim()||!form.email?.includes('@')||(form.password||'').length<8||form.password!==form.confirm||!form.agree){notify(t('invalidSignup'));return;}roleNavigate(form.role||'student');notify('Demo profile created. Institutional verification is not connected.');}};
   const createOpportunity=(e)=>{e.preventDefault();const fd=new FormData(e.currentTarget),title=String(fd.get('title')||'').trim();if(!title){notify('Add a title before publishing.');return;}const item={id:`o-${Date.now()}`,title,creator:currentUser.name,role:mode==='faculty'?'Faculty-led':'Student-led',department:`${currentUser.dept} · Cross-department`,topic:String(fd.get('topic')||'Research'),description:String(fd.get('description')||'A new research collaboration opportunity.'),skills:String(fd.get('skills')||'Research').split(',').map(s=>s.trim()).filter(Boolean).slice(0,4),openings:Number(fd.get('openings')||1),commitment:String(fd.get('commitment')||'4–6 hrs / week'),duration:String(fd.get('duration')||'8 weeks'),stage:'Planning',deadline:String(fd.get('deadline')||'Dec 15, 2026'),status:'Open',fit:82,color:'sage',applicants:0,verified:true,type:'Research project'};setOpportunities(p=>[item,...p]);setActivities(p=>[{id:`act-${Date.now()}`,icon:'file',color:'sage',title:'Opportunity published',detail:title,time:'Just now'},...p]);setModal(null);setPage('opportunities');notify('Opportunity published in the local prototype.');};
   const createProject=(e)=>{e.preventDefault();const fd=new FormData(e.currentTarget),title=String(fd.get('title')||'').trim();if(!title){notify('Add a project title first.');return;}setProjects(p=>[{id:`p-${Date.now()}`,title,lead:currentUser.name,members:1,progress:0,status:'Planning',next:'Agree on roles and deliverables',date:'Not set',color:'sage',deliverables:0,topic:String(fd.get('topic')||'Research')},...p]);setModal(null);setPage('projects');notify('Student-led project created in the prototype.');};
   const submitFeedback=(e)=>{e.preventDefault();setFeedbackRows(p=>p.map(r=>r.id===modal?.data?.id?{...r,status:'Submitted'}:r));setAuditRows(p=>[{id:`au-${Date.now()}`,action:'Feedback submitted',actor:currentUser.name,target:modal?.data?.person||'Collaborator',time:'Just now',status:'Success'},...p]);setModal(null);notify('Feedback submitted privately in the local demo.');};
@@ -175,11 +239,13 @@ export default function App() {
   const guideSteps=getGuideSteps(mode,lang);
   const guideTargetPage=guideState?.role===mode&&guideState.phase==='navigate'?guideSteps[guideState.index]?.page:null;
   const showResearcher=(item)=>setModal({type:'researcher-detail',data:item}), showOpportunity=(item)=>setModal({type:'opportunity-detail',data:item});
-  const navGroups=isAdmin?[{label:t('administration'),items:[{id:'admin-overview',label:t('overview'),icon:'home'},{id:'admin-verification',label:t('verification'),icon:'shield',count:verifications.filter(v=>v.status==='Pending').length},{id:'admin-reports',label:t('reports'),icon:'alert',count:reports.filter(r=>r.status==='Open'||r.status==='Under review').length},{id:'admin-users',label:t('users'),icon:'users'},{id:'admin-opportunities',label:t('reviewOpps'),icon:'book'},{id:'admin-taxonomy',label:t('taxonomy'),icon:'network'},{id:'admin-audit',label:t('audit'),icon:'clipboard'}]},{label:t('yourSpace'),items:[{id:'settings',label:t('settings'),icon:'settings'}]}]:[{label:t('workspace'),items:[{id:'dashboard',label:t('home'),icon:'home'},{id:'discover',label:t('discover'),icon:'search'},{id:'opportunities',label:t('opportunities'),icon:'book'},{id:'matches',label:t('matches'),icon:'sparkles',count:'3'}]},{label:t('yourSpace'),items:[{id:'projects',label:t('projects'),icon:'folder'},{id:'requests',label:t('requests'),icon:'users',count:requestRows.filter(r=>r.status==='Pending'&&r.direction==='incoming').length||null},{id:'messages',label:t('messages'),icon:'message',count:messages.filter(m=>m.unread).length||null},{id:'feedback',label:t('feedback'),icon:'star',count:feedbackRows.filter(f=>f.status!=='Submitted').length||null},{id:'portfolio',label:t('portfolio'),icon:'file'},{id:'saved',label:t('saved'),icon:'bookmark'}]},{label:t('yourSpace'),items:[{id:'notifications',label:t('notifications'),icon:'bell',count:unread||null},{id:'settings',label:t('settings'),icon:'settings'}]}];
-  const titles={dashboard:t('dashboard'),discover:t('discoverTitle'),opportunities:t('oppTitle'),matches:t('matchesTitle'),projects:t('projectsTitle'),requests:t('requestsTitle'),messages:t('messagesTitle'),feedback:t('feedbackTitle'),portfolio:t('portfolioTitle'),saved:t('savedTitle'),notifications:t('notificationsTitle'),settings:t('settingsTitle'),'admin-overview':t('adminTitle'),'admin-verification':t('verification'),'admin-reports':t('reports'),'admin-users':t('users'),'admin-opportunities':t('reviewOpps'),'admin-taxonomy':t('taxonomy'),'admin-audit':t('audit')};
-  if(authView)return <AuthScreen type={authView} t={t} lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} setAuthView={setAuthView} handleAuth={handleAuth} roleNavigate={roleNavigate} notify={notify} toast={toast}/>;
+  const navGroups=isAdmin?[{label:t('administration'),items:[{id:'admin-overview',label:t('overview'),icon:'home'},{id:'admin-verification',label:t('verification'),icon:'shield',count:verifications.filter(v=>v.status==='Pending').length},{id:'admin-reports',label:t('reports'),icon:'alert',count:reports.filter(v=>v.status==='Open'||v.status==='Under review').length},{id:'admin-users',label:t('users'),icon:'users'},{id:'admin-opportunities',label:t('reviewOpps'),icon:'book'},{id:'admin-taxonomy',label:t('taxonomy'),icon:'network'},{id:'admin-audit',label:t('audit'),icon:'clipboard'}]},{label:t('yourSpace'),items:[{id:'settings',label:t('settings'),icon:'settings'}]}]:[{label:t('workspace'),items:[{id:'dashboard',label:t('home'),icon:'home'},...(backendUser?[{id:'profile',label:lang==='bn'?'আমার গবেষক প্রোফাইল':'My research profile',icon:'user'}]:[]),{id:'discover',label:t('discover'),icon:'search'},{id:'opportunities',label:t('opportunities'),icon:'book'},{id:'matches',label:t('matches'),icon:'sparkles',count:'3'}]},{label:t('yourSpace'),items:[{id:'projects',label:t('projects'),icon:'folder'},{id:'requests',label:t('requests'),icon:'users',count:requestRows.filter(r=>r.status==='Pending'&&r.direction==='incoming').length||null},{id:'messages',label:t('messages'),icon:'message',count:messages.filter(m=>m.unread).length||null},{id:'feedback',label:t('feedback'),icon:'star',count:feedbackRows.filter(f=>f.status!=='Submitted').length||null},{id:'portfolio',label:t('portfolio'),icon:'file'},{id:'saved',label:t('saved'),icon:'bookmark'}]},{label:t('yourSpace'),items:[{id:'notifications',label:t('notifications'),icon:'bell',count:unread||null},{id:'settings',label:t('settings'),icon:'settings'}]}];
+  const titles={dashboard:t('dashboard'),profile:lang==='bn'?'আমার গবেষক প্রোফাইল':'My research profile',discover:t('discoverTitle'),opportunities:t('oppTitle'),matches:t('matchesTitle'),projects:t('projectsTitle'),requests:t('requestsTitle'),messages:t('messagesTitle'),feedback:t('feedbackTitle'),portfolio:t('portfolioTitle'),saved:t('savedTitle'),notifications:t('notificationsTitle'),settings:t('settingsTitle'),'admin-overview':t('adminTitle'),'admin-verification':t('verification'),'admin-reports':t('reports'),'admin-users':t('users'),'admin-opportunities':t('reviewOpps'),'admin-taxonomy':t('taxonomy'),'admin-audit':t('audit')};
+  if(sessionRestoring)return <div className="rg-session-restoring"><span className="rg-session-spinner"/><b>Restoring your Research Gate session…</b><small>Checking your secure account session.</small></div>;
+  if(authView)return <AuthScreen type={authView} t={t} lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} setAuthView={setAuthView} onAuthenticated={handleBackendAuthenticated} onDemoAccess={roleNavigate} notify={notify}/>;
   if(mode==='public')return <div className="site-root public-root" data-guide-page={page}><PublicTopbar t={t} lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} page={page} guideTargetPage={guideTargetPage} onSignIn={()=>setAuthView('login')} onSignUp={()=>setAuthView('signup')} onNavigate={handleGuideNavigation}/>{page==='home'?<LandingPage t={t} lang={lang} onNavigate={handleGuideNavigation} onSignUp={()=>setAuthView('signup')} onSignIn={()=>setAuthView('login')} opportunities={opportunities} onShowOpportunity={showOpportunity}/>:page==='discover'?<DiscoverPage t={t} mode={mode} lang={lang} query={query} setQuery={setQuery} people={filteredPeople} researcherFilter={researcherFilter} setResearcherFilter={setResearcherFilter} roleFilter={roleFilter} setRoleFilter={setRoleFilter} savedSearches={savedSearches} setSavedSearches={setSavedSearches} notify={notify} onShow={showResearcher} onConnect={sendRequest} savedIds={savedIds} toggleSaved={toggleSaved}/>:<OpportunitiesPage t={t} mode={mode} lang={lang} query={query} setQuery={setQuery} items={filteredOpps} filter={oppFilter} setFilter={setOppFilter} onShow={showOpportunity} onApply={applyToOpportunity} appliedIds={appliedIds} onCreate={()=>setAuthView('login')} savedIds={savedIds} toggleSaved={toggleSaved}/>}<SiteFooter t={t}/><GuideBot role="public" lang={lang} page={page} guideState={guideState} setGuideState={setGuideState} onNavigate={handleGuideNavigation} onDismiss={dismissGuide}/><Modal modal={modal} setModal={setModal} t={t} lang={lang} mode={mode} onConnect={sendRequest} onApply={applyToOpportunity} appliedIds={appliedIds} savedIds={savedIds} toggleSaved={toggleSaved} createOpportunity={createOpportunity} createProject={createProject} submitFeedback={submitFeedback} notify={notify}/><Toast message={toast}/></div>;
-  return <div className={`app-root ${compactMode?'compact-mode':''}`}><Sidebar t={t} mode={mode} user={currentUser} groups={navGroups} page={page} guideTargetPage={guideTargetPage} navigate={handleGuideNavigation} mobileOpen={mobileNavOpen} closeMobile={()=>setMobileNavOpen(false)} roleNavigate={roleNavigate} onSignOut={handleSignOut}/><div className="app-main"><AppTopbar t={t} lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} mode={mode} activePage={page} title={titles[page]||page} query={query} setQuery={setQuery} navigate={handleGuideNavigation} roleNavigate={roleNavigate} user={currentUser} unread={unread} openMobile={()=>setMobileNavOpen(true)}/><div className="demo-strip"><span className="demo-dot"/><strong>{t('mock')}</strong><span className="strip-separator">·</span><span>{t('mockNotice')}</span><button onClick={()=>setModal({type:'prototype-info'})}>{t('showDetails')} <Icon name="arrow-up-right" size={13}/></button></div><main className="page-content" key={page} data-guide-page={page}>
+  return <div className={`app-root ${compactMode?'compact-mode':''} ${sidebarCollapsed?'sidebar-is-collapsed':''}`}><Sidebar t={t} mode={mode} user={currentUser} groups={navGroups} page={page} guideTargetPage={guideTargetPage} navigate={handleGuideNavigation} mobileOpen={mobileNavOpen} closeMobile={()=>setMobileNavOpen(false)} roleNavigate={roleNavigate} canPreviewRole={authSession?.kind==='demo'} onSignOut={handleSignOut} collapsed={sidebarCollapsed} onToggleCollapsed={()=>setSidebarCollapsed(v=>!v)}/><div className="app-main"><AppTopbar t={t} lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} mode={mode} activePage={page} title={titles[page]||page} query={query} setQuery={setQuery} navigate={handleGuideNavigation} roleNavigate={roleNavigate} user={currentUser} backendUser={backendUser} unread={unread} openMobile={()=>setMobileNavOpen(true)}/><div className={`demo-strip ${backendUser?'backend-connected-strip':''}`}><span className="demo-dot"/><strong>{backendUser?(lang==='bn'?'Backend সংযুক্ত':'Backend connected'):mode==='admin'?'Admin demo workspace':'Faculty demo workspace'}</strong><span className="strip-separator">·</span><span>{backendUser?(lang==='bn'?'Student signup/login/logout, password reset, researcher profile ও weekly availability real API ব্যবহার করছে; বাকি collaboration modules এখনো prototype data.':'Student signup, login, logout, password reset, researcher profile and weekly availability use the real API. Other collaboration modules still use prototype data.'):'This role is a local preview with sample data; it does not use a real faculty/admin account.'}</span><button onClick={()=>setModal({type:'prototype-info'})}>{t('showDetails')} <Icon name="arrow-up-right" size={13}/></button></div><main className="page-content" key={page} data-guide-page={page}>
+    {page==='profile'&&<ResearcherProfilePage profile={researchProfile} availability={availability} initialDisplayName={profileDraftName} profileMissing={profileMissing} saving={profileSaving} onSaveProfile={saveResearchProfile} onSaveAvailability={saveResearchAvailability} lang={lang}/>}
     {page==='dashboard'&&<DashboardPage t={t} lang={lang} user={currentUser} mode={mode} navigate={navigate} opportunities={opportunities} projects={projects} onShowResearcher={showResearcher} onShowOpportunity={showOpportunity} onConnect={sendRequest} onApply={applyToOpportunity} savedIds={savedIds} toggleSaved={toggleSaved} activities={activities} requestRows={requestRows}/>}
     {page==='discover'&&<DiscoverPage t={t} mode={mode} lang={lang} query={query} setQuery={setQuery} people={filteredPeople} researcherFilter={researcherFilter} setResearcherFilter={setResearcherFilter} roleFilter={roleFilter} setRoleFilter={setRoleFilter} savedSearches={savedSearches} setSavedSearches={setSavedSearches} notify={notify} onShow={showResearcher} onConnect={sendRequest} savedIds={savedIds} toggleSaved={toggleSaved}/>}
     {page==='opportunities'&&<OpportunitiesPage t={t} mode={mode} lang={lang} query={query} setQuery={setQuery} items={filteredOpps} filter={oppFilter} setFilter={setOppFilter} onShow={showOpportunity} onApply={applyToOpportunity} appliedIds={appliedIds} onCreate={()=>setModal({type:'create-opportunity'})} savedIds={savedIds} toggleSaved={toggleSaved}/>}
@@ -188,10 +254,10 @@ export default function App() {
     {page==='requests'&&<RequestsPage t={t} rows={requestRows} onStatus={setRequestStatus} notify={notify}/>}
     {page==='messages'&&<MessagesPage t={t} messages={messages} setMessages={setMessages} active={activeConversation} setActive={setActiveConversation} draft={messageDraft} setDraft={setMessageDraft} notify={notify}/>}
     {page==='feedback'&&<FeedbackPage t={t} rows={feedbackRows} onStart={f=>setModal({type:'feedback',data:f})}/>}
-    {page==='portfolio'&&<PortfolioPage t={t} user={currentUser} projects={projects} notify={notify} onEdit={()=>setModal({type:'edit-profile'})} onSettings={()=>navigate('settings')}/>}
+    {page==='portfolio'&&<PortfolioPage t={t} user={currentUser} projects={projects} notify={notify} onEdit={()=>backendUser?navigate('profile'):notify('Profile editing through the backend is available after Student account sign-in.')} onSettings={()=>navigate('settings')}/>}
     {page==='saved'&&<SavedPage t={t} lang={lang} mode={mode} people={savedPeople} opportunities={savedOpps} onShow={showResearcher} onShowOpportunity={showOpportunity} toggleSaved={toggleSaved} onNavigate={navigate}/>}
     {page==='notifications'&&<NotificationsPage t={t} rows={notifications} setRows={setNotifications} navigate={navigate}/>}
-    {page==='settings'&&<SettingsPage t={t} lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} profileVisible={profileVisible} setProfileVisible={setProfileVisible} emailAlerts={emailAlerts} setEmailAlerts={setEmailAlerts} matchAlerts={matchAlerts} setMatchAlerts={setMatchAlerts} projectReminders={projectReminders} setProjectReminders={setProjectReminders} compactMode={compactMode} setCompactMode={setCompactMode} notify={notify}/>}
+    {page==='settings'&&<SettingsPage t={t} lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} profileVisible={profileVisible} setProfileVisible={setProfileVisible} backendUser={backendUser} profileVisibility={researchProfile?.profileVisibility} emailAlerts={emailAlerts} setEmailAlerts={setEmailAlerts} matchAlerts={matchAlerts} setMatchAlerts={setMatchAlerts} projectReminders={projectReminders} setProjectReminders={setProjectReminders} compactMode={compactMode} setCompactMode={setCompactMode} notify={notify}/>}
     {page==='admin-overview'&&<AdminOverviewPage t={t} verifications={verifications} reports={reports} opportunities={opportunities} users={adminUsers} navigate={navigate}/>}
     {page==='admin-verification'&&<VerificationPage t={t} rows={verifications} onDecision={resolveVerification}/>}
     {page==='admin-reports'&&<ReportsPage t={t} rows={reports} onDecision={resolveReport}/>}
@@ -204,36 +270,216 @@ export default function App() {
 }
 
 function PublicTopbar({t,lang,setLang,theme,setTheme,page='home',guideTargetPage,onSignIn,onSignUp,onNavigate}) {
-  return <header className="public-nav-shell"><div className="public-nav">
-    <button className={`brand-lockup ${guideTargetPage==='home'?'guide-nav-highlight':''}`} data-guide-nav="home" onClick={()=>onNavigate('home')} aria-label={`${t('brand')} — home`}>
-      <span className="brand-mark"><Icon name="network" size={21}/></span>
-      <span className="brand-copy"><strong>{t('brand')}</strong><small>{t('uni')}</small></span>
-    </button>
-    <nav className="public-links" aria-label={lang==='bn'?'প্রধান নেভিগেশন':'Main navigation'}>
-      <button className={`public-nav-link ${page==='discover'?'active':''} ${guideTargetPage==='discover'?'guide-nav-highlight':''}`} data-guide-nav="discover" onClick={()=>onNavigate('discover')}><span>{lang==='bn'?'গবেষক':'Discover'}</span></button>
-      <button className={`public-nav-link ${page==='opportunities'?'active':''} ${guideTargetPage==='opportunities'?'guide-nav-highlight':''}`} data-guide-nav="opportunities" onClick={()=>onNavigate('opportunities')}><span>{lang==='bn'?'সুযোগ':'Opportunities'}</span></button>
-      <a className="public-nav-link" href={page==='home'?'#how-it-works':'/?section=how-it-works'} onClick={e=>{if(page!=='home'){e.preventDefault();onNavigate('home');window.setTimeout(()=>document.getElementById('how-it-works')?.scrollIntoView({behavior:'smooth',block:'start'}),80);}}}><span>{lang==='bn'?'যেভাবে কাজ করে':'How it works'}</span></a>
-      <a className="public-nav-link" href={page==='home'?'#why-research-connect':'/?section=why-research-connect'} onClick={e=>{if(page!=='home'){e.preventDefault();onNavigate('home');window.setTimeout(()=>document.getElementById('why-research-connect')?.scrollIntoView({behavior:'smooth',block:'start'}),80);}}}><span>{lang==='bn'?'কেন গুরুত্বপূর্ণ':'Why it matters'}</span></a>
-    </nav>
-    <div className="public-actions">
-      <button className="nav-icon-control" aria-label={theme==='light'?'Switch to dark mode':'Switch to light mode'} title={theme==='light'?'Dark mode':'Light mode'} onClick={()=>setTheme(theme==='light'?'dark':'light')}><Icon name={theme==='light'?'moon':'sun'} size={17}/></button>
-      <span className="nav-network-pill"><Icon name="network" size={14}/><span>{lang==='bn'?'ডিআইইউ নেটওয়ার্ক':'DIU Network'}</span></span>
-      <button className="language-button nav-language-button" aria-label={lang==='en'?'Switch language to Bengali':'Switch language to English'} onClick={()=>setLang(lang==='en'?'bn':'en')}><Icon name="globe" size={14}/><span>{lang==='en'?'বাংলা':'English'}</span></button>
-      <Button variant="ghost" className="nav-signin" onClick={onSignIn}>{t('signIn')}</Button>
-      <Button className="nav-join" icon="arrow-up-right" onClick={onSignUp}>{lang==='bn'?'যোগ দিন':'Join network'}</Button>
+  const goToSection=(section)=>{
+    if(page!=='home'){
+      onNavigate('home');
+      window.setTimeout(()=>document.getElementById(section)?.scrollIntoView({behavior:'smooth',block:'start'}),100);
+      return;
+    }
+    document.getElementById(section)?.scrollIntoView({behavior:'smooth',block:'start'});
+  };
+  return <header className="rc-nav-shell">
+    <div className="rc-nav-inner">
+      <nav className="rc-nav-links rc-nav-links-left" aria-label={lang==='bn'?'প্রধান নেভিগেশন':'Main navigation'}>
+        <button className={`rc-nav-link ${page==='home'?'active':''} ${guideTargetPage==='home'?'guide-nav-highlight':''}`} data-guide-nav="home" onClick={()=>onNavigate('home')}>{lang==='bn'?'হোম':'Home'}</button>
+        <button className={`rc-nav-link ${page==='discover'?'active':''} ${guideTargetPage==='discover'?'guide-nav-highlight':''}`} data-guide-nav="discover" onClick={()=>onNavigate('discover')}>{lang==='bn'?'গবেষক':'Discover'}</button>
+        <button className={`rc-nav-link ${page==='opportunities'?'active':''} ${guideTargetPage==='opportunities'?'guide-nav-highlight':''}`} data-guide-nav="opportunities" onClick={()=>onNavigate('opportunities')}>{lang==='bn'?'সুযোগ':'Opportunities'}</button>
+      </nav>
+
+      <button className="rc-brand-lockup" onClick={()=>onNavigate('home')} aria-label="Research Gate home">
+        <span className="rc-brand-symbol"><Icon name="network" size={22}/></span>
+        <span className="rc-brand-wordmark"><strong>Research Gate</strong><small>DIU · RESEARCH NETWORK</small></span>
+      </button>
+
+      <div className="rc-nav-actions">
+        <button className="rc-nav-link rc-nav-learn" onClick={()=>goToSection('how-it-works')}>{lang==='bn'?'যেভাবে কাজ করে':'How it works'}</button>
+        <button className="rc-nav-link rc-nav-recruit" onClick={()=>goToSection('why-research-connect')}>{lang==='bn'?'কেন গুরুত্বপূর্ণ':'Why it matters'}</button>
+        <button className="rc-nav-tool" aria-label={theme==='light'?'Switch to dark mode':'Switch to light mode'} title={theme==='light'?'Dark mode':'Light mode'} onClick={()=>setTheme(theme==='light'?'dark':'light')}><Icon name={theme==='light'?'moon':'sun'} size={16}/></button>
+        <button className="rc-nav-tool rc-lang-tool" aria-label={lang==='en'?'Switch language to Bengali':'Switch language to English'} onClick={()=>setLang(lang==='en'?'bn':'en')}>{lang==='en'?'বাং':'EN'}</button>
+        <button className="rc-nav-signin" onClick={onSignIn}>{t('signIn')}</button>
+        <Button className="rc-nav-cta" onClick={onSignUp}>{lang==='bn'?'শুরু করুন':'Get started'} <Icon name="arrow-up-right" size={15}/></Button>
+      </div>
     </div>
-  </div></header>;
+  </header>;
 }
-function HeroNetwork({t}) { return <div className="hero-visual" aria-label="Illustration of a research network"><div className="orbit orbit-a"/><div className="orbit orbit-b"/><div className="network-center"><span className="brand-mark"><Icon name="network" size={30}/></span><b>Research<br/>Gate</b><small>DIU · RESEARCH</small></div><div className="network-node node-one"><Avatar initials="NR" color="sage" size="lg" verified/><span><b>Nadia Rahman</b><small>Medical AI · CSE</small></span><Badge tone="good">96% fit</Badge></div><div className="network-node node-two"><Avatar initials="SK" color="rose" size="lg" verified/><span><b>Samia Karim</b><small>Biomedical research</small></span></div><div className="network-node node-three"><Avatar initials="TJ" color="lilac" size="lg" verified/><span><b>Tasmia Jahan</b><small>Human-centered AI</small></span></div><div className="network-node node-four"><Avatar initials="MI" color="amber" size="lg" verified/><span><b>Mahmudul Islam</b><small>IoT · EEE</small></span></div><div className="visual-label"><Icon name="sparkles" size={16}/><span>Interdisciplinary by design</span></div></div>; }
+
+const researchDomains = [
+  {code:'AI',label:'Artificial intelligence'},
+  {code:'CV',label:'Computer vision'},
+  {code:'BIO',label:'Biomedical research'},
+  {code:'NLP',label:'Language technology'},
+  {code:'DS',label:'Data science'},
+  {code:'HCI',label:'Human-computer interaction'},
+  {code:'ROB',label:'Robotics'},
+  {code:'CL',label:'Climate research'},
+  {code:'SEC',label:'Cybersecurity'},
+  {code:'AI',label:'Artificial intelligence'}
+];
+
+function ResearchDomainMarquee() {
+  return <div className="rc-domain-marquee" aria-label="Research areas across the DIU community">
+    <div className="rc-marquee-fade rc-marquee-fade-left"/>
+    <div className="rc-marquee-fade rc-marquee-fade-right"/>
+    <div className="rc-marquee-track">
+      {[0,1].map(copy=><div className="rc-marquee-group" key={copy} aria-hidden={copy===1}>
+        {researchDomains.map((domain,index)=><div className="rc-domain-item" key={`${copy}-${domain.code}-${index}`} title={domain.label}>
+          <span className={`rc-domain-orb rc-domain-orb-${index%5}`}>{domain.code}</span>
+          <small>{domain.label}</small>
+        </div>)}
+      </div>)}
+    </div>
+  </div>;
+}
+
 function LandingPage({t,lang='en',onNavigate,onSignUp,onSignIn,opportunities,onShowOpportunity}) {
-  return <><section className="hero-section"><div className="hero-copy"><Badge tone="good" dot><span className="live-dot"/>A university research network</Badge><h1>{t('heroA')} <em>{t('heroB')}</em></h1><p>{t('heroText')}</p><div className="hero-actions"><Button size="lg" onClick={onSignUp}>{t('getStarted')} <Icon name="arrow-right"/></Button><Button size="lg" variant="outline" onClick={()=>onNavigate('discover')}>{t('browseResearchers')} <Icon name="users"/></Button></div><div className="hero-social-proof"><div className="avatar-stack"><Avatar initials="NR" color="sage" size="sm"/><Avatar initials="SK" color="rose" size="sm"/><Avatar initials="TJ" color="lilac" size="sm"/><Avatar initials="AH" color="blue" size="sm"/></div><span><strong>Research starts with people.</strong><small>Students and faculty, across departments.</small></span></div><div className="hero-privacy"><Icon name="shield" size={15}/> Verified affiliation · Private by default · Built for DIU</div></div><HeroNetwork t={t}/></section><section className="stats-band"><div><strong>8+</strong><span>Research areas</span></div><div><strong>3</strong><span>Ways to collaborate</span></div><div><strong>1 network</strong><span>Across departments</span></div><div><strong>Evidence-led</strong><span>Reputation, not popularity</span></div></section><section className="home-section" id="how-it-works"><div className="section-heading"><Badge>HOW IT WORKS</Badge><h2>{t('howItWorks')}</h2><p>From your first research question to a team that can move it forward.</p></div><div className="step-grid"><StepCard number="01" icon="search" title={t('step1')} text={t('step1Text')}/><StepCard number="02" icon="network" title={t('step2')} text={t('step2Text')}/><StepCard number="03" icon="check-circle" title={t('step3')} text={t('step3Text')}/></div></section><section className="featured-section"><div className="section-heading section-heading-row"><div><Badge>OPEN FOR COLLABORATORS</Badge><h2>{t('featured')}</h2><p>Realistic sample opportunities for exploring the prototype.</p></div><Button variant="outline" onClick={()=>onNavigate('opportunities')}>{t('viewAll')} <Icon name="arrow-right"/></Button></div><div className="featured-grid">{opportunities.slice(0,3).map(o=><OpportunityCard key={o.id} item={o} mode="student" t={t} lang={lang} onShow={onShowOpportunity} compact/>)}</div></section><section className="trust-section" id="why-research-connect"><div className="trust-copy"><Badge>DESIGNED FOR TRUST</Badge><h2>{t('moreThanDirectory')}</h2><p>{t('whyText')}</p><div className="trust-points"><div><Icon name="check-circle"/><span><b>Explainable recommendations</b><small>See why a person or opportunity may fit.</small></span></div><div><Icon name="shield"/><span><b>Verified collaboration</b><small>Feedback is tied to real project participation.</small></span></div><div><Icon name="users"/><span><b>Research is a team effort</b><small>Student-led and interdisciplinary projects are welcome.</small></span></div></div><Button onClick={onSignUp}>{t('getStarted')} <Icon name="arrow-right"/></Button></div><div className="trust-panel"><div className="trust-panel-head"><div><span className="mini-label">MATCH EXPLANATION</span><h3>Why you match</h3></div><Badge tone="good">91% fit</Badge></div><div className="match-score-row"><div className="match-score">91<span>%</span></div><div><strong>Strong research fit</strong><p>Topic relevance, skill coverage and stated availability.</p></div></div><div className="match-bars"><div><span>Research topics</span><b>96%</b><i><span style={{width:'96%'}}/></i></div><div><span>Skill alignment</span><b>88%</b><i><span style={{width:'88%'}}/></i></div><div><span>Availability</span><b>84%</b><i><span style={{width:'84%'}}/></i></div></div><div className="trust-panel-foot"><Icon name="info" size={16}/> Match scores are suggestions—not a decision about a person's ability.</div></div></section><section className="closing-cta"><div><span className="cta-mark"><Icon name="network" size={24}/></span><h2>Good research is rarely a solo effort.</h2><p>Find the people, skills and opportunities to make yours possible.</p></div><Button size="lg" onClick={onSignUp}>{t('getStarted')} <Icon name="arrow-up-right"/></Button></section></>;
+  useEffect(()=>{
+    const nodes=[...document.querySelectorAll('.rc-reveal')];
+    if(!nodes.length) return undefined;
+    if(!('IntersectionObserver' in window)){
+      nodes.forEach(node=>node.classList.add('is-visible'));
+      return undefined;
+    }
+    const observer=new IntersectionObserver(entries=>{
+      entries.forEach(entry=>{
+        if(entry.isIntersecting){entry.target.classList.add('is-visible');observer.unobserve(entry.target);}
+      });
+    },{threshold:.12,rootMargin:'0px 0px -40px 0px'});
+    nodes.forEach(node=>observer.observe(node));
+    return ()=>observer.disconnect();
+  },[]);
+
+  return <main className="rc-landing">
+    <section className="rc-hero" aria-labelledby="rc-hero-title">
+      <div className="rc-hero-atmosphere" aria-hidden="true">
+        <span className="rc-aurora rc-aurora-left"/>
+        <span className="rc-aurora rc-aurora-center"/>
+        <span className="rc-aurora rc-aurora-right"/>
+        <span className="rc-hero-grain"/>
+      </div>
+      <div className="rc-hero-content">
+        <div className="rc-hero-copy">
+          <div className="rc-hero-kicker rc-entrance rc-delay-1"><i/> {lang==='bn'?'গবেষণার জন্য তৈরি':'A better way to find your research people'}</div>
+          <h1 id="rc-hero-title" className="rc-hero-title rc-entrance rc-delay-2">
+            {lang==='bn'?<>গবেষণার পরবর্তী ধাপ<br/><span>শুরু হোক একসাথে।</span></>:<>Research moves<br/><span>further together.</span></>}
+          </h1>
+          <p className="rc-hero-description rc-entrance rc-delay-3">
+            {lang==='bn'
+              ?'আপনার গবেষণার আগ্রহ, দক্ষতা ও লক্ষ্যকে সঠিক মানুষের সঙ্গে যুক্ত করুন। বিভাগ পেরিয়ে সহযোগী খুঁজুন, সুযোগ আবিষ্কার করুন এবং একসাথে কাজ এগিয়ে নিন।'
+              :'Bring your research interests, skills and goals into one connected space. Find people who complement your work, discover opportunities and move good questions forward together.'}
+          </p>
+          <div className="rc-hero-actions rc-entrance rc-delay-4">
+            <Button className="rc-hero-primary" size="lg" onClick={()=>onNavigate('discover')}>{lang==='bn'?'গবেষক খুঁজুন':'Explore the network'} <Icon name="arrow-up-right" size={16}/></Button>
+            <Button className="rc-hero-secondary" size="lg" variant="outline" onClick={onSignUp}>{lang==='bn'?'যোগ দিন':'Create your profile'}</Button>
+          </div>
+          <div className="rc-hero-proof rc-entrance rc-delay-5">
+            <span className="rc-proof-pulse"/><span>{lang==='bn'?'শিক্ষার্থী ও শিক্ষক · আন্তঃবিভাগীয় সহযোগিতা':'A research community for students and faculty'}</span>
+          </div>
+        </div>
+
+        <div className="rg-hero-visual rc-entrance rc-delay-3" aria-label={lang==='bn'?'গবেষণা সহযোগিতার নেটওয়ার্কের চিত্র':'Illustration of a connected research network'}>
+          <div className="rg-visual-header">
+            <span className="rg-visual-label">RESEARCH NETWORK</span>
+            <span className="rg-live-indicator"><i/> CONNECTED DISCIPLINES</span>
+          </div>
+          <div className="rg-network-stage">
+            <svg className="rg-network-lines" viewBox="0 0 520 360" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M260 180 L106 82 L407 78 L102 280 L415 282 L260 180"/>
+              <path d="M106 82 L415 282 M407 78 L102 280"/>
+            </svg>
+            <div className="rg-network-hub">
+              <span className="rg-hub-icon"><Icon name="network" size={25}/></span>
+              <strong>Research Gate</strong>
+              <small>IDEAS INTO COLLABORATION</small>
+            </div>
+            <div className="rg-network-node rg-node-ai"><span>01</span><b>AI &amp; ML</b><small>Intelligent systems</small></div>
+            <div className="rg-network-node rg-node-bio"><span>02</span><b>Biomedical</b><small>Health research</small></div>
+            <div className="rg-network-node rg-node-data"><span>03</span><b>Data Science</b><small>Evidence &amp; methods</small></div>
+            <div className="rg-network-node rg-node-human"><span>04</span><b>Human-Centred</b><small>People &amp; society</small></div>
+            <span className="rg-orbit rg-orbit-one"/><span className="rg-orbit rg-orbit-two"/>
+          </div>
+          <div className="rg-visual-footer">
+            <div><small>START WITH</small><b>A research question</b></div>
+            <span className="rg-footer-arrow"><Icon name="arrow-right" size={17}/></span>
+            <div><small>BUILD WITH</small><b>Complementary skills</b></div>
+          </div>
+        </div>
+
+        <ResearchDomainMarquee/>
+      </div>
+      <div className="rc-scroll-cue"><span>{lang==='bn'?'আরও জানুন':'SCROLL TO EXPLORE'}</span><i>↓</i></div>
+      <div className="rc-hero-edge-mark" aria-hidden="true">RG<span>·</span></div>
+    </section>
+
+    <section className="rc-manifesto rc-reveal" id="rc-manifesto">
+      <div className="rc-watermark" aria-hidden="true">RESEARCH GATE</div>
+      <div className="rc-manifesto-copy">
+        <span className="rc-section-kicker"><i/> {lang==='bn'?'কম কথা, বেশি গবেষণা':'LESS TALK, MORE RESEARCH'}</span>
+        <h2>{lang==='bn'?<>ভালো গবেষণা শুরু হয়<br/><span>সঠিক সহযোগিতা থেকে।</span></>:<>Good research is not hidden<br/><span>behind a directory.</span></>}</h2>
+        <p>{lang==='bn'?'শুধু মানুষ খোঁজা নয়—গবেষণার লক্ষ্য, দক্ষতা ও সময়ের মিল খুঁজে সহযোগিতাকে বাস্তবে এগিয়ে নেওয়াই Research Gate-এর উদ্দেশ্য।':'Move beyond static directories. Find complementary expertise, make expectations clear, and turn promising research questions into teams that can do the work.'}</p>
+        <div className="rc-manifesto-actions">
+          <button onClick={()=>onNavigate('discover')}>{lang==='bn'?'কমিউনিটি দেখুন':'Explore the community'} <Icon name="arrow-up-right" size={16}/></button>
+          <button onClick={()=>onNavigate('opportunities')}>{lang==='bn'?'গবেষণার সুযোগ':'Browse opportunities'} <Icon name="arrow-up-right" size={16}/></button>
+        </div>
+      </div>
+      <div className="rc-manifesto-visual" aria-label="A connected research network illustration">
+        <div className="rc-network-orbit rc-network-orbit-a"/><div className="rc-network-orbit rc-network-orbit-b"/><div className="rc-network-orbit rc-network-orbit-c"/>
+        <div className="rc-network-core"><Icon name="network" size={26}/><b>Research<br/>Gate</b><small>DIU NETWORK</small></div>
+        <span className="rc-network-node rc-node-a"><b>AI</b><small>Machine learning</small></span>
+        <span className="rc-network-node rc-node-b"><b>HCI</b><small>Human-centered design</small></span>
+        <span className="rc-network-node rc-node-c"><b>BIO</b><small>Biomedical research</small></span>
+        <span className="rc-network-node rc-node-d"><b>DS</b><small>Data science</small></span>
+        <span className="rc-network-connection rc-connection-a"/><span className="rc-network-connection rc-connection-b"/><span className="rc-network-connection rc-connection-c"/>
+      </div>
+    </section>
+
+    <section className="rc-stats-band rc-reveal" aria-label="Research Gate principles">
+      <div><strong>8+</strong><span>Research areas</span></div>
+      <div><strong>3 paths</strong><span>Discover · Join · Collaborate</span></div>
+      <div><strong>One network</strong><span>Across departments</span></div>
+      <div><strong>Evidence-led</strong><span>Trust over popularity</span></div>
+    </section>
+
+    <section className="home-section rc-home-section rc-reveal" id="how-it-works">
+      <div className="section-heading">
+        <Badge>HOW IT WORKS</Badge><h2>{t('howItWorks')}</h2><p>From your first research question to a team that can move it forward.</p>
+      </div>
+      <div className="step-grid"><StepCard number="01" icon="search" title={t('step1')} text={t('step1Text')}/><StepCard number="02" icon="network" title={t('step2')} text={t('step2Text')}/><StepCard number="03" icon="check-circle" title={t('step3')} text={t('step3Text')}/></div>
+    </section>
+
+    <section className="featured-section rc-featured-section rc-reveal">
+      <div className="section-heading section-heading-row"><div><Badge>OPEN FOR COLLABORATORS</Badge><h2>{t('featured')}</h2><p>Explore research ideas and opportunities from across the community.</p></div><Button variant="outline" onClick={()=>onNavigate('opportunities')}>{t('viewAll')} <Icon name="arrow-right"/></Button></div>
+      <div className="featured-grid">{opportunities.slice(0,3).map(o=><OpportunityCard key={o.id} item={o} mode="student" t={t} lang={lang} onShow={onShowOpportunity} compact/>)}</div>
+    </section>
+
+    <section className="trust-section rc-trust-section rc-reveal" id="why-research-connect">
+      <div className="trust-copy"><Badge>DESIGNED FOR TRUST</Badge><h2>{t('moreThanDirectory')}</h2><p>{t('whyText')}</p><div className="trust-points"><div><Icon name="check-circle"/><span><b>Explainable recommendations</b><small>See why a person or opportunity may fit.</small></span></div><div><Icon name="shield"/><span><b>Verified collaboration</b><small>Feedback is tied to real project participation.</small></span></div><div><Icon name="users"/><span><b>Research is a team effort</b><small>Student-led and interdisciplinary projects are welcome.</small></span></div></div><Button onClick={onSignUp}>{t('getStarted')} <Icon name="arrow-right"/></Button></div>
+      <div className="trust-panel"><div className="trust-panel-head"><div><span className="mini-label">MATCH EXPLANATION</span><h3>Why you match</h3></div><Badge tone="good">Illustrative fit</Badge></div><div className="match-score-row"><div className="match-score">—</div><div><strong>Compatibility, not reputation</strong><p>Topic relevance, skill coverage and stated availability.</p></div></div><div className="match-bars"><div><span>Research topics</span><b>Signal</b><i><span style={{width:'78%'}}/></i></div><div><span>Skill alignment</span><b>Signal</b><i><span style={{width:'68%'}}/></i></div><div><span>Availability</span><b>Signal</b><i><span style={{width:'58%'}}/></i></div></div><div className="trust-panel-foot"><Icon name="info" size={16}/> Recommendations will explain their reasons; they are never a decision about a person's ability.</div></div>
+    </section>
+
+    <section className="closing-cta rc-closing-cta rc-reveal"><div><span className="cta-mark"><Icon name="network" size={24}/></span><h2>Good research is rarely a solo effort.</h2><p>Find the people, skills and opportunities to make yours possible.</p></div><Button size="lg" onClick={onSignUp}>{t('getStarted')} <Icon name="arrow-up-right"/></Button></section>
+  </main>;
 }
 function StepCard({number,icon,title,text}) { return <article className="step-card"><span className="step-number">{number}</span><div className="step-icon"><Icon name={icon} size={22}/></div><h3>{title}</h3><p>{text}</p><span className="step-line"/></article>; }
 function SiteFooter({t}) { return <footer className="site-footer"><div className="footer-brand"><span className="brand-mark"><Icon name="network"/></span><span><strong>Research Gate</strong><small>DIU Research Collaboration Network</small></span></div><p>A prototype for a more connected research community.</p><div><a href="#how-it-works">How it works</a><span>·</span><a href="#privacy">Privacy by design</a><span>·</span><span>Prototype v1.0</span></div></footer>; }
-function Sidebar({t,mode,user,groups,page,guideTargetPage,navigate,mobileOpen,closeMobile,roleNavigate,onSignOut}) {
-  return <><div className={`sidebar-backdrop ${mobileOpen?'show':''}`} onClick={closeMobile}/><aside className={`sidebar ${mobileOpen?'mobile-open':''}`}><button className="sidebar-brand" onClick={()=>navigate('dashboard')}><span className="brand-mark"><Icon name="network" size={20}/></span><span><strong>Research Gate</strong><small>DIU RESEARCH COLLABORATION NETWORK</small></span></button><div className="workspace-chip"><span className="workspace-dot"/><span>{mode==='admin'?'Operations console':'Research workspace'}</span><Icon name="chevron-down" size={13}/></div><div className="sidebar-scroll">{groups.map((g,idx)=><div className="nav-group" key={g.label+idx}><div className="nav-label">{g.label}</div>{g.items.map(item=><button key={item.id} className={`nav-item ${page===item.id?'active':''} ${guideTargetPage===item.id?'guide-nav-highlight':''}`} data-guide-nav={item.id} onClick={()=>{navigate(item.id);closeMobile();}}><Icon name={item.icon} size={18}/><span>{item.label}</span>{item.count&&<span className="nav-count">{item.count}</span>}</button>)}</div>)}{mode!=='admin'&&<div className="sidebar-tip"><div className="tip-icon"><Icon name="sparkles"/></div><b>Make your profile work harder</b><p>Add skills and availability for more useful research matches.</p><button onClick={()=>navigate('portfolio')}>Improve profile <Icon name="arrow-right" size={14}/></button></div>}</div><div className="sidebar-bottom"><div className="sidebar-user"><Avatar initials={user.initials} color={user.color} size="md" verified={mode==='faculty'}/><div><b>{user.name}</b><small>{user.role}</small></div><button className="icon-button small" onClick={()=>navigate('settings')} aria-label="Settings"><Icon name="settings" size={16}/></button></div><button className="role-preview" onClick={()=>roleNavigate(mode==='student'?'faculty':mode==='faculty'?'admin':mode==='admin'?'public':'student')}><Icon name="shuffle" size={15}/><span>{t('switchView')}</span><Badge>{mode==='public'?'Public':mode==='student'?'Student':mode==='faculty'?'Faculty':'Admin'}</Badge></button><button className="sign-out-button" onClick={onSignOut}><Icon name="logout" size={16}/><span>{t('signOut')}</span></button></div></aside></>;
+function Sidebar({t,mode,user,groups,page,guideTargetPage,navigate,mobileOpen,closeMobile,roleNavigate,canPreviewRole,onSignOut,collapsed=false,onToggleCollapsed}) {
+  const [hoverTooltip,setHoverTooltip]=useState(null);
+  const showTooltip=(event,label)=>{if(!collapsed||mobileOpen)return;const rect=event.currentTarget.getBoundingClientRect();setHoverTooltip({label,top:rect.top+rect.height/2});};
+  return <><div className={`sidebar-backdrop ${mobileOpen?'show':''}`} onClick={closeMobile}/><aside className={`sidebar ${mobileOpen?'mobile-open':''} ${collapsed?'is-collapsed':''}`}>
+    <div className="sidebar-brand-row">
+      <button className="sidebar-brand" onClick={()=>navigate(mode==='admin'?'admin-overview':'dashboard')} aria-label="Research Gate home">
+        <span className="brand-mark"><Icon name="network" size={20}/></span>
+        <span><strong>Research Gate</strong><small>DIU RESEARCH COLLABORATION NETWORK</small></span>
+      </button>
+      <button className="sidebar-collapse-toggle" onClick={onToggleCollapsed} aria-label={collapsed?'Expand sidebar':'Collapse sidebar'} title={collapsed?'Expand sidebar':'Collapse sidebar'}>
+        <Icon name={collapsed?'arrow-right':'arrow-left'} size={16}/>
+      </button>
+    </div>
+    <div className="workspace-chip" title={mode==='admin'?'Operations console':'Research workspace'}><span className="workspace-dot"/><span>{mode==='admin'?'Operations console':'Research workspace'}</span><Icon name="chevron-down" size={13}/></div>
+    <div className="sidebar-scroll">{groups.map((g,idx)=><div className="nav-group" key={g.label+idx}><div className="nav-label">{g.label}</div>{g.items.map(item=><button key={item.id} className={`nav-item ${page===item.id?'active':''} ${guideTargetPage===item.id?'guide-nav-highlight':''}`} data-guide-nav={item.id} aria-label={item.label} aria-current={page===item.id?'page':undefined} onMouseEnter={event=>showTooltip(event,item.label)} onMouseLeave={()=>setHoverTooltip(null)} onFocus={event=>showTooltip(event,item.label)} onBlur={()=>setHoverTooltip(null)} onClick={()=>{navigate(item.id);closeMobile();}}><Icon name={item.icon} size={18}/><span className="nav-item-label">{item.label}</span>{item.count&&<span className="nav-count">{item.count}</span>}</button>)}</div>)}{mode!=='admin'&&<div className="sidebar-tip"><div className="tip-icon"><Icon name="sparkles"/></div><b>Make your profile work harder</b><p>Add skills and availability for more useful research matches.</p><button onClick={()=>navigate('portfolio')}>Improve profile <Icon name="arrow-right" size={14}/></button></div>}</div>
+    <div className="sidebar-bottom"><div className="sidebar-user"><Avatar initials={user.initials} color={user.color} size="md" verified={mode==='faculty'}/><div><b>{user.name}</b><small>{user.role}</small></div><button className="icon-button small" onClick={()=>navigate('settings')} aria-label="Settings" title="Settings"><Icon name="settings" size={16}/></button></div>{canPreviewRole&&<button className="role-preview" onClick={()=>roleNavigate(mode==='faculty'?'admin':'faculty')} title="Preview another role"><Icon name="shuffle" size={15}/><span>{t('switchView')}</span><Badge>{mode==='faculty'?'Faculty demo':'Admin demo'}</Badge></button>}<button className="sign-out-button" onClick={onSignOut} title={t('signOut')}><Icon name="logout" size={16}/><span>{t('signOut')}</span></button></div>
+  </aside>{collapsed&&!mobileOpen&&hoverTooltip&&<div className="sidebar-hover-tooltip" style={{top:hoverTooltip.top}} role="tooltip">{hoverTooltip.label}</div>}</>;
 }
-function AppTopbar({t,lang,setLang,theme,setTheme,mode,activePage,title,query,setQuery,navigate,roleNavigate,user,unread,openMobile}) {
+function AppTopbar({t,lang,setLang,theme,setTheme,mode,activePage,title,query,setQuery,navigate,roleNavigate,user,backendUser=false,unread,openMobile}) {
   const quickItems=mode==='admin' ? [
     {id:'admin-overview',label:t('overview'),icon:'home'},
     {id:'admin-verification',label:t('verification'),icon:'shield'},
@@ -255,18 +501,129 @@ function AppTopbar({t,lang,setLang,theme,setTheme,mode,activePage,title,query,se
       <button className="language-button" aria-label={lang==='en'?'Switch language to Bengali':'Switch language to English'} onClick={()=>setLang(lang==='en'?'bn':'en')}><Icon name="globe" size={15}/><span>{lang==='en'?'বাংলা':'English'}</span></button>
       <button className="nav-icon-control" aria-label={theme==='light'?'Switch to dark mode':'Switch to light mode'} onClick={()=>setTheme(theme==='light'?'dark':'light')}><Icon name={theme==='light'?'moon':'sun'} size={17}/></button>
       <button className="icon-button notify-button" aria-label={`${t('notifications')} (${unread})`} onClick={()=>navigate('notifications')}><Icon name="bell"/><i>{unread}</i></button>
-      <button className="topbar-profile" onClick={()=>navigate('portfolio')} aria-label={lang==='bn'?'প্রোফাইল খুলুন':'Open profile'}><Avatar initials={user.initials} color={user.color} size="sm"/><Icon name="chevron-down" size={13}/></button>
+      <button className="topbar-profile" onClick={()=>navigate(backendUser?'profile':'portfolio')} aria-label={lang==='bn'?'প্রোফাইল খুলুন':'Open profile'}><Avatar initials={user.initials} color={user.color} size="sm"/><Icon name="chevron-down" size={13}/></button>
     </div>
   </header>;
 }
-function PageHeader({eyebrow,title,description,children}) { return <div className="page-header"><div><div className="eyebrow">{eyebrow||'RESEARCHCONNECT'}</div><h1>{title}</h1><p>{description}</p></div>{children&&<div className="page-header-actions">{children}</div>}</div>; }
-function StatCard({icon,label,value,change,tone='sage'}) { return <article className="stat-card"><div className={`stat-icon tone-${tone}`}><Icon name={icon} size={19}/></div><div className="stat-copy"><span>{label}</span><strong>{value}</strong>{change&&<small><Icon name="trending" size={13}/>{change}</small>}</div><Icon name="arrow-up-right" size={17} className="stat-corner"/></article>; }
+function PageHeader({eyebrow,title,description,children}) { return <div className="page-header"><div><div className="eyebrow">{eyebrow||'RESEARCH GATE'}</div><h1>{title}</h1><p>{description}</p></div>{children&&<div className="page-header-actions">{children}</div>}</div>; }
+function StatCard({icon,label,value,change,tone='sage',indicator,indicatorColor}) {
+  const heights=[36,64,48,82,56,72,42,90,60,76];
+  const mix=[RG_CHART_COLORS.violet,RG_CHART_COLORS.slate,RG_CHART_COLORS.orange,RG_CHART_COLORS.green,RG_CHART_COLORS.red];
+  return <article className="stat-card">
+    <div className={`stat-icon tone-${tone}`}><Icon name={icon} size={19}/></div>
+    <div className="stat-copy"><span>{label}</span><strong>{value}</strong>{change&&<small><Icon name="trending" size={13}/>{change}</small>}</div>
+    {indicator?<span className={`stat-micro-visual micro-${indicator}`} style={{'--micro-color':indicatorColor||RG_CHART_COLORS.violet}} aria-hidden="true">
+      {indicator==='bars'&&heights.slice(0,10).map((height,index)=><i key={index} style={{height:`${height}%`}}/>)}
+      {indicator==='line'&&<i/>}
+      {indicator==='ring'&&<i/>}
+      {indicator==='mix'&&mix.map((color,index)=><i key={index} style={{'--micro-bar-color':color,height:`${[86,48,68,34,20][index]}%`}}/>)}
+      {indicator==='single'&&<i/>}
+    </span>:<Icon name="arrow-up-right" size={17} className="stat-corner"/>}
+  </article>;
+}
+const RG_CHART_COLORS = {
+  violet:'#7657F6', slate:'#98A3B4', red:'#F04462', orange:'#F59E0B',
+  green:'#10B981', cyan:'#16A6E0', blue:'#4F6DFA', magenta:'#D946EF'
+};
+function DonutChart({data=[],centerValue='0',centerLabel='items',size=190}) {
+  const total=data.reduce((sum,item)=>sum+Math.max(0,Number(item.value)||0),0);
+  const radius=62, circumference=2*Math.PI*radius, gap=3;
+  let offset=0;
+  const arcs=data.filter(item=>Number(item.value)>0).map((item,index)=>{
+    const length=(Number(item.value)/Math.max(total,1))*circumference;
+    const visible=Math.max(0,length-gap);
+    const arc={...item,key:`${item.label}-${index}`,dash:`${visible} ${circumference-visible}`,offset:-offset};
+    offset+=length;
+    return arc;
+  });
+  return <div className="rg-donut-wrap" style={{width:size,height:size}}>
+    <svg viewBox="0 0 176 176" role="img" aria-label={`${centerValue} ${centerLabel}`}>
+      <circle cx="88" cy="88" r={radius} fill="none" stroke="rgba(255,255,255,.075)" strokeWidth="17"/>
+      <g transform="rotate(-90 88 88)">{arcs.map(item=><circle key={item.key} cx="88" cy="88" r={radius} fill="none" stroke={item.color} strokeWidth="17" strokeLinecap="round" strokeDasharray={item.dash} strokeDashoffset={item.offset} className="rg-donut-segment"/>)}</g>
+      <text x="88" y="82" textAnchor="middle" className="rg-donut-value">{centerValue}</text>
+      <text x="88" y="101" textAnchor="middle" className="rg-donut-label">{centerLabel}</text>
+    </svg>
+  </div>;
+}
+function ChartLegend({items=[]}) {
+  return <div className="rg-chart-legend">{items.map(item=><span key={item.label}><i style={{'--legend-color':item.color}}/>{item.label}<b>{item.value}</b></span>)}</div>;
+}
+function DonutAnalyticsPanel({title,subtitle,data,centerValue,centerLabel,footnote}) {
+  return <section className="panel rg-analytics-panel rg-donut-panel">
+    <div className="rg-analytics-heading"><div><span className="eyebrow">ANALYTICS</span><h2>{title}</h2><p>{subtitle}</p></div><span className="rg-sample-tag">Sample</span></div>
+    <div className="rg-donut-content"><DonutChart data={data} centerValue={centerValue} centerLabel={centerLabel} size={216}/><ChartLegend items={data}/></div>
+    {footnote&&<small className="rg-chart-footnote">{footnote}</small>}
+  </section>;
+}
+function VerticalBarsPanel({title,subtitle,items,footnote}) {
+  const max=Math.max(1,...items.map(item=>Number(item.value)||0));
+  return <section className="panel rg-analytics-panel rg-bars-panel">
+    <div className="rg-analytics-heading"><div><span className="eyebrow">ANALYTICS</span><h2>{title}</h2><p>{subtitle}</p></div><span className="rg-sample-tag">Sample</span></div>
+    <div className="rg-vertical-chart" role="img" aria-label={items.map(item=>`${item.label}: ${item.value}`).join(', ')}>
+      <div className="rg-vertical-grid"><i/><i/><i/><i/></div>
+      {items.map(item=><div className="rg-vertical-bar-item" key={item.label}><b>{item.value}</b><div className="rg-vertical-bar-track"><i style={{height:`${Math.max(3,(Number(item.value)||0)/max*100)}%`,background:item.color}}/></div><span>{item.shortLabel||item.label}</span></div>)}
+    </div>
+    {footnote&&<small className="rg-chart-footnote">{footnote}</small>}
+  </section>;
+}
+function HorizontalBarsPanel({title,subtitle,items,footnote}) {
+  const max=Math.max(1,...items.map(item=>Number(item.value)||0));
+  return <section className="panel rg-analytics-panel rg-horizontal-bars-panel">
+    <div className="rg-analytics-heading"><div><span className="eyebrow">ANALYTICS</span><h2>{title}</h2><p>{subtitle}</p></div><span className="rg-sample-tag">Sample</span></div>
+    <div className="rg-horizontal-bars">{items.map(item=><div className="rg-horizontal-bar-item" key={item.label}><div><span><i style={{background:item.color}}/>{item.label}</span><b>{item.value}</b></div><div className="rg-horizontal-track"><i style={{width:`${Math.max(0,(Number(item.value)||0)/max*100)}%`,background:item.color}}/></div></div>)}</div>
+    {footnote&&<small className="rg-chart-footnote">{footnote}</small>}
+  </section>;
+}
+function OngoingProjectsPanel({projects,navigate}) {
+  return <section className="panel rg-analytics-panel rg-ongoing-panel">
+    <div className="rg-analytics-heading"><div><span className="eyebrow">YOUR WORKSPACE</span><h2>Ongoing projects</h2><p>Progress across your current research work.</p></div><button className="text-action" onClick={()=>navigate('projects')}>View all <Icon name="arrow-right" size={14}/></button></div>
+    {projects.length?<div className="rg-ongoing-list">{projects.slice(0,3).map(project=><div className="rg-ongoing-item" key={project.id}><div className="rg-ongoing-title"><span><b>{project.title}</b><small>{project.topic||project.lead}</small></span><strong>{project.progress}%</strong></div><div className="rg-ongoing-track"><i style={{width:`${Math.max(0,Math.min(100,project.progress||0))}%`}}/></div><div className="rg-ongoing-meta"><span>{project.status}</span><span>{project.members} members</span></div></div>)}</div>:<EmptyResults title="No active projects" description="Projects you join will appear here." action={()=>navigate('opportunities')} actionText="Explore opportunities"/>}
+    <small className="rg-chart-footnote">Project records are prototype data until the workspace API is available.</small>
+  </section>;
+}
 function SectionTitle({title,caption,action,actionText}) { return <div className="section-title"><div><h2>{title}</h2>{caption&&<p>{caption}</p>}</div>{action&&<button onClick={action} className="text-action">{actionText||'View all'} <Icon name="arrow-right" size={15}/></button>}</div>; }
 function ActivityRow({item}) { return <div className="activity-row"><span className={`activity-icon tone-${item.color||'sage'}`}><Icon name={item.icon||'check'} size={16}/></span><span className="activity-copy"><b>{item.title}</b><small>{item.detail}</small></span><time>{item.time}</time></div>; }
 function EmptyResults({title='Nothing here yet',description='Try changing your filters or check back later.',action,actionText='Explore'}) { return <div className="empty-state"><span className="empty-icon"><Icon name="search" size={23}/></span><h3>{title}</h3><p>{description}</p>{action&&<Button variant="outline" onClick={action}>{actionText}</Button>}</div>; }
 function DashboardPage({t,lang='en',user,mode,navigate,opportunities,projects,onShowResearcher,onShowOpportunity,onConnect,onApply,savedIds,toggleSaved,activities,requestRows}) {
   const recommended=peopleSeed.filter(p=>p.id!==(mode==='faculty'?'r1':'r2')).sort((a,b)=>getMockResearcherMatch(b,mode).score-getMockResearcherMatch(a,mode).score).slice(0,3);
-  return <><div className="welcome-banner"><div><div className="eyebrow light">{t('goodAfternoon')} · MONDAY, NOVEMBER 16</div><h1>{user.name.split(' ')[0]}, let’s find your next research partner.</h1><p>{t('dashboardDesc')}</p><div className="welcome-actions"><Button onClick={()=>navigate('discover')} icon="search">{t('findCollaborator')}</Button><Button variant="soft-light" onClick={()=>navigate('opportunities')} icon="plus">{t('postOpportunity')}</Button></div></div><div className="welcome-graphic"><div className="welcome-ring ring-one"/><div className="welcome-ring ring-two"/><div className="welcome-bubble bubble-a"><Avatar initials="NR" color="sage" size="md"/></div><div className="welcome-bubble bubble-b"><Avatar initials="SK" color="rose" size="md"/></div><div className="welcome-bubble bubble-c"><Avatar initials="TJ" color="lilac" size="md"/></div><div className="welcome-core"><Icon name="network" size={30}/></div></div></div><div className="stats-grid"><StatCard icon="folder" label={t('activeProjects')} value={projects.filter(p=>p.status!=='Completed').length} change="2 milestones this week" tone="sage"/><StatCard icon="users" label={t('collaborators')} value="8" change="3 cross-department" tone="blue"/><StatCard icon="clock" label={t('pendingRequests')} value={requestRows.filter(r=>r.status==='Pending').length} change="Needs your attention" tone="amber"/><StatCard icon="sparkles" label={t('newMatches')} value="6" change="Updated today" tone="lilac"/></div><div className="dashboard-grid"><section className="panel panel-recommended"><div className="panel-heading"><div><div className="eyebrow">{t('basedOn')}</div><h2>{t('recommended')}</h2></div><button className="icon-button" aria-label="See all matches" onClick={()=>navigate('matches')}><Icon name="arrow-up-right"/></button></div><div className="recommendation-list">{recommended.map(p=><ResearcherRow key={p.id} person={p} mode={mode} t={t} lang={lang} onShow={onShowResearcher} onConnect={onConnect} saved={savedIds.includes(p.id)} toggleSaved={toggleSaved}/>)}</div><button className="panel-bottom-action" onClick={()=>navigate('matches')}>See all recommended matches <Icon name="arrow-right"/></button></section><section className="panel panel-opportunities"><div className="panel-heading"><div><div className="eyebrow">CURATED FOR YOUR INTERESTS</div><h2>{t('researchOpps')}</h2></div><button className="text-action" onClick={()=>navigate('opportunities')}>{t('viewAll')} <Icon name="arrow-right"/></button></div><div className="mini-opportunity-list">{opportunities.slice(0,3).map(o=><OpportunityRow key={o.id} item={o} onShow={onShowOpportunity} onApply={onApply}/>)}</div></section><section className="panel panel-activity"><div className="panel-heading"><div><div className="eyebrow">YOUR NETWORK</div><h2>{t('recentActivity')}</h2></div><button className="text-action" onClick={()=>navigate('notifications')}>{t('viewAll')}</button></div><div className="activity-list">{activities.slice(0,4).map(a=><ActivityRow item={a} key={a.id}/>)}</div></section><section className="panel complete-profile-panel"><div className="profile-progress-head"><span className="progress-icon"><Icon name="user"/></span><div><h2>{t('completeProfile')}</h2><p>{t('profileTip')}</p></div></div><div className="profile-progress-line"><i><span style={{width:'72%'}}/></i><b>72%</b></div><div className="profile-missing"><Badge tone="good">3 items completed</Badge><span>Research goals · Skills · Availability</span></div><Button variant="outline" onClick={()=>navigate('portfolio')}>{t('improveProfile')} <Icon name="arrow-right"/></Button></section></div></>;
+  const projectStages=[
+    {label:'Planned',shortLabel:'Plan',value:projects.filter(p=>/plan|draft/i.test(p.status||'')).length,color:RG_CHART_COLORS.slate},
+    {label:'In progress',shortLabel:'Active',value:projects.filter(p=>/progress|active/i.test(p.status||'')).length,color:RG_CHART_COLORS.violet},
+    {label:'Near completion',shortLabel:'Review',value:projects.filter(p=>/near|review/i.test(p.status||'')).length,color:RG_CHART_COLORS.orange},
+    {label:'Completed',shortLabel:'Done',value:projects.filter(p=>/complete|done/i.test(p.status||'')).length,color:RG_CHART_COLORS.green},
+    {label:'On hold',shortLabel:'Hold',value:projects.filter(p=>/hold|paused/i.test(p.status||'')).length,color:RG_CHART_COLORS.red}
+  ];
+  const taskStatus=[
+    {label:'Backlog',value:2,color:RG_CHART_COLORS.slate},
+    {label:'To do',value:5,color:RG_CHART_COLORS.violet},
+    {label:'In progress',value:3,color:RG_CHART_COLORS.cyan},
+    {label:'Review',value:1,color:RG_CHART_COLORS.orange},
+    {label:'Done',value:4,color:RG_CHART_COLORS.green},
+    {label:'Cancelled',value:1,color:RG_CHART_COLORS.red}
+  ];
+  return <>
+    <PageHeader eyebrow="RESEARCH WORKSPACE" title={`${user.name.split(' ')[0]}, your research at a glance`} description={t('dashboardDesc')}>
+      <Button variant="outline" icon="search" onClick={()=>navigate('discover')}>{t('findCollaborator')}</Button>
+      <Button icon="plus" onClick={()=>navigate('opportunities')}>{t('postOpportunity')}</Button>
+    </PageHeader>
+    <div className="stats-grid rg-researcher-kpi-grid">
+      <StatCard icon="folder" label={t('activeProjects')} value={projects.filter(p=>p.status!=='Completed').length} change="Across your workspace" tone="violet" indicator="single" indicatorColor={RG_CHART_COLORS.violet}/>
+      <StatCard icon="users" label={t('collaborators')} value="8" change="3 cross-department" tone="cyan" indicator="bars" indicatorColor={RG_CHART_COLORS.violet}/>
+      <StatCard icon="clock" label={t('pendingRequests')} value={requestRows.filter(r=>r.status==='Pending').length} change="Needs your attention" tone="amber" indicator="line" indicatorColor={RG_CHART_COLORS.green}/>
+      <StatCard icon="sparkles" label={t('newMatches')} value="6" change="Updated in this demo" tone="green" indicator="ring" indicatorColor={RG_CHART_COLORS.slate}/>
+    </div>
+    <div className="rg-dashboard-chart-grid rg-researcher-chart-grid">
+      <VerticalBarsPanel title="Projects by stage" subtitle="Where your current work stands" items={projectStages} footnote="Stage counts are based on the current prototype project list."/>
+      <DonutAnalyticsPanel title="Task status" subtitle="A quick view of your task pipeline" data={taskStatus} centerValue={taskStatus.reduce((n,item)=>n+item.value,0)} centerLabel="tasks" footnote="Illustrative task distribution · task API not connected yet."/>
+      <OngoingProjectsPanel projects={projects} navigate={navigate}/>
+    </div>
+    <div className="dashboard-grid">
+      <section className="panel panel-recommended"><div className="panel-heading"><div><div className="eyebrow">{t('basedOn')}</div><h2>{t('recommended')}</h2></div><button className="icon-button" aria-label="See all matches" onClick={()=>navigate('matches')}><Icon name="arrow-up-right"/></button></div><div className="recommendation-list">{recommended.map(p=><ResearcherRow key={p.id} person={p} mode={mode} t={t} lang={lang} onShow={onShowResearcher} onConnect={onConnect} saved={savedIds.includes(p.id)} toggleSaved={toggleSaved}/>)}</div><button className="panel-bottom-action" onClick={()=>navigate('matches')}>See all recommended matches <Icon name="arrow-right"/></button></section>
+      <section className="panel panel-opportunities"><div className="panel-heading"><div><div className="eyebrow">CURATED FOR YOUR INTERESTS</div><h2>{t('researchOpps')}</h2></div><button className="text-action" onClick={()=>navigate('opportunities')}>{t('viewAll')} <Icon name="arrow-right"/></button></div><div className="mini-opportunity-list">{opportunities.slice(0,3).map(o=><OpportunityRow key={o.id} item={o} onShow={onShowOpportunity} onApply={onApply}/>)}</div></section>
+      <section className="panel panel-activity"><div className="panel-heading"><div><div className="eyebrow">YOUR NETWORK</div><h2>{t('recentActivity')}</h2></div><button className="text-action" onClick={()=>navigate('notifications')}>{t('viewAll')}</button></div><div className="activity-list">{activities.slice(0,4).map(a=><ActivityRow item={a} key={a.id}/>)}</div></section>
+      <section className="panel complete-profile-panel"><div className="profile-progress-head"><span className="progress-icon"><Icon name="user"/></span><div><h2>{t('completeProfile')}</h2><p>{t('profileTip')}</p></div></div><div className="profile-progress-line"><i><span style={{width:'72%'}}/></i><b>72%</b></div><div className="profile-missing"><Badge tone="good">3 items completed</Badge><span>Research goals · Skills · Availability</span></div><Button variant="outline" onClick={()=>navigate('profile')}>{t('improveProfile')} <Icon name="arrow-right"/></Button></section>
+    </div>
+  </>;
 }
 function MatchBreakdown({match,t,lang='en'}) {
   if(!match)return null;
@@ -419,7 +776,182 @@ function MatchesPage({t,mode='student',lang='en',people,opportunities,onShow,onC
   </div>;
 }
 function ProjectsPage({t,projects,onCreate,notify}) { const [tab,setTab]=useState('All projects'),[selected,setSelected]=useState(null); const rows=projects.filter(p=>tab==='All projects'||(tab==='In progress'&&p.status.toLowerCase().includes('progress'))||(tab==='Planning'&&p.status.toLowerCase().includes('planning'))||(tab==='Completed'&&p.status.toLowerCase().includes('completed'))); return <><PageHeader title={t('projectsTitle')} description={t('projectsDesc')}><Button onClick={onCreate} icon="plus">{t('createProject')}</Button></PageHeader><div className="segmented-tabs project-tabs">{['All projects','In progress','Planning','Completed'].map(x=><button key={x} className={tab===x?'active':''} onClick={()=>setTab(x)}>{x}</button>)}</div><div className="projects-grid">{rows.map(p=><article className="project-card" key={p.id}><div className="project-top"><div className={`project-icon tone-${p.color||'sage'}`}><Icon name="folder" size={21}/></div><Badge tone={p.status==='Completed'?'good':p.progress>80?'blue':'neutral'} dot>{p.status}</Badge><button className="icon-button" onClick={()=>notify('Project actions are mock-only in this prototype.')}><Icon name="more"/></button></div><div className="project-topic">{p.topic}</div><h3>{p.title}</h3><p>Led by <b>{p.lead}</b></p><div className="project-progress-meta"><span>{t('progress')}</span><b>{p.progress}%</b></div><div className="progress-bar"><span style={{width:`${p.progress}%`}}/></div><div className="project-data"><span><Icon name="users" size={14}/>{p.members} members</span><span><Icon name="file" size={14}/>{p.deliverables} deliverables</span></div><div className="project-next"><div><small>NEXT MILESTONE</small><b>{p.next}</b></div><Badge>{p.date}</Badge></div><button className="project-open-button" onClick={()=>setSelected(p)}>Open workspace <Icon name="arrow-up-right" size={15}/></button></article>)}</div>{!rows.length&&<EmptyResults title="No projects in this view" description="Try another project status or create a new project." action={onCreate} actionText={t('createProject')}/ >}{selected&&<ProjectWorkspace project={selected} close={()=>setSelected(null)} notify={notify}/>}</>; }
-function ProjectWorkspace({project,close,notify}) { const [tasks,setTasks]=useState([{id:'t1',title:'Agree on research question and scope',owner:'All members',done:true},{id:'t2',title:'Complete literature mapping',owner:'Arif Hasan',done:true},{id:'t3',title:project.next||'Review the next milestone',owner:'Project team',done:false},{id:'t4',title:'Record contribution evidence',owner:'Each collaborator',done:false}]); const [claim,setClaim]=useState(''); const [contributions,setContributions]=useState([{name:'Arif Hasan',role:'Retrieval baseline',status:'Confirmed by 2 collaborators',date:'Nov 12'},{name:'Samia Karim',role:'Literature and domain notes',status:'Awaiting confirmation',date:'Nov 14'}]); const [tab,setTab]=useState('Overview'); const done=tasks.filter(t=>t.done).length; return <div className="modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)close();}}><section className="workspace-modal" role="dialog" aria-modal="true" aria-labelledby="workspace-title"><header className="workspace-modal-head"><div><div className="eyebrow">PROJECT WORKSPACE · {project.topic}</div><h2 id="workspace-title">{project.title}</h2><p>Led by {project.lead} · {project.members} collaborators · Private project space</p></div><button className="icon-button" aria-label="Close workspace" onClick={close}><Icon name="x"/></button></header><div className="workspace-tabs">{['Overview','Tasks & milestones','Contributions','Agreements'].map(x=><button key={x} className={tab===x?'active':''} onClick={()=>setTab(x)}>{x}</button>)}</div><div className="workspace-modal-body">{tab==='Overview'&&<><div className="workspace-overview-stats"><div><span>Project progress</span><b>{project.progress}%</b></div><div><span>Team members</span><b>{project.members}</b></div><div><span>Deliverables</span><b>{project.deliverables}</b></div></div><div className="workspace-section"><h3>Next milestone</h3><div className="next-milestone"><span><Icon name="calendar"/></span><div><b>{project.next}</b><small>Target date · {project.date} · Update status with the project team.</small></div><Badge tone="blue">In progress</Badge></div></div><div className="workspace-section"><h3>Working agreement</h3><p>Before work begins, agree on responsibilities, timeline, data access and how research contributions will be discussed. The platform record is a collaboration aid, not a substitute for university research policy.</p><Button variant="outline" icon="edit" onClick={()=>notify('Agreement editor is a local mock action.')}>Review agreement</Button></div><div className="workspace-section"><h3>Recent contributions</h3>{contributions.slice(0,2).map((c,i)=><div className="contribution-row" key={i}><span className="contribution-check"><Icon name="check"/></span><div><b>{c.role}</b><small>{c.name} · {c.status}</small></div></div>)}</div></>}{tab==='Tasks & milestones'&&<><div className="workspace-progress-head"><div><h3>Project tasks</h3><p>Keep task status visible to the whole project team.</p></div><Badge>{done} of {tasks.length} complete</Badge></div><div className="task-list">{tasks.map(task=><label className={`task-row ${task.done?'task-done':''}`} key={task.id}><input type="checkbox" checked={task.done} onChange={e=>setTasks(old=>old.map(t=>t.id===task.id?{...t,done:e.target.checked}:t))}/><span><b>{task.title}</b><small>Assigned to {task.owner}</small></span><Badge tone={task.done?'good':'neutral'}>{task.done?'Complete':'In progress'}</Badge></label>)}</div><div className="workspace-note"><Icon name="info"/> Task completion is a local UI state. Production records should preserve who changed each task and when.</div></>}{tab==='Contributions'&&<><div className="workspace-progress-head"><div><h3>Contribution ledger</h3><p>Record work with evidence. Collaborators can confirm or dispute entries.</p></div><Badge tone="good">Evidence-led</Badge></div><form className="contribution-add" onSubmit={e=>{e.preventDefault();if(!claim.trim())return;setContributions(old=>[{name:'Arif Hasan',role:claim.trim(),status:'Awaiting confirmation',date:'Just now'},...old]);setClaim('');notify('Contribution claim recorded locally.');}}><input value={claim} onChange={e=>setClaim(e.target.value)} placeholder="Describe your contribution…"/><Button type="submit" icon="plus">Add record</Button></form><div className="contribution-ledger">{contributions.map((c,i)=><div className="ledger-row" key={i}><span className="ledger-avatar"><Icon name="file"/></span><div><b>{c.role}</b><small>{c.name} · {c.date}</small><span className="ledger-status">{c.status}</span></div><button className="icon-button" aria-label="Contribution details" onClick={()=>notify('Evidence details are mock only.')}><Icon name="arrow-up-right"/></button></div>)}</div></>}{tab==='Agreements'&&<><div className="agreement-intro"><span><Icon name="clipboard" size={22}/></span><div><h3>Project expectations</h3><p>Make the collaboration fair and predictable before the project gets busy.</p></div></div>{[['Responsibilities','Each member has an agreed work area and clear deliverables.'],['Authorship and credit','Discuss contribution-based credit early; final decisions follow the applicable research policy.'],['Data and confidentiality','Use project-level access controls and do not share restricted data outside the team.'],['Communication','Agree a reasonable meeting cadence, response expectations and how blockers are raised.']].map(([a,b],i)=><div className="agreement-item" key={a}><span>{String(i+1).padStart(2,'0')}</span><div><b>{a}</b><small>{b}</small></div><Badge>{i===0?'Draft':'Discuss'}</Badge></div>)}<Button variant="outline" icon="edit" onClick={()=>notify('Agreement update request saved locally.')}>Request agreement update</Button></>}</div><footer className="workspace-modal-foot"><span><Icon name="shield" size={14}/> Project membership controls access. Keep sensitive research material private.</span><Button onClick={close}>Done</Button></footer></section></div>; }
+function WorkspaceTracker({ project, tasks }) {
+  const statusMeta = [
+    { id: 'backlog', label: 'Backlog', color: RG_CHART_COLORS.slate },
+    { id: 'todo', label: 'To Do', color: RG_CHART_COLORS.violet },
+    { id: 'in-progress', label: 'In Progress', color: RG_CHART_COLORS.cyan },
+    { id: 'review', label: 'Review', color: RG_CHART_COLORS.orange },
+    { id: 'done', label: 'Done', color: RG_CHART_COLORS.green },
+    { id: 'cancelled', label: 'Cancelled', color: RG_CHART_COLORS.red }
+  ];
+  const statusData = statusMeta.map(status => ({
+    ...status,
+    value: tasks.filter(task => task.status === status.id).length
+  }));
+  const done = statusData.find(status => status.id === 'done')?.value || 0;
+  const taskTotal = tasks.length;
+  const completion = taskTotal ? Math.round(done / taskTotal * 100) : 0;
+  const projectProgress = Math.max(0, Math.min(100, Number(project.progress) || 0));
+  const phases = ['Plan', 'Research', 'Build', 'Review', 'Complete'];
+  const activePhase = Math.min(4, Math.floor(projectProgress / 20));
+
+  return <div className="rg-workspace-tracker-grid">
+    <section className="rg-workspace-tracker-card rg-project-pulse-card">
+      <div className="rg-workspace-tracker-head">
+        <div><span className="eyebrow">PROJECT TRACKER</span><h3>Project progress</h3></div>
+        <Badge tone={projectProgress >= 90 ? 'good' : 'neutral'} dot>{project.status}</Badge>
+      </div>
+      <div className="rg-project-pulse-body">
+        <div className="rg-project-vertical-track" aria-label={`Project ${projectProgress}% complete`}>
+          <span style={{ height: `${projectProgress}%` }} />
+        </div>
+        <div className="rg-project-pulse-copy">
+          <strong>{projectProgress}<small>%</small></strong>
+          <span>Overall progress</span>
+          <div className="rg-project-pulse-meta">
+            <div><b>{project.members}</b><small>Members</small></div>
+            <div><b>{project.deliverables}</b><small>Deliverables</small></div>
+          </div>
+        </div>
+      </div>
+      <div className="rg-project-phase-track" aria-label={`Current phase: ${phases[activePhase]}`}>
+        <div className="rg-project-phase-line"><span style={{ width: `${projectProgress}%` }} /></div>
+        {phases.map((phase, index) => <div className={`rg-project-phase ${index < activePhase ? 'is-complete' : ''} ${index === activePhase ? 'is-current' : ''}`} key={phase}>
+          <i>{index < activePhase ? <Icon name="check" size={10}/> : index + 1}</i>
+          <span>{phase}</span>
+        </div>)}
+      </div>
+    </section>
+
+    <section className="rg-workspace-tracker-card rg-task-distribution-card">
+      <div className="rg-workspace-tracker-head">
+        <div><span className="eyebrow">TASK HEALTH</span><h3>Task distribution</h3></div>
+        <Badge>{taskTotal} tasks</Badge>
+      </div>
+      <div className="rg-task-distribution-body">
+        <DonutChart data={statusData} centerValue={taskTotal} centerLabel="TASKS" size={174}/>
+        <ChartLegend items={statusData}/>
+      </div>
+      <div className="rg-task-completion-line">
+        <div><span>Task completion</span><b>{completion}%</b></div>
+        <div className="rg-task-completion-track"><span style={{ width: `${completion}%` }}/></div>
+      </div>
+    </section>
+  </div>;
+}
+
+function ProjectWorkspace({project,close,notify}) {
+  const [tasks,setTasks]=useState([
+    {id:'t1',title:'Agree on research question and scope',owner:'All members',status:'done'},
+    {id:'t2',title:'Complete literature mapping',owner:'Arif Hasan',status:'done'},
+    {id:'t3',title:project.next||'Review the next milestone',owner:'Project team',status:'in-progress'},
+    {id:'t4',title:'Record contribution evidence',owner:'Each collaborator',status:'todo'}
+  ]);
+  const [claim,setClaim]=useState('');
+  const [contributions,setContributions]=useState([
+    {name:'Arif Hasan',role:'Retrieval baseline',status:'Confirmed by 2 collaborators',date:'Nov 12'},
+    {name:'Samia Karim',role:'Literature and domain notes',status:'Awaiting confirmation',date:'Nov 14'}
+  ]);
+  const [tab,setTab]=useState('Overview');
+  const done=tasks.filter(task=>task.status==='done').length;
+  const statusOptions=[
+    ['backlog','Backlog'],['todo','To Do'],['in-progress','In Progress'],
+    ['review','Review'],['done','Done'],['cancelled','Cancelled']
+  ];
+  const updateTask=(taskId,status)=>setTasks(old=>old.map(task=>task.id===taskId?{...task,status}:task));
+
+  return <div className="modal-backdrop rg-workspace-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)close();}}>
+    <section className="workspace-modal rg-workspace-modal" role="dialog" aria-modal="true" aria-labelledby="workspace-title">
+      <header className="workspace-modal-head rg-workspace-modal-head">
+        <div className="rg-workspace-title-block">
+          <div className="eyebrow"><Icon name="folder" size={13}/> PROJECT WORKSPACE · {project.topic}</div>
+          <h2 id="workspace-title">{project.title}</h2>
+          <div className="rg-workspace-meta-row">
+            <span><Icon name="user" size={13}/>{project.lead}</span>
+            <span><Icon name="users" size={13}/>{project.members} collaborators</span>
+            <Badge tone="good"><Icon name="lock" size={11}/> Private workspace</Badge>
+          </div>
+        </div>
+        <button className="icon-button rg-workspace-close" aria-label="Close workspace" onClick={close}><Icon name="x"/></button>
+      </header>
+
+      <div className="workspace-tabs rg-workspace-tabs">
+        {[
+          ['Overview','home'],['Tasks & milestones','check-square'],
+          ['Contributions','file'],['Agreements','clipboard']
+        ].map(([label,icon])=><button key={label} className={tab===label?'active':''} onClick={()=>setTab(label)}><Icon name={icon} size={15}/>{label}</button>)}
+      </div>
+
+      <div className="workspace-modal-body rg-workspace-modal-body">
+        {tab==='Overview'&&<>
+          <div className="workspace-overview-stats rg-workspace-overview-stats">
+            <div><span>Project progress</span><b>{project.progress}%</b><small><i className="rg-kpi-dot rg-kpi-violet"/> Current progress</small></div>
+            <div><span>Team members</span><b>{project.members}</b><small><i className="rg-kpi-dot rg-kpi-cyan"/> Active collaborators</small></div>
+            <div><span>Deliverables</span><b>{project.deliverables}</b><small><i className="rg-kpi-dot rg-kpi-green"/> Project outputs</small></div>
+          </div>
+          <WorkspaceTracker project={project} tasks={tasks}/>
+          <div className="workspace-section rg-workspace-section">
+            <div className="rg-workspace-section-head"><h3>Next milestone</h3><Badge tone="warning" dot>In progress</Badge></div>
+            <div className="next-milestone rg-next-milestone"><span><Icon name="calendar"/></span><div><b>{project.next}</b><small>Target date · {project.date}</small></div></div>
+          </div>
+          <div className="rg-workspace-overview-lower">
+            <div className="workspace-section rg-workspace-section">
+              <h3>Working agreement</h3>
+              <p>Align on responsibilities, timeline, data access and research credit before work begins.</p>
+              <Button variant="outline" icon="edit" onClick={()=>notify('Agreement editor is a local mock action.')}>Review agreement</Button>
+            </div>
+            <div className="workspace-section rg-workspace-section">
+              <h3>Recent contributions</h3>
+              {contributions.slice(0,2).map((c,i)=><div className="contribution-row" key={i}><span className="contribution-check"><Icon name="check"/></span><div><b>{c.role}</b><small>{c.name} · {c.status}</small></div></div>)}
+            </div>
+          </div>
+        </>}
+
+        {tab==='Tasks & milestones'&&<>
+          <div className="workspace-progress-head rg-workspace-task-head">
+            <div><span className="eyebrow">TASK MANAGEMENT</span><h3>Project tasks</h3><p>Move each item through its workflow stage.</p></div>
+            <div className="rg-task-count-pill"><strong>{done}/{tasks.length}</strong><span>completed</span></div>
+          </div>
+          <WorkspaceTracker project={project} tasks={tasks}/>
+          <div className="task-list rg-workspace-task-list">
+            {tasks.map(task=><div className={`task-row rg-workspace-task-row ${task.status==='done'?'task-done':''}`} key={task.id}>
+              <span className={`rg-task-status-mark rg-task-status-${task.status}`}><Icon name={task.status==='done'?'check':task.status==='review'?'eye':task.status==='cancelled'?'x':task.status==='backlog'?'folder':task.status==='in-progress'?'clock':'info'} size={15}/></span>
+              <span className="rg-task-row-copy"><b>{task.title}</b><small>Assigned to {task.owner}</small></span>
+              <label className="rg-task-status-control"><span className="sr-only">Task status</span><select value={task.status} onChange={e=>updateTask(task.id,e.target.value)} aria-label={`Status for ${task.title}`}>
+                {statusOptions.map(([value,label])=><option value={value} key={value}>{label}</option>)}
+              </select></label>
+            </div>)}
+          </div>
+          <div className="workspace-note rg-workspace-note"><Icon name="info"/><span>Task changes in this workspace are local prototype state; production records should retain the actor and timestamp for every change.</span></div>
+        </>}
+
+        {tab==='Contributions'&&<>
+          <div className="workspace-progress-head">
+            <div><h3>Contribution ledger</h3><p>Record work with evidence. Collaborators can confirm or dispute entries.</p></div>
+            <Badge tone="good">Evidence-led</Badge>
+          </div>
+          <form className="contribution-add" onSubmit={e=>{e.preventDefault();if(!claim.trim())return;setContributions(old=>[{name:'Arif Hasan',role:claim.trim(),status:'Awaiting confirmation',date:'Just now'},...old]);setClaim('');notify('Contribution claim recorded locally.');}}>
+            <input value={claim} onChange={e=>setClaim(e.target.value)} placeholder="Describe your contribution…"/>
+            <Button type="submit" icon="plus">Add record</Button>
+          </form>
+          <div className="contribution-ledger">{contributions.map((c,i)=><div className="ledger-row" key={i}><span className="ledger-avatar"><Icon name="file"/></span><div><b>{c.role}</b><small>{c.name} · {c.date}</small><span className="ledger-status">{c.status}</span></div><button className="icon-button" aria-label="Contribution details" onClick={()=>notify('Evidence details are mock only.')}><Icon name="arrow-up-right"/></button></div>)}</div>
+        </>}
+
+        {tab==='Agreements'&&<>
+          <div className="agreement-intro rg-agreement-intro"><span><Icon name="clipboard" size={22}/></span><div><h3>Project expectations</h3><p>Make the collaboration fair and predictable before the project gets busy.</p></div></div>
+          {[['Responsibilities','Each member has an agreed work area and clear deliverables.'],['Authorship and credit','Discuss contribution-based credit early; final decisions follow the applicable research policy.'],['Data and confidentiality','Use project-level access controls and do not share restricted data outside the team.'],['Communication','Agree a reasonable meeting cadence, response expectations and how blockers are raised.']].map(([a,b],i)=><div className="agreement-item" key={a}><span>{String(i+1).padStart(2,'0')}</span><div><b>{a}</b><small>{b}</small></div><Badge>{i===0?'Draft':'Discuss'}</Badge></div>)}
+          <Button variant="outline" icon="edit" onClick={()=>notify('Agreement update request saved locally.')}>Request agreement update</Button>
+        </>}
+      </div>
+
+      <footer className="workspace-modal-foot rg-workspace-modal-foot">
+        <span><Icon name="shield" size={14}/> Project membership controls access. Keep sensitive research material private.</span>
+        <Button onClick={close}>Done</Button>
+      </footer>
+    </section>
+  </div>;
+}
 function RequestsPage({t,rows,onStatus,notify}) { const [filter,setFilter]=useState('All requests'); return <><PageHeader title={t('requestsTitle')} description={t('requestsDesc')}/><div className="segmented-tabs request-tabs">{['All requests','Incoming','Sent by you','Pending','Accepted'].map(x=><button key={x} className={filter===x?'active':''} onClick={()=>setFilter(x)}>{x}</button>)}</div><div className="request-list panel">{rows.filter(r=>filter==='All requests'||filter==='Incoming'&&r.direction==='incoming'||filter==='Sent by you'&&r.direction==='outgoing'||filter===r.status).map(r=><div className="request-card" key={r.id}><Avatar initials={r.initials} color={r.color} size="lg"/><div className="request-card-copy"><div className="request-card-top"><b>{r.title}</b><Badge tone={r.status==='Accepted'?'good':r.status==='Declined'?'warning':'neutral'} dot>{r.status}</Badge></div><div className="request-person">{r.name} · {r.detail} · {r.direction==='incoming'?'Incoming request':'Sent by you'}</div><p>{r.message}</p>{r.status==='Pending'&&<div className="request-actions">{r.direction==='incoming'?<><Button size="sm" onClick={()=>onStatus(r.id,'Accepted')} icon="check">{t('accept')}</Button><Button size="sm" variant="outline" onClick={()=>onStatus(r.id,'Declined')}>{t('decline')}</Button></>:<Button size="sm" variant="outline" onClick={()=>onStatus(r.id,'Withdraw')}>{t('withdraw')}</Button>}<button className="text-action" onClick={()=>notify('Request details shown in this local prototype.')}>View context</button></div>}</div></div>)}</div></>; }
 function MessagesPage({t,messages,setMessages,active,setActive,draft,setDraft,notify}) { const thread=messages.find(m=>m.id===active)||messages[0]; const send=()=>{if(!draft.trim())return;setMessages(old=>old.map(m=>m.id===thread.id?{...m,last:draft,time:'Now',unread:false,messages:[...m.messages,{from:'me',text:draft,time:'Just now'}]}:m));setDraft('');notify('Message added to local mock conversation.');}; return <><PageHeader title={t('messagesTitle')} description={t('messagesDesc')}/><div className="messages-layout panel"><aside className="conversation-list"><div className="conversation-heading"><b>Conversations</b><Badge>{messages.length}</Badge><button className="icon-button" onClick={()=>notify('Start conversation via a verified collaboration request.')}><Icon name="plus"/></button></div>{messages.map(m=><button className={`conversation-item ${m.id===active?'active':''}`} key={m.id} onClick={()=>setActive(m.id)}><Avatar initials={m.initials} color={m.color}/><span><b>{m.name}</b><small>{m.last}</small></span>{m.unread&&<i className="unread-dot"/>}</button>)}</aside><section className="conversation-thread"><header className="thread-header"><Avatar initials={thread.initials} color={thread.color}/><div><b>{thread.name}</b><small>{thread.role} · Verified university member</small></div><button className="icon-button" onClick={()=>notify('Conversation menu: report, mute and archive (demo).')}><Icon name="more"/></button></header><div className="thread-context"><Icon name="folder" size={15}/><span><b>Project conversation</b><small>Research collaboration · Keep project decisions documented.</small></span><Badge tone="good">Private</Badge></div><div className="thread-messages">{thread.messages.map((m,i)=><div key={i} className={`chat-line ${m.from==='me'?'mine':''}`}><div className="chat-bubble">{m.text}<small>{m.time}</small></div></div>)}</div><div className="thread-composer"><textarea value={draft} onChange={e=>setDraft(e.target.value)} placeholder={t('messagePlaceholder')} rows="2" onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}}}/><div><span><Icon name="shield" size={14}/> Don't share confidential research data without project permission.</span><Button onClick={send} disabled={!draft.trim()} icon="send">{t('send')}</Button></div></div></section></div></>; }
 
@@ -427,9 +959,59 @@ function FeedbackPage({t,rows,onStart}) { return <><PageHeader title={t('feedbac
 function PortfolioPage({t,user,projects,notify,onEdit,onSettings}) { return <><PageHeader title={t('portfolioTitle')} description={t('portfolioDesc')}><Button variant="outline" onClick={()=>notify('CV parsing is planned, but no file is uploaded or processed in this prototype.')} icon="upload">Import CV</Button><Button variant="outline" onClick={()=>notify('Portfolio preview exported as a mock action.')} icon="download">Export portfolio</Button><Button onClick={onEdit} icon="edit">Edit profile</Button></PageHeader><div className="portfolio-cover"><div className="cover-pattern"><span/><span/><span/><span/></div><div className="portfolio-user"><Avatar initials={user.initials} color={user.color} size="2xl" verified/><div><div className="portfolio-name-row"><h2>{user.name}</h2><Badge tone="good"><Icon name="check-circle" size={12}/> University verified</Badge></div><p>{user.role} · {user.dept} · Daffodil International University</p><div className="portfolio-links"><span><Icon name="mail" size={14}/> Profile contact is protected</span><span><Icon name="globe" size={14}/> {user.dept} community</span></div></div><button className="icon-button portfolio-visibility" onClick={onSettings} aria-label="Profile visibility settings"><Icon name="eye"/></button></div></div><div className="portfolio-stat-grid"><StatCard icon="folder" label="Completed projects" value="2" change="1 contribution confirmed" tone="sage"/><StatCard icon="users" label="Collaborations" value="8" change="3 departments" tone="blue"/><StatCard icon="check-square" label="Skills with evidence" value="5" change="Portfolio-linked" tone="lilac"/><StatCard icon="graduation" label="Mentoring / learning" value="3" change="Across research themes" tone="amber"/></div><div className="portfolio-grid"><section className="panel"><SectionTitle title="Research interests"/><div className="topic-pills large-pills">{['Retrieval-Augmented Generation','Natural Language Processing','Research Tooling','Reliable AI'].map(s=><span key={s}>{s}</span>)}</div><SectionTitle title="Skills & evidence" caption="Self-reported and project-confirmed skills are labelled separately."/><div className="evidence-list">{[['Python','Confirmed in Bangla Research Paper Search'],['FastAPI','Project deliverable linked'],['Vector Search','Self-reported'],['Evaluation Design','Collaborator-confirmed']].map(([s,e],i)=><div className="evidence-row" key={s}><div className="evidence-skill"><span className="evidence-check"><Icon name="check" size={14}/></span><b>{s}</b></div><span>{e}</span><Badge tone={i===2?'neutral':'good'}>{i===2?'Self-reported':'Evidence linked'}</Badge></div>)}</div></section><section className="panel"><SectionTitle title="Research contributions" caption="Participation and contribution evidence from completed work."/><div className="portfolio-projects">{projects.map(p=><div className="portfolio-project" key={p.id}><div className={`project-icon tone-${p.color||'sage'}`}><Icon name="folder"/></div><div><b>{p.title}</b><small>{p.topic} · {p.members} collaborators</small><Badge tone={p.progress===100?'good':'neutral'}>{p.progress===100?'Completed':'In progress'}</Badge></div><button className="icon-button" onClick={()=>notify('Mock contribution evidence details.')}><Icon name="arrow-up-right"/></button></div>)}</div><div className="portfolio-disclaimer"><Icon name="shield" size={15}/><span>Only confirmed contribution records appear as verified. Publication or authorship claims require their own evidence.</span></div></section></div></>; }
 function SavedPage({t,lang='en',mode='student',people,opportunities,onShow,onShowOpportunity,toggleSaved,onNavigate}) { return <><PageHeader title={t('savedTitle')} description={t('savedDesc')}/><div className="saved-tabs"><div><h2>Saved researchers <Badge>{people.length}</Badge></h2>{people.length?<div className="researcher-grid">{people.map(p=><ResearcherCard key={p.id} person={p} onShow={onShow} onConnect={()=>onNavigate('requests')} saved={true} toggleSaved={toggleSaved} showFit={false}/>)}</div>:<EmptyResults title="No saved researchers" action={()=>onNavigate('discover')} actionText="Discover people"/>}</div><div><h2>Saved opportunities <Badge>{opportunities.length}</Badge></h2>{opportunities.length?<div className="opportunity-grid">{opportunities.map(o=><OpportunityCard key={o.id} item={o} mode={mode} t={t} lang={lang} onShow={onShowOpportunity} savedIds={[o.id]} toggleSaved={toggleSaved}/>)}</div>:<EmptyResults title="No saved opportunities" action={()=>onNavigate('opportunities')} actionText="Browse opportunities"/>}</div></div></>; }
 function NotificationsPage({t,rows,setRows,navigate}) { const markAll=()=>setRows(r=>r.map(n=>({...n,read:true}))); return <><PageHeader title={t('notificationsTitle')} description={t('notificationsDesc')}><Button variant="outline" onClick={markAll} icon="check">Mark all read</Button></PageHeader><div className="notification-list panel">{rows.map(n=><button key={n.id} className={`notification-item ${n.read?'read':''}`} onClick={()=>{setRows(r=>r.map(x=>x.id===n.id?{...x,read:true}:x));navigate(n.type==='feedback'?'feedback':n.type==='project'?'projects':n.type==='request'?'requests':'matches');}}><span className={`notification-symbol tone-${n.type==='feedback'?'lilac':n.type==='project'?'blue':'sage'}`}><Icon name={n.type==='feedback'?'star':n.type==='project'?'calendar':'sparkles'}/></span><span className="notification-copy"><b>{n.title}</b><span>{n.text}</span><small>{n.time}</small></span>{!n.read&&<span className="unread-dot"/>}<Icon name="arrow-up-right" size={16}/></button>)}</div></>; }
-function SettingsPage({t,lang,setLang,theme,setTheme,profileVisible,setProfileVisible,emailAlerts,setEmailAlerts,matchAlerts,setMatchAlerts,projectReminders,setProjectReminders,compactMode,setCompactMode,notify}) { return <><PageHeader title={t('settingsTitle')} description={t('settingsDesc')}/><div className="settings-layout"><aside className="settings-nav panel"><a href="#preferences" className="active"><Icon name="settings"/> Preferences</a><a href="#privacy"><Icon name="shield"/> Privacy & safety</a><a href="#notifications"><Icon name="bell"/> Notifications</a><a href="#accessibility"><Icon name="eye"/> Display & accessibility</a></aside><div className="settings-content"><section className="settings-card" id="preferences"><div className="settings-heading"><span className="settings-icon"><Icon name="globe"/></span><div><h2>Preferences</h2><p>Make Research Gate feel familiar and comfortable.</p></div></div><div className="setting-row"><div><b>{t('language')}</b><small>Choose your interface language. Some prototype copy remains English.</small></div><select value={lang} onChange={e=>setLang(e.target.value)}><option value="en">English</option><option value="bn">বাংলা</option></select></div><div className="setting-row"><div><b>{t('appearance')}</b><small>Choose light or dark theme; your preference stays in this browser.</small></div><div className="appearance-options"><button className={theme==='light'?'active':''} onClick={()=>setTheme('light')}><Icon name="sun"/> Light</button><button className={theme==='dark'?'active':''} onClick={()=>setTheme('dark')}><Icon name="moon"/> Dark</button></div></div><div className="setting-row"><div><b>Compact interface</b><small>Reduce spacing in lists and tables.</small></div><Toggle checked={compactMode} onChange={setCompactMode} label="Compact interface"/></div></section><section className="settings-card" id="privacy"><div className="settings-heading"><span className="settings-icon"><Icon name="shield"/></span><div><h2>{t('privacy')}</h2><p>Decide who can discover your profile and what others can see.</p></div></div><div className="setting-row"><div><b>{t('visibility')}</b><small>Private project content and detailed feedback remain protected by default.</small></div><select value={profileVisible} onChange={e=>setProfileVisible(e.target.value)}><option value="public">Public profile</option><option value="campus">Verified university members</option><option value="private">Private</option></select></div><div className="setting-row"><div><b>Profile contact information</b><small>Share your email only after an approved connection.</small></div><Badge tone="good">Protected</Badge></div><div className="setting-row"><div><b>AI processing</b><small>Unpublished research and CVs are not sent to an AI service in this mock prototype.</small></div><Badge>Not connected</Badge></div></section><section className="settings-card" id="notifications"><div className="settings-heading"><span className="settings-icon"><Icon name="bell"/></span><div><h2>{t('notifications')}</h2><p>Choose which updates you want to receive.</p></div></div><div className="setting-row"><div><b>{t('emailAlerts')}</b><small>Security, account and collaboration updates.</small></div><Toggle checked={emailAlerts} onChange={setEmailAlerts} label={t('emailAlerts')}/></div><div className="setting-row"><div><b>{t('matchAlerts')}</b><small>Relevant people and new opportunities for your saved topics.</small></div><Toggle checked={matchAlerts} onChange={setMatchAlerts} label={t('matchAlerts')}/></div><div className="setting-row"><div><b>{t('projectReminders')}</b><small>Task deadlines and project milestones.</small></div><Toggle checked={projectReminders} onChange={setProjectReminders} label={t('projectReminders')}/></div></section><div className="settings-save"><span><Icon name="check-circle" size={16}/> Preferences update immediately in this demo.</span><Button onClick={()=>notify(t('preferencesSaved'))}>{t('preferencesSaved')}</Button></div></div></div></>; }
+function SettingsPage({t,lang,setLang,theme,setTheme,profileVisible,setProfileVisible,backendUser=false,profileVisibility,emailAlerts,setEmailAlerts,matchAlerts,setMatchAlerts,projectReminders,setProjectReminders,compactMode,setCompactMode,notify}) {
+  const backendVisibility = ({PRIVATE:'private',CAMPUS:'campus',PUBLIC:'public'})[profileVisibility] || 'private';
+  return <><PageHeader title={t('settingsTitle')} description={t('settingsDesc')}/><div className="settings-layout"><aside className="settings-nav panel"><a href="#preferences" className="active"><Icon name="settings"/> Preferences</a><a href="#privacy"><Icon name="shield"/> Privacy & safety</a><a href="#notifications"><Icon name="bell"/> Notifications</a><a href="#accessibility"><Icon name="eye"/> Display & accessibility</a></aside><div className="settings-content"><section className="settings-card" id="preferences"><div className="settings-heading"><span className="settings-icon"><Icon name="globe"/></span><div><h2>Preferences</h2><p>Make Research Gate feel familiar and comfortable.</p></div></div><div className="setting-row"><div><b>{t('language')}</b><small>Choose your interface language. Some prototype copy remains English.</small></div><select value={lang} onChange={e=>setLang(e.target.value)}><option value="en">English</option><option value="bn">বাংলা</option></select></div><div className="setting-row"><div><b>{t('appearance')}</b><small>Choose light or dark theme; your preference stays in this browser.</small></div><div className="appearance-options"><button className={theme==='light'?'active':''} onClick={()=>setTheme('light')}><Icon name="sun"/> Light</button><button className={theme==='dark'?'active':''} onClick={()=>setTheme('dark')}><Icon name="moon"/> Dark</button></div></div><div className="setting-row"><div><b>Compact interface</b><small>Reduce spacing in lists and tables.</small></div><Toggle checked={compactMode} onChange={setCompactMode} label="Compact interface"/></div></section><section className="settings-card" id="privacy"><div className="settings-heading"><span className="settings-icon"><Icon name="shield"/></span><div><h2>{t('privacy')}</h2><p>Decide who can discover your profile and what others can see.</p></div></div><div className="setting-row"><div><b>{t('visibility')}</b><small>{backendUser?'Your current backend profile visibility. The current API creates profiles as private and does not yet expose a visibility update endpoint.':'Local demo preference only; this setting is not connected to the backend.'}</small></div>{backendUser?<div className="setting-control-stack"><select value={backendVisibility} disabled aria-label="Current backend profile visibility"><option value="public">Public profile</option><option value="campus">Verified university members</option><option value="private">Private</option></select><Badge tone="good">{profileVisibility?`Backend · ${profileVisibility}`:'Private on profile creation'}</Badge></div>:<select value={profileVisible} onChange={e=>setProfileVisible(e.target.value)}><option value="public">Public profile</option><option value="campus">Verified university members</option><option value="private">Private</option></select>}</div><div className="setting-row"><div><b>Profile contact information</b><small>Share your email only after an approved connection.</small></div><Badge tone="good">Protected</Badge></div><div className="setting-row"><div><b>AI processing</b><small>Unpublished research and CVs are not sent to an AI service in this mock prototype.</small></div><Badge>Not connected</Badge></div></section><section className="settings-card" id="notifications"><div className="settings-heading"><span className="settings-icon"><Icon name="bell"/></span><div><h2>{t('notifications')}</h2><p>Choose which updates you want to receive.</p></div></div><div className="setting-row"><div><b>{t('emailAlerts')}</b><small>Security, account and collaboration updates.</small></div><Toggle checked={emailAlerts} onChange={setEmailAlerts} label={t('emailAlerts')}/></div><div className="setting-row"><div><b>{t('matchAlerts')}</b><small>Relevant people and new opportunities for your saved topics.</small></div><Toggle checked={matchAlerts} onChange={setMatchAlerts} label={t('matchAlerts')}/></div><div className="setting-row"><div><b>{t('projectReminders')}</b><small>Task deadlines and project milestones.</small></div><Toggle checked={projectReminders} onChange={setProjectReminders} label={t('projectReminders')}/></div></section><div className="settings-save"><span><Icon name="check-circle" size={16}/> Preferences update immediately in this demo.</span><Button onClick={()=>notify(t('preferencesSaved'))}>{t('preferencesSaved')}</Button></div></div></div></>;
+}
 
-function AdminOverviewPage({t,verifications,reports,opportunities,users,navigate}) { const pending=verifications.filter(v=>v.status==='Pending').length,openReports=reports.filter(r=>r.status==='Open'||r.status==='Under review').length; return <><PageHeader eyebrow="INSTITUTIONAL OPERATIONS" title={t('adminTitle')} description={t('adminDesc')}><Button variant="outline" icon="download" onClick={()=>window.print()}>Export overview</Button></PageHeader><div className="admin-welcome"><div><Badge tone="blue" dot>OPERATIONS CONSOLE</Badge><h2>Trust is a product feature.</h2><p>Review identities, keep research opportunities safe, and make decisions that leave an auditable trail.</p></div><div className="admin-illustration"><div className="admin-shape shape-a"/><div className="admin-shape shape-b"/><span><Icon name="shield" size={31}/></span></div></div><div className="stats-grid"><StatCard icon="users" label={t('totalMembers')} value={users.length} change="Sample community" tone="blue"/><StatCard icon="book" label={t('liveOpps')} value={opportunities.filter(o=>o.status==='Open').length} change="Cross-department" tone="sage"/><StatCard icon="shield" label={t('reviewsNeeded')} value={pending} change="Affiliation checks" tone="amber"/><StatCard icon="alert" label={t('activeReports')} value={openReports} change="Review with due care" tone="rose"/></div><div className="admin-priority-grid"><section className="panel"><div className="panel-heading"><div><div className="eyebrow">NEXT BEST ACTION</div><h2>Trust & safety queue</h2></div><Badge tone="warning">{pending+openReports} items</Badge></div><div className="admin-task-list"><button onClick={()=>navigate('admin-verification')}><span className="task-icon tone-amber"><Icon name="shield"/></span><span><b>{pending} affiliations to review</b><small>Confirm current university status before displaying a verified badge.</small></span><Icon name="arrow-right"/></button><button onClick={()=>navigate('admin-reports')}><span className="task-icon tone-rose"><Icon name="alert"/></span><span><b>{openReports} reports or appeals need attention</b><small>Review evidence and follow the moderation policy.</small></span><Icon name="arrow-right"/></button><button onClick={()=>navigate('admin-opportunities')}><span className="task-icon tone-blue"><Icon name="book"/></span><span><b>Review opportunities</b><small>Check duplicate, misleading or inappropriate listings.</small></span><Icon name="arrow-right"/></button></div></section><section className="panel admin-health"><div className="panel-heading"><div><div className="eyebrow">COMMUNITY HEALTH</div><h2>Network snapshot</h2></div><Icon name="trending"/></div><div className="health-metric"><div><span>Profiles verified</span><b>82%</b></div><i><span style={{width:'82%'}}/></i></div><div className="health-metric"><div><span>Opportunities with complete requirements</span><b>75%</b></div><i><span style={{width:'75%'}}/></i></div><div className="health-metric"><div><span>Projects with contribution records</span><b>64%</b></div><i><span style={{width:'64%'}}/></i></div><div className="admin-health-note"><Icon name="info" size={15}/> Mock analytics only. Do not use these metrics for academic evaluation.</div></section></div><section className="panel admin-recent"><SectionTitle title="Latest audit activity" caption="Every moderation and verification decision should be traceable." action={()=>navigate('admin-audit')} actionText="Open audit log"/><div className="audit-preview"><div><Badge tone="good">Success</Badge><span>Opportunity published</span><small>Arif Hasan · Today, 9:08 AM</small></div><div><Badge tone="warning">Review</Badge><span>Feedback appeal opened</span><small>Researcher · Yesterday</small></div><div><Badge tone="good">Success</Badge><span>Profile affiliation confirmed</span><small>Admin reviewer · Nov 13</small></div></div></section></>; }
+function AdminOverviewPage({t,verifications,reports,opportunities,users,navigate}) {
+  const pending=verifications.filter(v=>v.status==='Pending').length;
+  const openReports=reports.filter(r=>r.status==='Open'||r.status==='Under review').length;
+  const activeOpps=opportunities.filter(o=>o.status==='Open').length;
+  const students=users.filter(u=>u.role==='Student').length;
+  const faculty=users.filter(u=>u.role==='Faculty').length;
+  const adminUsers=users.filter(u=>u.role==='Admin').length;
+  const memberData=[
+    {label:'Students',value:students,color:RG_CHART_COLORS.violet},
+    {label:'Faculty',value:faculty,color:RG_CHART_COLORS.cyan},
+    {label:'Admins',value:adminUsers,color:RG_CHART_COLORS.orange}
+  ];
+  const queueData=[
+    {label:'Verifications',value:pending,color:RG_CHART_COLORS.violet},
+    {label:'Reports & appeals',value:openReports,color:RG_CHART_COLORS.red},
+    {label:'Open opportunities',value:activeOpps,color:RG_CHART_COLORS.green}
+  ];
+  const opportunityStages=[
+    {label:'Open',shortLabel:'Open',value:opportunities.filter(o=>o.status==='Open').length,color:RG_CHART_COLORS.violet},
+    {label:'Paused',shortLabel:'Paused',value:opportunities.filter(o=>o.status==='Paused').length,color:RG_CHART_COLORS.orange},
+    {label:'Filled',shortLabel:'Filled',value:opportunities.filter(o=>o.status==='Filled').length,color:RG_CHART_COLORS.cyan},
+    {label:'Completed',shortLabel:'Done',value:opportunities.filter(o=>o.status==='Completed').length,color:RG_CHART_COLORS.green},
+    {label:'Cancelled',shortLabel:'Cancel',value:opportunities.filter(o=>o.status==='Cancelled').length,color:RG_CHART_COLORS.red}
+  ];
+  return <>
+    <PageHeader eyebrow="INSTITUTIONAL OPERATIONS" title="Administration overview" description="Monitor the research community, review queues and opportunity activity from one organized workspace.">
+      <Badge tone="neutral"><Icon name="shield" size={13}/> Operations console</Badge>
+      <Button variant="outline" icon="download" onClick={()=>window.print()}>Export overview</Button>
+    </PageHeader>
+    <div className="stats-grid rg-admin-kpi-grid">
+      <StatCard icon="users" label={t('totalMembers')} value={users.length} change="Prototype community" tone="violet" indicator="single" indicatorColor={RG_CHART_COLORS.violet}/>
+      <StatCard icon="book" label={t('liveOpps')} value={activeOpps} change="Open opportunities" tone="cyan" indicator="bars" indicatorColor={RG_CHART_COLORS.violet}/>
+      <StatCard icon="folder" label="Active projects" value="3" change="Sample workspace data" tone="green" indicator="ring" indicatorColor={RG_CHART_COLORS.slate}/>
+      <StatCard icon="shield" label={t('reviewsNeeded')} value={pending} change="Affiliation checks" tone="orange" indicator="line" indicatorColor={RG_CHART_COLORS.green}/>
+      <StatCard icon="alert" label={t('activeReports')} value={openReports} change="Reports & appeals" tone="red" indicator="mix"/>
+    </div>
+    <div className="rg-dashboard-chart-grid rg-admin-chart-grid">
+      <DonutAnalyticsPanel title="Community members" subtitle="Current member mix by role" data={memberData} centerValue={users.length} centerLabel="members" footnote="Sample admin directory · not a live institutional count."/>
+      <DonutAnalyticsPanel title="Trust & safety queue" subtitle="Items that may need administrator attention" data={queueData} centerValue={queueData.reduce((sum,item)=>sum+item.value,0)} centerLabel="items" footnote="Queue values come from the local admin prototype."/>
+      <VerticalBarsPanel title="Opportunity status" subtitle="Published opportunity lifecycle" items={opportunityStages} footnote="Status distribution from sample opportunities."/>
+    </div>
+    <div className="admin-priority-grid">
+      <section className="panel"><div className="panel-heading"><div><div className="eyebrow">NEXT BEST ACTION</div><h2>Trust & safety queue</h2></div><Badge tone="warning">{pending+openReports} items</Badge></div><div className="admin-task-list"><button onClick={()=>navigate('admin-verification')}><span className="task-icon tone-amber"><Icon name="shield"/></span><span><b>{pending} affiliations to review</b><small>Confirm current university status before displaying a verified badge.</small></span><Icon name="arrow-right"/></button><button onClick={()=>navigate('admin-reports')}><span className="task-icon tone-rose"><Icon name="alert"/></span><span><b>{openReports} reports or appeals need attention</b><small>Review evidence and follow the moderation policy.</small></span><Icon name="arrow-right"/></button><button onClick={()=>navigate('admin-opportunities')}><span className="task-icon tone-cyan"><Icon name="book"/></span><span><b>Review opportunities</b><small>Check duplicate, misleading or inappropriate listings.</small></span><Icon name="arrow-right"/></button></div></section>
+      <section className="panel admin-health"><div className="panel-heading"><div><div className="eyebrow">COMMUNITY HEALTH</div><h2>Trust indicators</h2></div><Icon name="trending"/></div><div className="health-metric"><div><span>Profiles verified</span><b>82%</b></div><i><span style={{width:'82%',background:RG_CHART_COLORS.violet}}/></i></div><div className="health-metric"><div><span>Opportunities with complete requirements</span><b>75%</b></div><i><span style={{width:'75%',background:RG_CHART_COLORS.cyan}}/></i></div><div className="health-metric"><div><span>Projects with contribution records</span><b>64%</b></div><i><span style={{width:'64%',background:RG_CHART_COLORS.green}}/></i></div><div className="admin-health-note"><Icon name="info" size={15}/> Illustrative indicators only. Analytics API is not connected.</div></section>
+    </div>
+    <section className="panel admin-recent"><SectionTitle title="Latest audit activity" caption="Every moderation and verification decision should be traceable." action={()=>navigate('admin-audit')} actionText="Open audit log"/><div className="audit-preview"><div><Badge tone="good">Success</Badge><span>Opportunity published</span><small>Arif Hasan · Today, 9:08 AM</small></div><div><Badge tone="warning">Review</Badge><span>Feedback appeal opened</span><small>Researcher · Yesterday</small></div><div><Badge tone="good">Success</Badge><span>Profile affiliation confirmed</span><small>Admin reviewer · Nov 13</small></div></div></section>
+  </>;
+}
 function AdminTable({headers,children}) { return <div className="table-wrap"><table className="admin-table"><thead><tr>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{children}</tbody></table></div>; }
 function VerificationPage({t,rows,onDecision}) { return <><PageHeader title={t('verification')} description="Verify current university affiliation before awarding a trusted identity badge."/><div className="queue-summary"><div><b>{rows.filter(r=>r.status==='Pending').length}</b><span>Awaiting review</span></div><div><b>{rows.filter(r=>r.status==='Approved').length}</b><span>Approved</span></div><div><b>{rows.filter(r=>r.status==='Rejected').length}</b><span>Not approved</span></div><p><Icon name="shield" size={15}/> University email is one signal—not proof of current faculty status.</p></div><section className="panel admin-panel"><div className="panel-heading"><div><h2>Affiliation claims</h2><p>Review evidence and record a reason for any rejection.</p></div><Badge>{rows.filter(r=>r.status==='Pending').length} pending</Badge></div><AdminTable headers={['Person','Claim type','Evidence submitted','Submitted','Status','Decision']} >{rows.map(r=><tr key={r.id}><td><div className="table-person"><Avatar initials={r.initials} color={r.color}/><span><b>{r.name}</b><small>{r.dept}</small></span></div></td><td>{r.kind}</td><td><span className="evidence-text"><Icon name="file" size={14}/>{r.docs}</span></td><td>{r.submitted}</td><td><Badge tone={r.status==='Approved'?'good':r.status==='Rejected'?'warning':'neutral'} dot>{r.status}</Badge></td><td>{r.status==='Pending'?<div className="table-actions"><button className="table-approve" title="Approve claim" onClick={()=>onDecision(r.id,'Approved')}><Icon name="check" size={15}/></button><button className="table-reject" title="Reject claim" onClick={()=>onDecision(r.id,'Rejected')}><Icon name="x" size={15}/></button></div>:<span className="muted-cell">Recorded</span>}</td></tr>)}</AdminTable></section></>; }
 function ReportsPage({t,rows,onDecision}) { return <><PageHeader title={t('reports')} description="Handle reports, feedback disputes and appeals with a consistent, reviewable process."/><div className="report-policy"><Icon name="shield" size={20}/><div><b>Review evidence, not popularity.</b><p>Do not adjudicate a report solely from ratings. Preserve confidentiality, record the reason for decisions and provide an appeal route.</p></div></div><div className="report-list">{rows.map(r=><article key={r.id} className={`report-card ${r.priority==='High'?'high-priority':''}`}><div className="report-symbol"><Icon name={r.subject.toLowerCase().includes('feedback')?'message':'alert'} size={20}/></div><div className="report-main"><div className="report-heading"><h3>{r.subject}</h3><Badge tone={r.priority==='High'?'warning':'neutral'}>{r.priority} priority</Badge><Badge tone={r.status==='Resolved'?'good':r.status==='Dismissed'?'neutral':'warning'} dot>{r.status}</Badge></div><div className="report-target">Target <b>{r.target}</b> · Submitted by {r.by} · {r.date}</div><p>{r.reason}</p><div className="report-foot"><button className="text-action" onClick={()=>onDecision(r.id,'Under review')}>Keep under review</button><div className="table-actions-wide"><Button size="sm" variant="outline" onClick={()=>onDecision(r.id,'Dismissed')}>{t('dismiss')}</Button><Button size="sm" onClick={()=>onDecision(r.id,'Resolved')}>{t('resolve')}</Button></div></div></div></article>)}</div></>; }
@@ -438,75 +1020,242 @@ function AdminOpportunitiesPage({t,items,setItems,notify}) { const [filter,setFi
 function TaxonomyPage({t,topics,setTopics,notify}) { const [newTopic,setNewTopic]=useState(''); return <><PageHeader title={t('taxonomy')} description="Maintain consistent tags for research interests, skills and project types."/><section className="panel taxonomy-panel"><div className="panel-heading"><div><h2>Canonical research topics</h2><p>Normalized tags make search and explainable matching more consistent.</p></div><Badge>{topics.length} topics</Badge></div><form className="taxonomy-add" onSubmit={e=>{e.preventDefault();const n=newTopic.trim();if(!n||topics.some(t=>t.toLowerCase()===n.toLowerCase())){notify('Enter a new, unique topic.');return;}setTopics(old=>[...old,n]);setNewTopic('');notify('Topic added to mock taxonomy.');}}><input value={newTopic} onChange={e=>setNewTopic(e.target.value)} placeholder="Add a research topic…" aria-label="New research topic"/><Button type="submit" icon="plus">Add topic</Button></form><div className="taxonomy-grid">{topics.map((topic,i)=><div className="taxonomy-chip" key={topic}><span className="taxonomy-index">{String(i+1).padStart(2,'0')}</span><b>{topic}</b><span className="taxonomy-count">{[12,9,7,6,8,5,4,10,7][i%9]} profiles</span><button className="icon-button small" aria-label={`Remove ${topic}`} onClick={()=>{setTopics(old=>old.filter(x=>x!==topic));notify('Topic removed in mock taxonomy.');}}><Icon name="x" size={14}/></button></div>)}</div><div className="taxonomy-note"><Icon name="info" size={16}/> Removing a topic from taxonomy should not erase historical project records. The production system should archive unused tags, rather than destructively changing existing evidence.</div></section></>; }
 function AuditPage({t,rows,query,setQuery}) { const filtered=rows.filter(r=>`${r.action} ${r.actor} ${r.target} ${r.status}`.toLowerCase().includes(query.toLowerCase())); return <><PageHeader title={t('audit')} description="A reviewable record of administrative and trust-related actions."/><div className="audit-safety-note"><Icon name="shield" size={18}/><span><b>Audit integrity</b><small>Production audit events should be append-only, access-controlled, time-stamped and scrubbed of passwords, tokens and private message content.</small></span><Badge tone="good">Read-only view</Badge></div><div className="admin-toolbar"><label className="top-search"><Icon name="search"/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search action, actor or target…"/></label><Button variant="outline" icon="download" onClick={()=>window.print()}>Export visible rows</Button></div><section className="panel admin-panel"><AdminTable headers={['Action','Actor','Target','Time','Result']}>{filtered.map(r=><tr key={r.id}><td><b>{r.action}</b></td><td>{r.actor}</td><td>{r.target}</td><td>{r.time}</td><td><Badge tone={r.status==='Success'?'good':r.status==='Review'?'warning':'neutral'} dot>{r.status}</Badge></td></tr>)}</AdminTable>{!filtered.length&&<EmptyResults title={t('noResults')}/>}</section></>; }
 
-function AuthScreen({type,t,lang,setLang,theme,setTheme,setAuthView,handleAuth,roleNavigate,notify}) {
+function ResearcherProfilePage({profile,availability,initialDisplayName='',profileMissing=false,saving=false,onSaveProfile,onSaveAvailability,lang='en'}) {
+  const isBn=lang==='bn';
+  const splitValues=(value)=>String(value||'').split(/[\n,]/).map(v=>v.trim()).filter(Boolean);
+  const [form,setForm]=useState({
+    displayName:profile?.displayName||initialDisplayName||'',
+    biography:profile?.biography||'',
+    fieldsOfInterest:(profile?.fieldsOfInterest||[]).join('\n'),
+    workingAreas:(profile?.workingAreas||[]).join('\n'),
+    skills:(profile?.skills||[]).join('\n'),
+    researchGoals:(profile?.researchGoals||[]).join('\n'),
+    researchMethods:(profile?.researchMethods||[]).join('\n'),
+    researchTools:(profile?.researchTools||[]).join('\n'),
+  });
+  const [timezone,setTimezone]=useState(availability?.availabilityTimezone||'Asia/Dhaka');
+  const [slots,setSlots]=useState(availability?.slots||[]);
+  const [profileError,setProfileError]=useState('');
+  const [availabilityError,setAvailabilityError]=useState('');
+  const [savedProfile,setSavedProfile]=useState(false);
+
+  useEffect(()=>{
+    setForm({
+      displayName:profile?.displayName||initialDisplayName||'',
+      biography:profile?.biography||'',
+      fieldsOfInterest:(profile?.fieldsOfInterest||[]).join('\n'),
+      workingAreas:(profile?.workingAreas||[]).join('\n'),
+      skills:(profile?.skills||[]).join('\n'),
+      researchGoals:(profile?.researchGoals||[]).join('\n'),
+      researchMethods:(profile?.researchMethods||[]).join('\n'),
+      researchTools:(profile?.researchTools||[]).join('\n'),
+    });
+    setSavedProfile(Boolean(profile));
+  },[profile,initialDisplayName]);
+  useEffect(()=>{
+    setTimezone(availability?.availabilityTimezone||'Asia/Dhaka');
+    setSlots(availability?.slots||[]);
+  },[availability]);
+
+  const updateField=(key,value)=>setForm(old=>({...old,[key]:value}));
+  const submitProfile=async(event)=>{
+    event.preventDefault();setProfileError('');
+    const payload={
+      displayName:form.displayName.trim(),
+      biography:form.biography.trim()||null,
+      fieldsOfInterest:splitValues(form.fieldsOfInterest),
+      workingAreas:splitValues(form.workingAreas),
+      skills:splitValues(form.skills),
+      researchGoals:splitValues(form.researchGoals),
+      researchMethods:splitValues(form.researchMethods),
+      researchTools:splitValues(form.researchTools),
+    };
+    try{await onSaveProfile(payload);setSavedProfile(true);}
+    catch(error){setProfileError(error?.message||'Profile could not be saved.');}
+  };
+  const submitAvailability=async(event)=>{
+    event.preventDefault();setAvailabilityError('');
+    try{await onSaveAvailability({availabilityTimezone:timezone.trim(),slots:slots.map(slot=>({dayOfWeek:slot.dayOfWeek,startTime:slot.startTime,endTime:slot.endTime}))});}
+    catch(error){setAvailabilityError(error?.message||'Availability could not be saved.');}
+  };
+  const addSlot=()=>setSlots(old=>[...old,{dayOfWeek:'MONDAY',startTime:'10:00',endTime:'12:00'}]);
+  const changeSlot=(index,key,value)=>setSlots(old=>old.map((slot,i)=>i===index?{...slot,[key]:value}:slot));
+  const removeSlot=(index)=>setSlots(old=>old.filter((_,i)=>i!==index));
+  const fieldLabels=[
+    ['fieldsOfInterest',isBn?'গবেষণার আগ্রহ':'Research interests','e.g. Machine Learning, Medical AI'],
+    ['workingAreas',isBn?'বর্তমান কাজের ক্ষেত্র':'Current working areas','e.g. Image classification, NLP'],
+    ['skills',isBn?'দক্ষতা':'Skills','e.g. Python, PyTorch, Java'],
+    ['researchGoals',isBn?'গবেষণার লক্ষ্য':'Research goals','One goal per line'],
+    ['researchMethods',isBn?'গবেষণা পদ্ধতি':'Research methods','e.g. Experimental research, Statistical analysis'],
+    ['researchTools',isBn?'গবেষণার টুল':'Research tools','e.g. Python, SPSS, MATLAB'],
+  ];
+  return <div className="rg-profile-page">
+    <div className="rg-profile-heading">
+      <div><span className="rg-profile-eyebrow">RESEARCHER IDENTITY</span><h1>{isBn?'আমার গবেষক প্রোফাইল':'My research profile'}</h1><p>{isBn?'আপনার গবেষণার আগ্রহ, দক্ষতা, লক্ষ্য এবং সময়ের তথ্য সংরক্ষণ করুন।':'Manage the research information used to represent your interests, strengths and availability.'}</p></div>
+      <Badge tone={profile?'good':'warning'} dot>{profile?(isBn?'প্রোফাইল তৈরি':'Profile created'):(isBn?'প্রোফাইল প্রয়োজন':'Profile setup required')}</Badge>
+    </div>
+    {profileMissing&&<div className="rg-profile-onboarding-note"><Icon name="shield" size={18}/><div><b>{isBn?'আপনার student account যাচাই করা হয়েছে।':'Your student account is verified.'}</b><p>{isBn?'এখন একটি researcher profile তৈরি করুন। এটি default-ভাবে private থাকবে।':'Create your researcher profile to continue. New profiles are private by default.'}</p></div></div>}
+    <form className="rg-profile-card" onSubmit={submitProfile}>
+      <div className="rg-profile-card-head"><div><span className="rg-profile-step">01 / PROFILE</span><h2>{isBn?'গবেষণা পরিচিতি':'Research identity'}</h2><p>{isBn?'এখানকার তথ্য আপনার profile API-তে সংরক্ষিত হবে।':'These fields are saved through your authenticated researcher-profile API.'}</p></div><Icon name="user-round" size={22}/></div>
+      {profileError&&<div className="rg-profile-error" role="alert">{profileError}</div>}
+      <div className="rg-profile-form-grid">
+        <label className="rg-profile-field rg-profile-field-wide"><span>{isBn?'প্রদর্শিত নাম':'Display name'} <b>*</b></span><input required maxLength={120} value={form.displayName} onChange={e=>updateField('displayName',e.target.value)} placeholder="Your name as researchers will see it"/></label>
+        <label className="rg-profile-field rg-profile-field-wide"><span>{isBn?'সংক্ষিপ্ত পরিচিতি':'Biography'}</span><textarea rows="4" maxLength={2000} value={form.biography} onChange={e=>updateField('biography',e.target.value)} placeholder="Tell collaborators about your research background and interests…"/><small>{form.biography.length}/2000 characters</small></label>
+        {fieldLabels.map(([key,label,placeholder])=><label className="rg-profile-field" key={key}><span>{label}</span><textarea rows="3" maxLength={2600} value={form[key]} onChange={e=>updateField(key,e.target.value)} placeholder={placeholder}/><small>{isBn?'প্রতি লাইনে একটি item; কমা দিয়েও আলাদা করতে পারেন।':'One item per line or comma-separated · up to 20 items, 120 characters each'}</small></label>)}
+      </div>
+      <div className="rg-profile-form-footer"><span><Icon name="lock" size={15}/> {isBn?'নতুন প্রোফাইল private থাকবে।':'New profiles are private by default.'}</span><Button type="submit" disabled={saving||!form.displayName.trim()} icon="save">{saving?(isBn?'সংরক্ষণ হচ্ছে…':'Saving…'):(profile?'Update researcher profile':'Create researcher profile')}</Button></div>
+    </form>
+    {profile&&<form className="rg-profile-card rg-availability-card" onSubmit={submitAvailability}>
+      <div className="rg-profile-card-head"><div><span className="rg-profile-step">02 / AVAILABILITY</span><h2>{isBn?'সাপ্তাহিক availability':'Weekly availability'}</h2><p>{isBn?'কোন দিন ও সময়ে collaboration করতে পারবেন তা জানান।':'Set recurring weekly time slots. Overlapping slots on the same day are rejected by the server.'}</p></div><Icon name="calendar-clock" size={22}/></div>
+      {availabilityError&&<div className="rg-profile-error" role="alert">{availabilityError}</div>}
+      <label className="rg-profile-field rg-timezone-field"><span>{isBn?'টাইমজোন':'Timezone'}</span><input value={timezone} maxLength={64} onChange={e=>setTimezone(e.target.value)} placeholder="Asia/Dhaka"/><small>Use an IANA timezone, for example Asia/Dhaka or Europe/London.</small></label>
+      <div className="rg-slot-list">
+        {slots.map((slot,index)=><div className="rg-slot-row" key={`${index}-${slot.dayOfWeek}`}>
+          <label><span>{isBn?'দিন':'Day'}</span><select value={slot.dayOfWeek} onChange={e=>changeSlot(index,'dayOfWeek',e.target.value)}>{['MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY','SUNDAY'].map(day=><option key={day} value={day}>{day.charAt(0)+day.slice(1).toLowerCase()}</option>)}</select></label>
+          <label><span>{isBn?'শুরু':'Start'}</span><input type="time" value={slot.startTime} onChange={e=>changeSlot(index,'startTime',e.target.value)}/></label>
+          <label><span>{isBn?'শেষ':'End'}</span><input type="time" value={slot.endTime} onChange={e=>changeSlot(index,'endTime',e.target.value)}/></label>
+          <button type="button" className="rg-slot-remove" onClick={()=>removeSlot(index)} aria-label="Remove availability slot"><Icon name="trash" size={16}/></button>
+        </div>)}
+        {!slots.length&&<div className="rg-slots-empty"><Icon name="calendar" size={20}/><span>{isBn?'এখনো কোনো availability slot নেই।':'No weekly slots added yet.'}</span></div>}
+      </div>
+      <div className="rg-availability-actions"><Button type="button" variant="outline" icon="plus" onClick={addSlot} disabled={slots.length>=50}>Add time slot</Button><Button type="submit" disabled={saving}>{saving?'Saving…':'Save availability'}</Button></div>
+      <p className="rg-profile-footnote">Up to 50 slots. End time must be after start time. Adjacent slots are allowed; overlapping slots are not.</p>
+    </form>}
+  </div>;
+}
+
+function AuthScreen({type,t,lang,setLang,theme,setTheme,setAuthView,onAuthenticated,onDemoAccess,notify}) {
+  const isBn=lang==='bn';
+  const [stage,setStage]=useState(type==='signup'?'signup-email':type==='forgot'?'forgot-email':'login');
   const [error,setError]=useState('');
+  const [notice,setNotice]=useState('');
+  const [busy,setBusy]=useState(false);
   const [showPassword,setShowPassword]=useState(false);
   const [showConfirm,setShowConfirm]=useState(false);
-  const [busy,setBusy]=useState(false);
-  const signup=type==='signup';
-  const isBn=lang==='bn';
+  const [email,setEmail]=useState('');
+  const [displayName,setDisplayName]=useState('');
+  const [challengeId,setChallengeId]=useState('');
+  const [otp,setOtp]=useState('');
+  const [signupToken,setSignupToken]=useState('');
+  const [username,setUsername]=useState('');
+  const [password,setPassword]=useState('');
+  const [confirm,setConfirm]=useState('');
+  const [passwordResetToken,setPasswordResetToken]=useState('');
+  const [newPassword,setNewPassword]=useState('');
+  const [newPasswordConfirm,setNewPasswordConfirm]=useState('');
+  const [signupAgreed,setSignupAgreed]=useState(false);
+  const signup=stage.startsWith('signup-');
+  const forgot=stage.startsWith('forgot-');
+  const flowSteps = signup
+    ? (isBn ? ['ইমেইল', 'যাচাই', 'অ্যাকাউন্ট'] : ['Email', 'Verify', 'Account'])
+    : forgot ? (isBn ? ['ইমেইল', 'যাচাই', 'নতুন পাসওয়ার্ড'] : ['Email', 'Verify', 'New password']) : [];
+  const flowIndex = signup
+    ? ({'signup-email':0,'signup-verify':1,'signup-complete':2}[stage] ?? 0)
+    : ({'forgot-email':0,'forgot-verify':1,'forgot-password':2}[stage] ?? 0);
   const copy=isBn?{
-    brandSub:'DIU RESEARCH COLLABORATION NETWORK',back:'হোমে ফিরুন',eyebrow:'গবেষণা সহযোগিতার নেটওয়ার্ক',storyTitle:'ভালো গবেষণা, সঠিক মানুষের সঙ্গে।',storyText:'আপনার গবেষণার আগ্রহ, দক্ষতা ও লক্ষ্য অনুযায়ী শিক্ষার্থী ও শিক্ষকদের খুঁজুন। একসঙ্গে দল গড়ুন, কাজ এগিয়ে নিন।',pointOne:'বিভাগের বাইরে গবেষক খুঁজুন',pointTwo:'ব্যাখ্যাসহ সঠিক match দেখুন',pointThree:'অবদান ও সহযোগিতার ইতিহাস গড়ুন',storyFoot:'যাচাইকৃত পরিচয় · গোপনীয়তা অগ্রাধিকার · স্বচ্ছ matching',loginEyebrow:'আপনার workspace-এ ফিরুন',signupEyebrow:'গবেষণা নেটওয়ার্কে যোগ দিন',loginTitle:'আবার স্বাগতম',loginDesc:'আপনার গবেষণা সহযোগিতা চালিয়ে যেতে প্রবেশ করুন।',signupTitle:'আপনার গবেষক প্রোফাইল শুরু করুন',signupDesc:'আপনার আগ্রহ ও দক্ষতা শেয়ার করে উপযুক্ত collaborator খুঁজুন।',fullName:'পূর্ণ নাম',email:'বিশ্ববিদ্যালয়ের ইমেইল',emailHint:'আপনার বিশ্ববিদ্যালয়ের ইমেইল ব্যবহার করুন।',password:'পাসওয়ার্ড',passwordHint:'কমপক্ষে ৮ অক্ষর ব্যবহার করুন।',confirm:'পাসওয়ার্ড নিশ্চিত করুন',remember:'আমাকে মনে রাখুন',forgot:'পাসওয়ার্ড ভুলে গেছেন?',role:'আপনি কোন পরিচয়ে যোগ দিচ্ছেন?',student:'শিক্ষার্থী গবেষক',studentDesc:'দল গড়ুন, project-এ যোগ দিন এবং নিজের কাজ তুলে ধরুন।',faculty:'শিক্ষক গবেষক',facultyDesc:'গবেষণার সুযোগ প্রকাশ করুন এবং collaborator খুঁজুন।',demoRole:'Demo workspace role',demoHint:'এটি শুধু prototype preview-এর জন্য; real authentication সংযুক্ত নয়।',agree:'কমিউনিটি নির্দেশিকা ও গোপনীয়তা নীতিতে সম্মত হচ্ছি।',submitLogin:'Demo workspace-এ প্রবেশ করুন',submitSignup:'অ্যাকাউন্ট তৈরি করুন',switchLogin:'আগে থেকেই অ্যাকাউন্ট আছে?',switchSignup:'নতুন Research Gate ব্যবহারকারী?',signupAction:'লগইন করুন',loginAction:'অ্যাকাউন্ট খুলুন',privacy:'আপনার profile visibility ও sharing preference আপনার নিয়ন্ত্রণে।',prototype:'ইন্টার‌্যাক্টিভ প্রোটোটাইপ',passwords:'পাসওয়ার্ড দুটি মিলছে না।',required:'প্রয়োজনীয় তথ্য পূরণ করুন।',emailError:'একটি বৈধ বিশ্ববিদ্যালয়ের ইমেইল দিন।',passwordError:'পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।',termsError:'চালিয়ে যেতে community guidelines-এ সম্মতি দিন।',nameError:'আপনার পূর্ণ নাম লিখুন।',forgotDemo:'Demo-তে password reset সংযুক্ত নেই।',show:'পাসওয়ার্ড দেখান',hide:'পাসওয়ার্ড লুকান'
+    brandSub:'DIU RESEARCH COLLABORATION NETWORK',back:'হোমে ফিরুন',eyebrow:'গবেষণা সহযোগিতার নেটওয়ার্ক',storyTitle:'ভালো গবেষণা, সঠিক মানুষের সঙ্গে।',storyText:'আপনার গবেষণার আগ্রহ, দক্ষতা ও লক্ষ্য অনুযায়ী শিক্ষার্থী ও শিক্ষকদের খুঁজুন। একসঙ্গে দল গড়ুন, কাজ এগিয়ে নিন।',pointOne:'বিভাগের বাইরে গবেষক খুঁজুন',pointTwo:'ব্যাখ্যাসহ সঠিক match দেখুন',pointThree:'অবদান ও সহযোগিতার ইতিহাস গড়ুন',storyFoot:'যাচাইকৃত পরিচয় · গোপনীয়তা অগ্রাধিকার · স্বচ্ছ matching',loginEyebrow:'আপনার workspace-এ ফিরুন',signupEyebrow:'গবেষণা নেটওয়ার্কে যোগ দিন',loginTitle:'আবার স্বাগতম',loginDesc:'আপনার Student account দিয়ে লগইন করুন।',signupTitle:'Student account তৈরি করুন',signupDesc:'প্রথমে আপনার official DIU student email যাচাই করুন।',fullName:'পূর্ণ নাম',email:'DIU student email',emailHint:'Student email format: name###-##-####@diu.edu.bd — eligibility server যাচাই করবে।',username:'Username',usernameHint:'৩–৩০ অক্ষর; letter, number, dot, underscore বা hyphen।',password:'পাসওয়ার্ড',passwordHint:'কমপক্ষে ১২ অক্ষর; UTF-8-এ সর্বোচ্চ ৭২ bytes।',confirm:'পাসওয়ার্ড নিশ্চিত করুন',forgot:'পাসওয়ার্ড ভুলে গেছেন?',agree:'আমি Research Gate-এর community guidelines ও privacy notice পড়েছি।',requestOtp:'ইমেইলে OTP পাঠান',verifyOtp:'OTP যাচাই করুন',finishSignup:'অ্যাকাউন্ট তৈরি করুন',sendOtpAgain:'আবার OTP পাঠান',continueLogin:'লগইনে ফিরুন',switchLogin:'আগে থেকেই অ্যাকাউন্ট আছে?',switchSignup:'নতুন Research Gate ব্যবহারকারী?',signupAction:'লগইন করুন',loginAction:'Student account খুলুন',submitLogin:'Student হিসেবে লগইন',demoTitle:'Demo workspaces',demoFaculty:'Faculty demo খুলুন',demoAdmin:'Admin demo খুলুন',demoNote:'এগুলো sample data-সহ local preview; real faculty/admin account নয়।',privacy:'আপনার profile visibility ও sharing preference আপনার নিয়ন্ত্রণে।',prototype:'Secure account access',passwords:'পাসওয়ার্ড দুটি মিলছে না।',required:'প্রয়োজনীয় তথ্য পূরণ করুন।',emailError:'একটি বৈধ DIU student email দিন।',passwordError:'পাসওয়ার্ডে কমপক্ষে ১২ অক্ষর এবং সর্বোচ্চ ৭২ UTF-8 bytes থাকতে হবে।',usernameError:'Username ৩–৩০ অক্ষর হতে হবে এবং অনুমোদিত character ব্যবহার করতে হবে।',termsError:'চালিয়ে যেতে community guidelines-এ সম্মতি দিন।',nameError:'আপনার পূর্ণ নাম লিখুন।',otpError:'সঠিক ৬ সংখ্যার OTP লিখুন।',invalidOtp:'OTP যাচাই হয়নি। কোডটি পরীক্ষা করে আবার চেষ্টা করুন।',expiredOtp:'OTP-এর মেয়াদ শেষ হয়েছে। নতুন OTP নিন।',lockedOtp:'অনেকবার ভুল OTP দেওয়া হয়েছে। নতুন verification request নিন।',invalidPassword:'Password reset সম্পন্ন হয়নি। নতুন password policy যাচাই করুন।',forgotTitle:'পাসওয়ার্ড রিসেট',forgotDesc:'আপনার account-এর official email-এ OTP পাঠানো হবে।',newPassword:'নতুন পাসওয়ার্ড',resetPassword:'পাসওয়ার্ড আপডেট করুন',show:'পাসওয়ার্ড দেখান',hide:'পাসওয়ার্ড লুকান'
   }:{
-    brandSub:'DIU RESEARCH COLLABORATION NETWORK',back:'Back to home',eyebrow:'A UNIVERSITY RESEARCH NETWORK',storyTitle:'Good research happens with the right people.',storyText:'Find students and faculty whose interests, skills and goals complement yours. Build a team and move meaningful work forward.',pointOne:'Discover researchers beyond your department',pointTwo:'Understand matches with clear explanations',pointThree:'Build a record of work and collaboration',storyFoot:'Verified affiliation · Privacy first · Explainable matching',loginEyebrow:'PICK UP WHERE YOU LEFT OFF',signupEyebrow:'BECOME PART OF THE NETWORK',loginTitle:'Welcome back',loginDesc:'Sign in to continue your research collaborations.',signupTitle:'Create your researcher profile',signupDesc:'Share your interests and skills to find the right collaborators.',fullName:'Full name',email:'University email address',emailHint:'Use your official university email address.',password:'Password',passwordHint:'Use at least 8 characters.',confirm:'Confirm password',remember:'Remember me',forgot:'Forgot password?',role:'I am joining as',student:'Student researcher',studentDesc:'Build a team, join projects and showcase your work.',faculty:'Faculty researcher',facultyDesc:'Publish research opportunities and find collaborators.',demoRole:'Demo workspace role',demoHint:'For prototype preview only. Real authentication is not connected.',agree:'I agree to the community guidelines and privacy policy.',submitLogin:'Enter demo workspace',submitSignup:'Create my account',switchLogin:'Already have an account?',switchSignup:'New to Research Gate?',signupAction:'Sign in',loginAction:'Create an account',privacy:'You control your profile visibility and sharing preferences.',prototype:'Interactive prototype',passwords:'Your passwords do not match.',required:'Please complete all required fields.',emailError:'Enter a valid university email address.',passwordError:'Your password must contain at least 8 characters.',termsError:'Please accept the community guidelines to continue.',nameError:'Enter your full name.',forgotDemo:'Password reset is not connected in this demo.',show:'Show password',hide:'Hide password'
+    brandSub:'DIU RESEARCH COLLABORATION NETWORK',back:'Back to home',eyebrow:'A UNIVERSITY RESEARCH NETWORK',storyTitle:'Good research happens with the right people.',storyText:'Find students and faculty whose interests, skills and goals complement yours. Build a team and move meaningful work forward.',pointOne:'Discover researchers beyond your department',pointTwo:'Understand matches with clear explanations',pointThree:'Build a record of work and collaboration',storyFoot:'Verified identity · Privacy first · Explainable matching',loginEyebrow:'PICK UP WHERE YOU LEFT OFF',signupEyebrow:'BECOME PART OF THE NETWORK',loginTitle:'Welcome back',loginDesc:'Sign in with your Research Gate student account.',signupTitle:'Create a student account',signupDesc:'Start by verifying your official DIU student email address.',fullName:'Full name',email:'DIU student email',emailHint:'Student email format: name###-##-####@diu.edu.bd. The server checks eligibility.',username:'Username',usernameHint:'3–30 characters; letters, numbers, dots, underscores and hyphens.',password:'Password',passwordHint:'At least 12 characters and at most 72 UTF-8 bytes.',confirm:'Confirm password',forgot:'Forgot password?',agree:'I agree to the Research Gate community guidelines and privacy notice.',requestOtp:'Send email OTP',verifyOtp:'Verify OTP',finishSignup:'Create account',sendOtpAgain:'Resend OTP',continueLogin:'Back to sign in',switchLogin:'Already have an account?',switchSignup:'New to Research Gate?',signupAction:'Sign in',loginAction:'Create a student account',submitLogin:'Sign in as student',demoTitle:'Demo workspaces',demoFaculty:'Open faculty demo',demoAdmin:'Open admin demo',demoNote:'These are local previews with sample data, not real faculty/admin accounts.',privacy:'You control your profile visibility and sharing preferences.',prototype:'Secure account access',passwords:'Your passwords do not match.',required:'Please complete all required fields.',emailError:'Enter a valid DIU student email address.',passwordError:'Password must be at least 12 characters and no more than 72 UTF-8 bytes.',usernameError:'Username must be 3–30 characters and use only allowed characters.',termsError:'Accept the community guidelines to continue.',nameError:'Enter your full name.',otpError:'Enter the 6-digit code from your email.',invalidOtp:'The OTP could not be verified. Check the code and try again.',expiredOtp:'This OTP has expired. Request a new code.',lockedOtp:'Too many incorrect attempts. Request a new verification code.',invalidPassword:'Password reset was rejected. Check the password policy and try again.',forgotTitle:'Reset your password',forgotDesc:'We will send a verification code to your account email address.',newPassword:'New password',resetPassword:'Update password',show:'Show password',hide:'Hide password'
   };
-  const submit=(e)=>{
-    e.preventDefault();setError('');
-    const fd=new FormData(e.currentTarget);
-    const form={name:String(fd.get('name')||''),email:String(fd.get('email')||'').trim(),password:String(fd.get('password')||''),confirm:String(fd.get('confirm')||''),agree:fd.get('agree')==='on',role:String(fd.get('role')||'student'),demoRole:String(fd.get('demoRole')||'student')};
-    if(!form.email.includes('@')){setError(copy.emailError);return;}
-    if(form.password.length<8){setError(copy.passwordError);return;}
-    if(signup&&!form.name.trim()){setError(copy.nameError);return;}
-    if(signup&&form.password!==form.confirm){setError(copy.passwords);return;}
-    if(signup&&!form.agree){setError(copy.termsError);return;}
-    setBusy(true);
-    window.setTimeout(()=>{handleAuth({preventDefault:()=>{}},type,form);setBusy(false);},350);
-  };
-  const goHome=()=>{setAuthView(null);roleNavigate('public');};
+  useEffect(()=>{setStage(type==='signup'?'signup-email':type==='forgot'?'forgot-email':'login');setError('');setNotice('');},[type]);
+  const run=async(action)=>{setBusy(true);setError('');setNotice('');try{await action();}catch(err){setError(err?.message||'The request could not be completed.');}finally{setBusy(false);}};
+  const passwordValid=(value)=>Array.from(value||'').length>=12&&new TextEncoder().encode(value||'').length<=72;
+  const validUsername=(value)=>/^[A-Za-z0-9._-]{3,30}$/.test(value);
+  const requestSignupOtp=(event)=>{event.preventDefault();if(!displayName.trim()){setError(copy.nameError);return;}if(!email.trim()||!/^\S+@\S+\.\S+$/.test(email.trim())){setError(copy.emailError);return;}if(!signupAgreed){setError(copy.termsError);return;}run(async()=>{const result=await api.requestSignupOtp(email.trim());setChallengeId(result.challengeId);setStage('signup-verify');setNotice(isBn?'আপনার email-এ OTP পাঠানো হয়েছে।':'A verification code was sent to your email address.');});};
+  const verifySignupOtp=(event)=>{event.preventDefault();if(!/^\d{6}$/.test(otp)){setError(copy.otpError);return;}run(async()=>{const result=await api.verifySignupOtp(challengeId,otp);if(result.outcome!=='VERIFIED'||!result.signupToken){const map={INVALID:copy.invalidOtp,EXPIRED:copy.expiredOtp,LOCKED:copy.lockedOtp,NOT_PENDING:copy.invalidOtp,ALREADY_VERIFIED:copy.invalidOtp};throw new Error(map[result.outcome]||copy.invalidOtp);}setSignupToken(result.signupToken);setStage('signup-complete');setNotice(isBn?'ইমেইল যাচাই হয়েছে। এখন username ও password তৈরি করুন।':'Email verified. Choose your username and password to finish signup.');});};
+  const completeSignup=(event)=>{event.preventDefault();if(!validUsername(username)){setError(copy.usernameError);return;}if(!passwordValid(password)){setError(copy.passwordError);return;}if(password!==confirm){setError(copy.passwords);return;}run(async()=>{const created=await api.completeSignup(signupToken,username.trim(),password);setStage('login');setUsername(created?.username||username.trim());setPassword('');setConfirm('');setNotice(isBn?'অ্যাকাউন্ট তৈরি হয়েছে। লগইন করা হচ্ছে…':'Account created. Signing in…');const signedIn=await api.login(username.trim(),password);if(!signedIn?.roles?.includes('STUDENT')){try{await api.logout();}catch{}throw new Error('This testing build connects Student accounts to the backend. Use the Faculty or Admin demo workspace for those roles.');}await onAuthenticated(signedIn,displayName.trim());});};
+  const submitLogin=(event)=>{event.preventDefault();if(!username.trim()||!password){setError(copy.required);return;}run(async()=>{const result=await api.login(username.trim(),password);if(!result?.roles?.includes('STUDENT')){try{await api.logout();}catch{}throw new Error('Only Student accounts are connected to the backend in this testing build. Use the Faculty or Admin demo workspace below.');}await onAuthenticated(result);});};
+  const resendSignupOtp=()=>run(async()=>{const result=await api.requestSignupOtp(email.trim());setChallengeId(result.challengeId);setOtp('');setNotice(isBn?'নতুন OTP পাঠানো হয়েছে।':'A new OTP has been sent.');});
+  const requestResetOtp=(event)=>{event.preventDefault();if(!/^\S+@\S+\.\S+$/.test(email.trim())){setError(copy.emailError);return;}run(async()=>{await api.requestPasswordResetOtp(email.trim());setStage('forgot-verify');setNotice(isBn?'যদি এই email-এ active account থাকে, OTP পাঠানো হয়েছে।':'If an active account exists for this email, a verification code has been sent.');});};
+  const verifyResetOtp=(event)=>{event.preventDefault();if(!/^\d{6}$/.test(otp)){setError(copy.otpError);return;}run(async()=>{const result=await api.verifyPasswordResetOtp(email.trim(),otp);if(result.outcome!=='VERIFIED'||!result.passwordResetToken){const map={INVALID:copy.invalidOtp,EXPIRED:copy.expiredOtp,LOCKED:copy.lockedOtp,NOT_PENDING:copy.invalidOtp,ALREADY_VERIFIED:copy.invalidOtp};throw new Error(map[result.outcome]||copy.invalidOtp);}setPasswordResetToken(result.passwordResetToken);setStage('forgot-password');setNotice(isBn?'OTP যাচাই হয়েছে। নতুন password দিন।':'OTP verified. Set a new password.');});};
+  const completeReset=(event)=>{event.preventDefault();if(!passwordValid(newPassword)){setError(copy.passwordError);return;}if(newPassword!==newPasswordConfirm){setError(copy.passwords);return;}run(async()=>{await api.completePasswordReset(passwordResetToken,newPassword);setPassword('');setNewPassword('');setNewPasswordConfirm('');setStage('login');setNotice(isBn?'Password আপডেট হয়েছে। নতুন password দিয়ে লগইন করুন।':'Password updated. Sign in with your new password.');});};
+  const goHome=()=>{setAuthView(null);onDemoAccess('public');};
+  const switchType=(next)=>{setError('');setNotice('');setAuthView(next);};
+  const inputField=(label,name,value,setValue,options={})=><label className={`rg-auth-field rg-auth-field-${name}`} key={name}><span>{label}{options.required!==false&&<b>*</b>}</span><div className="rg-auth-input">{options.icon&&<Icon name={options.icon} size={18}/>}<input name={name} type={options.type||'text'} value={value} onChange={e=>setValue(e.target.value)} placeholder={options.placeholder||''} autoComplete={options.autoComplete||'off'} inputMode={options.inputMode} maxLength={options.maxLength} required={options.required!==false} minLength={options.minLength}/>{options.password&&<button type="button" className="rg-auth-password-toggle" onClick={()=>options.toggle(v=>!v)} aria-label={options.visible?copy.hide:copy.show}><Icon name={options.visible?'eye':'lock'} size={18}/></button>}</div>{options.hint&&<small>{options.hint}</small>}</label>;
+  const passwordRules=(value,confirmation)=> <div className="rg-auth-password-rules" aria-live="polite">{[
+    [Array.from(value||'').length>=12,isBn?'কমপক্ষে ১২ অক্ষর':'At least 12 characters'],
+    [Boolean(value)&&new TextEncoder().encode(value||'').length<=72,isBn?'সর্বোচ্চ ৭২ UTF-8 bytes':'Within 72 UTF-8 bytes'],
+    [Boolean(confirmation)&&value===confirmation,isBn?'পাসওয়ার্ড মিলেছে':'Passwords match']
+  ].map(([valid,label])=><span className={valid?'is-valid':''} key={label}><Icon name={valid?'check-circle':'info'} size={13}/>{label}</span>)}</div>;
   return <div className="rg-auth-screen">
     <header className="rg-auth-topbar">
       <button className="rg-auth-brand" onClick={goHome} aria-label="Research Gate home"><span className="rg-auth-brand-mark"><Icon name="network" size={22}/></span><span><strong>Research Gate</strong><small>{copy.brandSub}</small></span></button>
-      <div className="rg-auth-header-actions">
-        <Badge tone="blue" dot>{copy.prototype}</Badge>
-        <button className="rg-auth-tool" onClick={()=>setLang(lang==='en'?'bn':'en')}><Icon name="globe" size={16}/>{lang==='en'?'বাংলা':'English'}</button>
-        <button className="rg-auth-tool rg-auth-theme" onClick={()=>setTheme(theme==='light'?'dark':'light')} aria-label="Toggle theme"><Icon name={theme==='light'?'moon':'sun'} size={17}/></button>
-        <button className="rg-auth-back" onClick={goHome}>{copy.back}<Icon name="arrow-up-right" size={15}/></button>
-      </div>
+      <div className="rg-auth-header-actions"><Badge tone="neutral" dot>{copy.prototype}</Badge><button className="rg-auth-tool" onClick={()=>setLang(lang==='en'?'bn':'en')}><Icon name="globe" size={16}/>{lang==='en'?'বাংলা':'English'}</button><button className="rg-auth-tool rg-auth-theme" onClick={()=>setTheme(theme==='light'?'dark':'light')} aria-label="Toggle theme"><Icon name={theme==='light'?'moon':'sun'} size={17}/></button><button className="rg-auth-back" onClick={goHome}>{copy.back}<Icon name="arrow-up-right" size={15}/></button></div>
     </header>
     <main className="rg-auth-shell">
       <aside className="rg-auth-story">
         <div className="rg-auth-story-top"><span className="rg-auth-kicker"><i/>{copy.eyebrow}</span><span className="rg-auth-network-mark"><Icon name="network" size={21}/></span></div>
-        <div className="rg-auth-story-content">
-          <div className="rg-auth-network-visual" aria-hidden="true"><div className="rg-auth-orbit rg-auth-orbit-one"/><div className="rg-auth-orbit rg-auth-orbit-two"/><div className="rg-auth-center"><Icon name="network" size={28}/></div><span className="rg-auth-node rg-auth-node-one"><Avatar initials="NR" color="sage" size="md"/></span><span className="rg-auth-node rg-auth-node-two"><Avatar initials="SK" color="rose" size="md"/></span><span className="rg-auth-node rg-auth-node-three"><Avatar initials="TJ" color="lilac" size="md"/></span><span className="rg-auth-node rg-auth-node-four"><Avatar initials="AH" color="blue" size="md"/></span></div>
-          <h1>{copy.storyTitle}</h1><p>{copy.storyText}</p>
-          <div className="rg-auth-benefits"><div><Icon name="check-circle" size={18}/><span>{copy.pointOne}</span></div><div><Icon name="sparkles" size={18}/><span>{copy.pointTwo}</span></div><div><Icon name="shield" size={18}/><span>{copy.pointThree}</span></div></div>
-        </div>
+        <div className="rg-auth-story-content"><div className="rg-auth-network-visual" aria-hidden="true"><div className="rg-auth-orbit rg-auth-orbit-one"/><div className="rg-auth-orbit rg-auth-orbit-two"/><div className="rg-auth-center"><Icon name="network" size={28}/></div><span className="rg-auth-node rg-auth-node-one"><Avatar initials="NR" color="sage" size="md"/></span><span className="rg-auth-node rg-auth-node-two"><Avatar initials="SK" color="rose" size="md"/></span><span className="rg-auth-node rg-auth-node-three"><Avatar initials="TJ" color="lilac" size="md"/></span><span className="rg-auth-node rg-auth-node-four"><Avatar initials="AH" color="sage" size="md"/></span></div><h1>{copy.storyTitle}</h1><p>{copy.storyText}</p><div className="rg-auth-benefits"><div><Icon name="check-circle" size={18}/><span>{copy.pointOne}</span></div><div><Icon name="sparkles" size={18}/><span>{copy.pointTwo}</span></div><div><Icon name="shield" size={18}/><span>{copy.pointThree}</span></div></div></div>
         <div className="rg-auth-story-footer"><Icon name="shield" size={16}/>{copy.storyFoot}</div>
       </aside>
-      <section className="rg-auth-form-area">
-        <div className="rg-auth-card">
-          <div className="rg-auth-card-head"><div><span className="rg-auth-card-eyebrow">{signup?copy.signupEyebrow:copy.loginEyebrow}</span><h2>{signup?copy.signupTitle:copy.loginTitle}</h2><p>{signup?copy.signupDesc:copy.loginDesc}</p></div><span className="rg-auth-card-icon"><Icon name={signup?'user-plus':'lock'} size={23}/></span></div>
-          <div className="rg-auth-trust-row"><span><Icon name="shield" size={15}/> {isBn?'নিরাপদ ও নিয়ন্ত্রিত প্রোফাইল':'Private by default'}</span><span><Icon name="network" size={15}/> {isBn?'DIU নেটওয়ার্ক':'DIU network'}</span></div>
-          {error&&<div className="rg-auth-error" role="alert"><Icon name="alert" size={17}/><span>{error}</span></div>}
-          <form className="rg-auth-form" onSubmit={submit} noValidate>
-            {signup&&<label className="rg-auth-field"><span>{copy.fullName}<b>*</b></span><div className="rg-auth-input"><Icon name="user" size={18}/><input name="name" autoComplete="name" placeholder={isBn?'আপনার পূর্ণ নাম':'e.g. Arif Hasan'} required/></div></label>}
-            <label className="rg-auth-field"><span>{copy.email}<b>*</b></span><div className="rg-auth-input"><Icon name="mail" size={18}/><input name="email" type="email" autoComplete="email" placeholder="name@diu.edu.bd" required/></div><small>{copy.emailHint}</small></label>
-            <label className="rg-auth-field"><span>{copy.password}<b>*</b></span><div className="rg-auth-input"><Icon name="lock" size={18}/><input name="password" type={showPassword?'text':'password'} autoComplete={signup?'new-password':'current-password'} placeholder={isBn?'পাসওয়ার্ড লিখুন':'Enter your password'} required minLength={8}/><button type="button" className="rg-auth-password-toggle" onClick={()=>setShowPassword(v=>!v)} aria-label={showPassword?copy.hide:copy.show}><Icon name="eye" size={18}/></button></div><small>{copy.passwordHint}</small></label>
-            {signup?<>
-              <label className="rg-auth-field"><span>{copy.confirm}<b>*</b></span><div className="rg-auth-input"><Icon name="lock" size={18}/><input name="confirm" type={showConfirm?'text':'password'} autoComplete="new-password" placeholder={isBn?'পাসওয়ার্ড আবার লিখুন':'Repeat your password'} required minLength={8}/><button type="button" className="rg-auth-password-toggle" onClick={()=>setShowConfirm(v=>!v)} aria-label={showConfirm?copy.hide:copy.show}><Icon name="eye" size={18}/></button></div></label>
-              <fieldset className="rg-auth-role-select"><legend>{copy.role}</legend><label className="rg-auth-role-card"><input type="radio" name="role" value="student" defaultChecked/><span className="rg-auth-role-icon"><Icon name="graduation" size={20}/></span><span className="rg-auth-role-copy"><b>{copy.student}</b><small>{copy.studentDesc}</small></span><Icon name="check-circle" size={19}/></label><label className="rg-auth-role-card"><input type="radio" name="role" value="faculty"/><span className="rg-auth-role-icon"><Icon name="book" size={20}/></span><span className="rg-auth-role-copy"><b>{copy.faculty}</b><small>{copy.facultyDesc}</small></span><Icon name="check-circle" size={19}/></label></fieldset>
-              <label className="rg-auth-consent"><input type="checkbox" name="agree"/><span>{copy.agree}</span></label>
-            </>:<>
-              <div className="rg-auth-login-options"><label><input type="checkbox" name="remember"/>{copy.remember}</label><button type="button" onClick={()=>notify(copy.forgotDemo)}>{copy.forgot}</button></div>
-              <label className="rg-auth-field"><span>{copy.demoRole}</span><div className="rg-auth-select-wrap"><Icon name="users" size={17}/><select name="demoRole" defaultValue="student"><option value="student">Student researcher</option><option value="faculty">Faculty researcher</option><option value="admin">Platform administrator</option></select></div><small>{copy.demoHint}</small></label>
-            </>}
-            <Button type="submit" size="lg" className="rg-auth-submit" disabled={busy}>{busy?(isBn?'প্রবেশ করা হচ্ছে…':'Opening workspace…'):(signup?copy.submitSignup:copy.submitLogin)}<Icon name="arrow-right" size={18}/></Button>
-            <div className="rg-auth-privacy"><Icon name="shield" size={16}/><span>{copy.privacy}</span></div>
-          </form>
-          <div className="rg-auth-switch"><span>{signup?copy.switchLogin:copy.switchSignup}</span><button onClick={()=>{setError('');setAuthView(signup?'login':'signup');}}>{signup?copy.signupAction:copy.loginAction}<Icon name="arrow-right" size={15}/></button></div>
+      <section className="rg-auth-form-area"><div className={`rg-auth-card rg-auth-card-${stage}`}>
+        <div className="rg-auth-card-head"><div><span className="rg-auth-card-eyebrow">{forgot?copy.forgotTitle:signup?copy.signupEyebrow:copy.loginEyebrow}</span><h2>{signup?copy.signupTitle:forgot?copy.forgotTitle:copy.loginTitle}</h2><p>{signup?copy.signupDesc:forgot?copy.forgotDesc:copy.loginDesc}</p></div><span className="rg-auth-card-icon"><Icon name={signup?'user-plus':forgot?'key-round':'lock'} size={23}/></span></div>
+        {flowSteps.length>0&&<div className="rg-auth-stepper" aria-label={isBn?'প্রক্রিয়ার ধাপ':'Account setup progress'}>
+          <div className="rg-auth-stepper-label"><span>{signup?(isBn?'অ্যাকাউন্ট তৈরি':'ACCOUNT SETUP'):(isBn?'পাসওয়ার্ড রিসেট':'PASSWORD RESET')}</span><b>{isBn?`ধাপ ${flowIndex+1} / ৩`:`STEP ${flowIndex+1} OF 3`}</b></div>
+          <div className="rg-auth-stepper-items">{flowSteps.map((label,index)=><div key={label} className={`rg-auth-stepper-item ${index<flowIndex?'is-complete':''} ${index===flowIndex?'is-current':''}`}><i>{index<flowIndex?<Icon name="check" size={12}/>:index+1}</i><span>{label}</span></div>)}</div>
+          <div className="rg-auth-stepper-track"><span style={{width:`${((flowIndex+1)/3)*100}%`}}/></div>
+        </div>}
+        {stage==='login'&&<div className="rg-auth-login-context"><span className="rg-auth-login-context-icon"><Icon name="graduation" size={19}/></span><span><b>{isBn?'শিক্ষার্থী অ্যাক্সেস':'Student access'}</b><small>{isBn?'Username ও password দিয়ে নিরাপদে প্রবেশ করুন':'Use your username and password to access your workspace'}</small></span><Badge tone="good"><Icon name="shield" size={11}/> DIU</Badge></div>}
+        <div className="rg-auth-trust-row"><span><Icon name="shield" size={15}/> {isBn?'নিরাপদ session':'Secure session'}</span><span><Icon name="network" size={15}/> DIU network</span></div>
+        {error&&<div className="rg-auth-error" role="alert"><Icon name="alert" size={17}/><span>{error}</span></div>}
+        {notice&&<div className="rg-auth-success" role="status"><Icon name="check-circle" size={17}/><span>{notice}</span></div>}
+
+        {stage==='login'&&<form className="rg-auth-form" onSubmit={submitLogin}>
+          {inputField(copy.username,'username',username,setUsername,{icon:'user',placeholder:'your-username',autoComplete:'username',maxLength:30})}
+          {inputField(copy.password,'password',password,setPassword,{icon:'lock',type:showPassword?'text':'password',placeholder:'Enter your password',autoComplete:'current-password',password:true,toggle:setShowPassword,visible:showPassword})}
+          <div className="rg-auth-login-options"><span>{isBn?'শুধু verified Student account':'Backend-authenticated student accounts'}</span><button type="button" onClick={()=>{setError('');setNotice('');setStage('forgot-email');}}>{copy.forgot}</button></div>
+          <Button type="submit" size="lg" className="rg-auth-submit" disabled={busy}>{busy?(isBn?'লগইন হচ্ছে…':'Signing in…'):copy.submitLogin}<Icon name="arrow-right" size={18}/></Button>
+          <div className="rg-auth-privacy"><Icon name="shield" size={16}/><span>{copy.privacy}</span></div>
+        </form>}
+
+        {stage==='signup-email'&&<form className="rg-auth-form" onSubmit={requestSignupOtp}>
+          {inputField(copy.fullName,'displayName',displayName,setDisplayName,{icon:'user',placeholder:'e.g. Arif Hasan',autoComplete:'name',maxLength:120})}
+          {inputField(copy.email,'email',email,setEmail,{icon:'mail',type:'email',placeholder:'tahmid241-15-256@diu.edu.bd',autoComplete:'email',maxLength:320,hint:copy.emailHint})}
+          <label className="rg-auth-consent"><input id="rg-signup-agree" type="checkbox" checked={signupAgreed} onChange={e=>setSignupAgreed(e.target.checked)}/><span>{copy.agree}</span></label>
+          <Button type="submit" size="lg" className="rg-auth-submit" disabled={busy}>{busy?'Sending…':copy.requestOtp}<Icon name="arrow-right" size={18}/></Button>
+        </form>}
+
+        {stage==='signup-verify'&&<form className="rg-auth-form" onSubmit={verifySignupOtp}>
+          <div className="rg-auth-step-note"><Icon name="mail-check" size={20}/><span>{isBn?`OTP পাঠানো হয়েছে: ${email}`:`Enter the 6-digit code sent to ${email}`}</span></div>
+          {inputField(isBn?'৬ সংখ্যার OTP':'6-digit OTP','otp',otp,setOtp,{icon:'shield-check',placeholder:'000000',autoComplete:'one-time-code',inputMode:'numeric',maxLength:6})}
+          <Button type="submit" size="lg" className="rg-auth-submit" disabled={busy||otp.length!==6}>{busy?'Verifying…':copy.verifyOtp}<Icon name="arrow-right" size={18}/></Button>
+          <button type="button" className="rg-auth-text-action" disabled={busy} onClick={resendSignupOtp}>{copy.sendOtpAgain}</button>
+        </form>}
+
+        {stage==='signup-complete'&&<form className="rg-auth-form" onSubmit={completeSignup}>
+          <div className="rg-auth-step-note"><Icon name="check-circle" size={20}/><span>{isBn?'Student email সফলভাবে যাচাই হয়েছে।':'Student email verified. Complete your account credentials.'}</span></div>
+          {inputField(copy.username,'username',username,setUsername,{icon:'user',placeholder:'researcher.username',autoComplete:'username',maxLength:30,hint:copy.usernameHint})}
+          {inputField(copy.password,'password',password,setPassword,{icon:'lock',type:showPassword?'text':'password',placeholder:'Create a strong password',autoComplete:'new-password',minLength:12,password:true,toggle:setShowPassword,visible:showPassword,hint:copy.passwordHint})}
+          {inputField(copy.confirm,'confirm',confirm,setConfirm,{icon:'lock',type:showConfirm?'text':'password',placeholder:'Repeat your password',autoComplete:'new-password',minLength:12,password:true,toggle:setShowConfirm,visible:showConfirm})}
+          {passwordRules(password,confirm)}
+          <Button type="submit" size="lg" className="rg-auth-submit" disabled={busy}>{busy?'Creating account…':copy.finishSignup}<Icon name="arrow-right" size={18}/></Button>
+        </form>}
+
+        {stage==='forgot-email'&&<form className="rg-auth-form" onSubmit={requestResetOtp}>
+          {inputField(copy.email,'email',email,setEmail,{icon:'mail',type:'email',placeholder:'your-student-email@diu.edu.bd',autoComplete:'email',maxLength:320})}
+          <Button type="submit" size="lg" className="rg-auth-submit" disabled={busy}>{busy?'Sending…':copy.requestOtp}<Icon name="arrow-right" size={18}/></Button>
+        </form>}
+        {stage==='forgot-verify'&&<form className="rg-auth-form" onSubmit={verifyResetOtp}>
+          <div className="rg-auth-step-note"><Icon name="mail-check" size={20}/><span>{isBn?'যদি active account থাকে, email-এ OTP পাঠানো হয়েছে।':'If an active account exists, an OTP has been sent to the account email.'}</span></div>
+          {inputField(copy.email,'email',email,setEmail,{icon:'mail',type:'email',placeholder:'your-student-email@diu.edu.bd',autoComplete:'email',maxLength:320})}
+          {inputField(isBn?'৬ সংখ্যার OTP':'6-digit OTP','otp',otp,setOtp,{icon:'shield-check',placeholder:'000000',autoComplete:'one-time-code',inputMode:'numeric',maxLength:6})}
+          <Button type="submit" size="lg" className="rg-auth-submit" disabled={busy||otp.length!==6}>{busy?'Verifying…':copy.verifyOtp}<Icon name="arrow-right" size={18}/></Button>
+        </form>}
+        {stage==='forgot-password'&&<form className="rg-auth-form" onSubmit={completeReset}>
+          {inputField(copy.newPassword,'newPassword',newPassword,setNewPassword,{icon:'lock',type:showPassword?'text':'password',placeholder:'Enter a new password',autoComplete:'new-password',minLength:12,password:true,toggle:setShowPassword,visible:showPassword,hint:copy.passwordHint})}
+          {inputField(copy.confirm,'newPasswordConfirm',newPasswordConfirm,setNewPasswordConfirm,{icon:'lock',type:showConfirm?'text':'password',placeholder:'Repeat the new password',autoComplete:'new-password',minLength:12,password:true,toggle:setShowConfirm,visible:showConfirm})}
+          {passwordRules(newPassword,newPasswordConfirm)}
+          <Button type="submit" size="lg" className="rg-auth-submit" disabled={busy}>{busy?'Updating…':copy.resetPassword}<Icon name="arrow-right" size={18}/></Button>
+        </form>}
+
+        {stage==='login'&&<>
+          <div className="rg-auth-divider"><span>{isBn?'অথবা demo workspace':'Or open a demo workspace'}</span></div>
+          <div className="rg-demo-workspaces"><div><b>{copy.demoTitle}</b><small>{copy.demoNote}</small></div><div className="rg-demo-buttons"><Button variant="outline" onClick={()=>onDemoAccess('faculty')} icon="graduation">{copy.demoFaculty}</Button><Button variant="outline" onClick={()=>onDemoAccess('admin')} icon="shield">{copy.demoAdmin}</Button></div></div>
+        </>}
+        <div className="rg-auth-switch">
+          {signup?<><span>{copy.switchLogin}</span><button onClick={()=>switchType('login')}>{copy.signupAction}<Icon name="arrow-right" size={15}/></button></>:forgot?<><span>{copy.continueLogin}</span><button onClick={()=>{setStage('login');setError('');setNotice('');}}>{copy.continueLogin}<Icon name="arrow-right" size={15}/></button></>:<><span>{copy.switchSignup}</span><button onClick={()=>switchType('signup')}>{copy.loginAction}<Icon name="arrow-right" size={15}/></button></>}
         </div>
-        <div className="rg-auth-footnote"><span>© 2026 Research Gate · DIU</span><span>{isBn?'শুধুমাত্র প্রোটোটাইপ · ডেমো ডেটা':'Prototype only · Demo data'}</span></div>
-      </section>
+      </div><div className="rg-auth-footnote"><span>© 2026 Research Gate · DIU</span><span>{signup?'Student email OTP verification':'Cookie session · CSRF protected'}</span></div></section>
     </main>
   </div>;
 }
@@ -519,13 +1268,38 @@ function GuideBot({role,lang,page,guideState,setGuideState,onNavigate,onDismiss}
   const phase=isOpen?(guideState.phase||'welcome'):'closed';
   const step=steps[index]||steps[0];
   const [pointer,setPointer]=useState(null);
+  const [botView,setBotView]=useState('guide');
+  const [helpQuery,setHelpQuery]=useState('');
+  const [helpResult,setHelpResult]=useState(null);
+  const [helpHistory,setHelpHistory]=useState([]);
   const roleLabel=role==='student'?(isBn?'শিক্ষার্থী গাইড':'Student guide'):role==='faculty'?(isBn?'শিক্ষক গাইড':'Faculty guide'):role==='admin'?(isBn?'অ্যাডমিন গাইড':'Admin guide'):(isBn?'প্ল্যাটফর্ম গাইড':'Platform guide');
+  const helpItems=role==='admin' ? [
+    {title:isBn?'ভেরিফিকেশন রিভিউ':'Review affiliations',page:'admin-verification',keywords:['verify','verification','affiliation','student','faculty','approve','reject','যাচাই','ভেরিফাই','অনুমোদন','শিক্ষার্থী','শিক্ষক'],en:'Open the verification queue to review pending affiliation claims. Check the evidence and current status before making a decision.',bn:'অপেক্ষমাণ affiliation claim দেখতে Verification Queue খুলুন। সিদ্ধান্ত নেওয়ার আগে evidence ও বর্তমান status যাচাই করুন।'},
+    {title:isBn?'রিপোর্ট ও আপিল পরিচালনা':'Handle reports and appeals',page:'admin-reports',keywords:['report','appeal','abuse','safety','moderation','complaint','রিপোর্ট','আপিল','অভিযোগ','নিরাপত্তা'],en:'Open Reports & Appeals to review reported content and disputed feedback. Record a clear reason for every moderation action.',bn:'রিপোর্ট করা content ও disputed feedback দেখতে Reports & Appeals খুলুন। প্রতিটি moderation action-এর কারণ পরিষ্কারভাবে রাখুন।'},
+    {title:isBn?'ব্যবহারকারী পরিচালনা':'Manage users',page:'admin-users',keywords:['user','account','member','suspend','restrict','manage people','ব্যবহারকারী','ইউজার','অ্যাকাউন্ট','সদস্য'],en:'Use Manage Users to review account details and available administrative controls. Apply restrictions only with an auditable reason.',bn:'Account details ও administrative controls দেখতে Manage Users খুলুন। Audit করা যায় এমন কারণ ছাড়া restriction দেবেন না।'},
+    {title:isBn?'সুযোগ যাচাই':'Review opportunities',page:'admin-opportunities',keywords:['opportunity','listing','project post','duplicate','moderate','সুযোগ','প্রজেক্ট','লিস্টিং'],en:'Open Opportunity Review to inspect listings for clarity, duplicates, scope and safety before they remain visible.',bn:'Listing-এর clarity, duplicate, scope ও safety পরীক্ষা করতে Opportunity Review খুলুন।'},
+    {title:isBn?'অডিট লগ দেখা':'View audit history',page:'admin-audit',keywords:['audit','history','activity','log','decision','অডিট','ইতিহাস','কার্যক্রম'],en:'Open the Audit Log to trace administrative and moderation activity. Use it to review who acted, what changed and when.',bn:'Administrative ও moderation activity trace করতে Audit Log খুলুন। কে, কী এবং কখন পরিবর্তন করেছে তা দেখুন।'},
+    {title:isBn?'Research taxonomy সম্পাদনা':'Manage research taxonomy',page:'admin-taxonomy',keywords:['taxonomy','topic','category','research area','tag','টপিক','বিষয়','ক্যাটাগরি','গবেষণার ক্ষেত্র'],en:'Use Research Taxonomy to keep research topics consistent across profiles and opportunity listings.',bn:'Profile ও opportunity-তে research topic consistent রাখতে Research Taxonomy ব্যবহার করুন।'}
+  ] : role==='public' ? [
+    {title:isBn?'গবেষক খুঁজুন':'Discover researchers',page:'discover',keywords:['researcher','people','collaborator','faculty','student','find','search','গবেষক','সহযোগী','খুঁজ','খুঁজব','মানুষ','শিক্ষক','শিক্ষার্থী'],en:'Browse researcher profiles and narrow the list by keyword, department and role. Open a profile to inspect interests and skills.',bn:'Keyword, department ও role দিয়ে researcher খুঁজুন। Profile খুলে interest ও skills দেখুন।'},
+    {title:isBn?'গবেষণার সুযোগ দেখুন':'Explore opportunities',page:'opportunities',keywords:['opportunity','project','join','apply','recruit','সুযোগ','প্রজেক্ট','যোগ দিতে','আবেদন'],en:'Explore research opportunities, compare project requirements and sign in when you are ready to apply or create a listing.',bn:'Research opportunity দেখুন, project requirements তুলনা করুন, apply বা listing তৈরি করতে sign in করুন।'}
+  ] : [
+    {title:isBn?'সহযোগী খুঁজুন':'Find collaborators',page:'discover',keywords:['researcher','people','collaborator','faculty','student','find','search','গবেষক','সহযোগী','খুঁজ','খুঁজব','মানুষ','শিক্ষক','শিক্ষার্থী'],en:'Open Discover to search people by name, department, interests and skills. Save a profile or open it to review the available details.',bn:'নাম, department, interests ও skills দিয়ে মানুষ খুঁজতে Discover খুলুন। Profile save করুন অথবা details দেখুন।'},
+    {title:isBn?'Smart Matches বুঝুন':'Explore smart matches',page:'matches',keywords:['match','matching','recommendation','fit','score','recommend','ম্যাচ','মিল','সুপারিশ','রিকমেন্ড'],en:'Smart Matches groups suggested researchers and opportunities. Open “Why this fit?” to inspect the sample matching signals and limitations.',bn:'Smart Matches-এ suggested researcher ও opportunity দেখুন। Sample signal ও limitation বুঝতে “Why this fit?” খুলুন।'},
+    {title:isBn?'গবেষণার সুযোগ খুঁজুন':'Find an opportunity',page:'opportunities',keywords:['opportunity','project','apply','join','recruit','post','সুযোগ','প্রজেক্ট','আবেদন','যোগ দিন'],en:'Open Opportunities to search active listings. You can inspect the lead, skills needed, time commitment and deadline before applying.',bn:'Active listing খুঁজতে Opportunities খুলুন। Apply করার আগে lead, skills, সময় ও deadline দেখুন।'},
+    {title:isBn?'প্রজেক্টের অগ্রগতি দেখুন':'Track project work',page:'projects',keywords:['project','task','milestone','deliverable','progress','team','প্রজেক্ট','কাজ','মাইলস্টোন','অগ্রগতি','টিম'],en:'Open My Projects to review project status, milestones, task progress and contribution records in the current workspace prototype.',bn:'Project status, milestone, task progress ও contribution record দেখতে My Projects খুলুন।'},
+    {title:isBn?'অনুরোধের উত্তর দিন':'Manage collaboration requests',page:'requests',keywords:['request','invite','invitation','accept','reject','application','রিকোয়েস্ট','অনুরোধ','আমন্ত্রণ','গ্রহণ','প্রত্যাখ্যান'],en:'Open Requests to review incoming invitations and applications. Check the context before accepting or declining.',bn:'Incoming invitation ও application দেখতে Requests খুলুন। Accept বা decline করার আগে context দেখুন।'},
+    {title:isBn?'বার্তা দেখুন':'Open messages',page:'messages',keywords:['message','chat','conversation','reply','মেসেজ','বার্তা','চ্যাট','উত্তর'],en:'Open Messages to view the prototype conversations and keep project communication together.',bn:'Prototype conversation দেখতে Messages খুলুন এবং project communication এক জায়গায় রাখুন।'},
+    {title:isBn?'গবেষক প্রোফাইল সম্পূর্ণ করুন':'Improve your researcher profile',page:role==='student'?'profile':'portfolio',keywords:['profile','skills','interest','goal','availability','bio','প্রোফাইল','দক্ষতা','আগ্রহ','লক্ষ্য','সময়','উপলভ্যতা'],en:'Your profile stores your research interests, working areas, skills, goals, methods, tools and weekly availability. Keep each section accurate and current.',bn:'আপনার profile-এ research interest, working area, skills, goals, methods, tools ও weekly availability থাকে। তথ্য সঠিক ও updated রাখুন।'},
+    {title:isBn?'ফিডব্যাক ও পোর্টফোলিও দেখুন':'Review feedback and portfolio',page:'portfolio',keywords:['feedback','reputation','portfolio','contribution','publication','ফিডব্যাক','মতামত','পোর্টফোলিও','অবদান','প্রকাশনা'],en:'Use Reputation & Feedback for collaboration-related feedback and Research Portfolio to present projects and demonstrated contributions.',bn:'Collaboration feedback-এর জন্য Reputation & Feedback এবং project ও contribution দেখাতে Research Portfolio ব্যবহার করুন।'},
+    {title:isBn?'নোটিফিকেশন ও পছন্দ':'Manage notifications and settings',page:'settings',keywords:['notification','settings','privacy','theme','language','preference','নোটিফিকেশন','সেটিংস','গোপনীয়তা','ভাষা','থিম'],en:'Open Settings to review your interface preferences, theme, language and available privacy controls. Notifications are listed separately in the sidebar.',bn:'Theme, language ও privacy control দেখতে Settings খুলুন। Notification sidebar-এ আলাদা আছে।'}
+  ];
   const getFocusSelector=(pageId)=>({
-    home:'.hero-section',dashboard:'.welcome-actions',discover:'.discovery-layout',matches:'.match-planner-card',opportunities:'.opp-toolbar',projects:'.projects-grid',requests:'.request-list',messages:'.messages-layout',feedback:'.feedback-list',portfolio:'.portfolio-cover',saved:'.saved-tabs',notifications:'.notification-list',settings:'.settings-layout',
-    'admin-overview':'.admin-welcome','admin-verification':'.queue-summary','admin-reports':'.report-list','admin-users':'.admin-toolbar','admin-opportunities':'.admin-opp-list','admin-taxonomy':'.taxonomy-add','admin-audit':'.admin-toolbar'
+    home:'.rc-hero',dashboard:'.welcome-actions',profile:'.rg-profile-card',discover:'.discovery-layout',matches:'.match-planner-card',opportunities:'.opp-toolbar',projects:'.projects-grid',requests:'.request-list',messages:'.messages-layout',feedback:'.feedback-list',portfolio:'.portfolio-cover',saved:'.saved-tabs',notifications:'.notification-list',settings:'.settings-layout',
+    'admin-overview':'.rg-dashboard-chart-grid','admin-verification':'.queue-summary','admin-reports':'.report-list','admin-users':'.admin-toolbar','admin-opportunities':'.admin-opp-list','admin-taxonomy':'.taxonomy-add','admin-audit':'.admin-toolbar'
   }[pageId]||'.page-header');
   useEffect(()=>{
-    if(!isOpen||phase==='welcome') { setPointer(null); return undefined; }
+    if(!isOpen||phase==='welcome'||botView==='help') { setPointer(null); return undefined; }
     let target=null;
     let frame=0;
     let timer=0;
@@ -533,7 +1307,7 @@ function GuideBot({role,lang,page,guideState,setGuideState,onNavigate,onDismiss}
     let didInitialScroll=false;
     const locate=()=>{
       if(phase==='navigate') {
-        const selector=role==='public'?`.public-nav [data-guide-nav="${step.page}"]`:`.sidebar [data-guide-nav="${step.page}"]`;
+        const selector=role==='public'?`.rc-nav-shell [data-guide-nav="${step.page}"]`:`.sidebar [data-guide-nav="${step.page}"]`;
         target=document.querySelector(selector);
         if(target&&!didInitialScroll) { target.scrollIntoView?.({block:'nearest',inline:'nearest',behavior:'smooth'}); didInitialScroll=true; }
       } else {
@@ -563,9 +1337,9 @@ function GuideBot({role,lang,page,guideState,setGuideState,onNavigate,onDismiss}
       window.removeEventListener('scroll',onChange,true);
       target?.classList.remove('rg-guide-focus-target');
     };
-  },[isOpen,phase,role,page,index,step?.page]);
+  },[isOpen,phase,role,page,index,step?.page,botView]);
 
-  const start=()=>setGuideState({role,index:0,phase:'navigate',automatic:false});
+  const start=()=>{setBotView('guide');setGuideState({role,index:0,phase:'navigate',automatic:false});};
   const move=(direction)=>{
     if(direction>0) {
       if(phase==='welcome') { start(); return; }
@@ -576,48 +1350,78 @@ function GuideBot({role,lang,page,guideState,setGuideState,onNavigate,onDismiss}
     }
     if(phase==='welcome') return;
     if(index===0) { setGuideState({role,index:0,phase:'navigate',automatic:false}); return; }
-    const previousIndex=index-1;
-    setGuideState({role,index:previousIndex,phase:'navigate',automatic:false});
+    setGuideState({role,index:index-1,phase:'navigate',automatic:false});
   };
-
+  const askGuide=(event)=>{
+    event.preventDefault();
+    const raw=helpQuery.trim();
+    if(!raw) return;
+    const q=raw.toLowerCase();
+    let best=null, bestScore=0;
+    for(const item of helpItems){
+      const hay=[item.title,...item.keywords].join(' ').toLowerCase();
+      const score=item.keywords.reduce((total,key)=>total+(q.includes(key)?(key.length>4?3:2):0),0)+(q.includes(item.title.toLowerCase())?5:0);
+      if(score>bestScore){best=item;bestScore=score;}
+    }
+    const result=bestScore>0?best:{title:isBn?'আমি কোন বিষয়ে সাহায্য করতে পারি?':'Here are a few things I can help with',page:null,en:'Try a task such as finding collaborators, reviewing requests, exploring opportunities or managing your profile. Choose one of the shortcuts below to open the right area.',bn:'সহযোগী খোঁজা, request দেখা, opportunity explore করা বা profile পরিচালনার মতো বিষয় লিখুন। নিচের shortcut দিয়ে সরাসরি প্রয়োজনীয় জায়গায় যেতে পারেন।'};
+    setHelpResult(result);
+    setHelpHistory(items=>[{question:raw,resultTitle:result.title},...items].slice(0,3));
+  };
+  const openHelpResult=()=>{if(!helpResult?.page)return;onNavigate(helpResult.page);setBotView('guide');setHelpQuery('');setHelpResult(null);};
   const panelTitle=phase==='welcome'?(isBn?'চলুন Research Gate ঘুরে দেখি':'Let’s explore Research Gate'):step.title;
   const panelDescription=phase==='welcome'
-    ?(isBn?'আমি আপনার role অনুযায়ী প্রতিটি গুরুত্বপূর্ণ page দেখাব। আমি নিজে page বদলাব না—আপনি arrow দেখানো menu-তে click করবেন, তারপর সেই page-এর কাজ ও গুরুত্বপূর্ণ action বুঝিয়ে দেব।':'I’ll guide you through the platform for your role. I won’t move pages for you: click the menu item marked by the hand, then I’ll explain what that page does and where to start.')
+    ?(isBn?'আপনার role অনুযায়ী গুরুত্বপূর্ণ feature দেখাব। আপনি page খুলবেন, আমি প্রয়োজনীয় অংশ বুঝিয়ে দেব।':'Explore the features for your role. You open each page; I’ll explain the key areas and actions.')
     :phase==='navigate'
-      ?(isBn?`এই ধাপ খুলতে নিচের দিকে থাকা arrow দেখানো “${step.title}” menu-তে click করুন। page খুললেই আমি এর কাজ বুঝিয়ে দেব।`:`Click the menu item marked by the hand to open “${step.title}”. Once the page opens, I’ll point out what it is for and where to begin.`)
-      :(isBn?`${step.description} এই page-এর গুরুত্বপূর্ণ অংশটি highlight করা হয়েছে—এখানে কী করা যায় দেখে নিন।`:`${step.description} The key area on this page is highlighted. Take a look at the actions and information available here.`);
+      ?(isBn?`“${step.title}” খুলতে sidebar-এর highlighted menu-তে click করুন।`:`Open “${step.title}” from the highlighted sidebar item.`)
+      :(isBn?`${step.description} এই page-এর গুরুত্বপূর্ণ অংশটি highlight করা হয়েছে।`:`${step.description} The key area on this page is highlighted.`);
   const panelTip=phase==='welcome'
-    ?(isBn?'প্রতিটি page আপনি নিজে খুলবেন। যেকোনো সময় tour বন্ধ করে নিচের ডান পাশের bot থেকে আবার শুরু করতে পারবেন।':'You open each page yourself. You can pause the tour at any time and restart it from the assistant in the bottom-right corner.')
+    ?(isBn?'Guided tour চালান, অথবা Ask Guide tab থেকে নির্দিষ্ট কোনো feature খুঁজুন।':'Start a guided tour, or use Ask Guide to find a feature or learn a workflow.')
     :step.tip;
   const progressCount=phase==='welcome'?0:index+1;
   const progressWidth=phase==='welcome'?0:((index+1)/steps.length)*100;
-  const nextLabel=phase==='welcome'?(isBn?'গাইড শুরু করুন':'Start guided tour'):phase==='navigate'?(isBn?'মেনুতে click করুন':'Click the highlighted menu'):(index===steps.length-1?(isBn?'গাইড শেষ করুন':'Finish tour'):(isBn?'পরের পেজ':'Next page'));
+  const nextLabel=phase==='welcome'?(isBn?'গাইড শুরু করুন':'Start tour'):phase==='navigate'?(isBn?'মেনুতে click করুন':'Open highlighted page'):(index===steps.length-1?(isBn?'গাইড শেষ করুন':'Finish tour'):(isBn?'পরের পেজ':'Next page'));
+  const quickHelpItems=role==='admin'?helpItems.slice(0,3):role==='public'?helpItems:([helpItems[0],helpItems.find(item=>item.page==='opportunities'),helpItems.find(item=>item.page===(role==='student'?'profile':'portfolio'))].filter(Boolean));
 
   return <div className={`rg-guide-root ${isOpen?'is-open':''}`}>
-    {isOpen&&pointer&&<div className={`rg-guide-pointer rg-guide-pointer-${pointer.kind}`} style={{left:`${pointer.left}px`,top:`${pointer.top}px`}} aria-hidden="true"><span>{pointer.kind==='nav'?'👆':'👇'}</span><small>{pointer.kind==='nav'?(isBn?'এখানে click করুন':'Click here'):(isBn?'এই অংশটি দেখুন':'Look here')}</small></div>}
-    {isOpen&&<section className="rg-guide-panel" role="dialog" aria-modal="false" aria-label={isBn?'Research Gate গাইড':'Research Gate guided tour'}>
-      <div className="rg-guide-panel-head"><span className="rg-guide-avatar"><Icon name="network" size={20}/><i/></span><div><small>RESEARCH GATE · GUIDE</small><strong>{isBn?'আপনার গাইড':'Your platform guide'}</strong></div><button className="rg-guide-close" onClick={()=>onDismiss(role)} aria-label={isBn?'গাইড বন্ধ করুন':'Close guide'}><Icon name="x" size={17}/></button></div>
-      <div className="rg-guide-progress"><span style={{width:`${progressWidth}%`}}/></div>
-      <div className="rg-guide-content">
-        <div className="rg-guide-meta"><Badge tone="blue">{roleLabel}</Badge><span>{phase==='welcome'?(isBn?'শুরু করার আগে': 'READY TO START'):(isBn?`ধাপ ${progressCount} / ${steps.length}`:`STEP ${String(progressCount).padStart(2,'0')} / ${steps.length}`)}</span></div>
-        <div className="rg-guide-step-icon"><Icon name={phase==='welcome'?'sparkles':phase==='navigate'?'mouse-pointer':'map-pin'} size={23}/></div>
-        <h3>{panelTitle}</h3><p>{panelDescription}</p>
-        {phase!=='welcome'&&<div className="rg-guide-current-page"><span className="rg-guide-current-dot"/><span>{isBn?'বর্তমান ধাপ':'CURRENT STEP'}</span><b>{step.title}</b></div>}
-        <div className="rg-guide-tip"><Icon name="lightbulb" size={16}/><span>{panelTip}</span></div>
+    {isOpen&&pointer&&<div className={`rg-guide-pointer rg-guide-pointer-${pointer.kind}`} style={{left:`${pointer.left}px`,top:`${pointer.top}px`}} aria-hidden="true"><span>{pointer.kind==='nav'?'👆':'👇'}</span><small>{pointer.kind==='nav'?(isBn?'এখানে click করুন':'Open this page'):(isBn?'এই অংশটি দেখুন':'Look here')}</small></div>}
+    {isOpen&&<section className="rg-guide-panel" role="dialog" aria-modal="false" aria-label={isBn?'Research Gate Guide Bot':'Research Gate Guide Bot'}>
+      <div className="rg-guide-panel-head"><span className="rg-guide-avatar"><Icon name="sparkles" size={20}/><i/></span><div><small>RESEARCH GATE · GUIDE BOT</small><strong>{isBn?'আপনার workspace সহকারী':'Your workspace assistant'}</strong><span className="rg-guide-status"><i/>{isBn?'সাহায্যের জন্য প্রস্তুত':'Ready to help'}</span></div><button className="rg-guide-close" onClick={()=>onDismiss(role)} aria-label={isBn?'গাইড বন্ধ করুন':'Close guide'}><Icon name="x" size={17}/></button></div>
+      <div className="rg-guide-tabs" role="tablist" aria-label={isBn?'সহায়তার ধরন':'Help mode'}>
+        <button type="button" role="tab" aria-selected={botView==='guide'} className={botView==='guide'?'active':''} onClick={()=>setBotView('guide')}><Icon name="book" size={14}/>{isBn?'Guided tour':'Guided tour'}</button>
+        <button type="button" role="tab" aria-selected={botView==='help'} className={botView==='help'?'active':''} onClick={()=>{setBotView('help');setPointer(null);}}><Icon name="message" size={14}/>{isBn?'Ask Guide':'Ask Guide'}</button>
       </div>
-      <div className="rg-guide-panel-foot">
-        <button className="rg-guide-skip" onClick={()=>onDismiss(role)}>{isBn?'ট্যুর বন্ধ করুন':'Skip tour'}</button>
-        <div>
-          {phase!=='welcome'&&<button className="rg-guide-prev" onClick={()=>move(-1)} aria-label={isBn?'আগের ধাপ':'Previous step'}><Icon name="arrow-left" size={16}/></button>}
-          <button className="rg-guide-next" onClick={()=>move(1)} disabled={phase==='navigate'}>{nextLabel}<Icon name={phase==='welcome'?'arrow-right':phase==='navigate'?'mouse-pointer':index===steps.length-1?'check':'arrow-right'} size={16}/></button>
+      {botView==='help' ? <div className="rg-guide-help-view">
+        <div className="rg-guide-help-intro"><span className="rg-guide-step-icon"><Icon name="sparkles" size={22}/></span><div><b>{isBn?'কী করতে চান?':'What would you like to do?'}</b><p>{isBn?'একটি প্রশ্ন লিখুন অথবা shortcut বেছে নিন।':'Ask about a feature or choose a shortcut to open it.'}</p></div></div>
+        <form className="rg-guide-ask-form" onSubmit={askGuide}><Icon name="search" size={16}/><input value={helpQuery} onChange={e=>setHelpQuery(e.target.value)} placeholder={isBn?'যেমন: collaborator কীভাবে খুঁজব?':'e.g. How do I find collaborators?'} aria-label={isBn?'Guide Bot-কে প্রশ্ন করুন':'Ask Guide Bot'}/><button type="submit" disabled={!helpQuery.trim()} aria-label={isBn?'জিজ্ঞাসা করুন':'Ask'}><Icon name="arrow-up-right" size={16}/></button></form>
+        <div className="rg-guide-quick-label">{isBn?'QUICK ACTIONS':'QUICK ACTIONS'}</div>
+        <div className="rg-guide-quick-actions">{quickHelpItems.map(item=><button key={item.title} type="button" onClick={()=>{setHelpQuery(item.title);setHelpResult(item);}}>{item.title}<Icon name="arrow-up-right" size={13}/></button>)}</div>
+        {helpResult ? <article className="rg-guide-answer"><div className="rg-guide-answer-top"><span><Icon name="check-circle" size={15}/>{isBn?'প্রস্তাবিত সহায়তা':'SUGGESTED HELP'}</span><Badge tone="good">{helpResult.page? (isBn?'পাওয়া গেছে':'Available'):(isBn?'সহায়তা':'Help')}</Badge></div><h3>{helpResult.title}</h3><p>{isBn?helpResult.bn:helpResult.en}</p>{helpResult.page&&<button type="button" className="rg-guide-open-page" onClick={openHelpResult}>{isBn?'পেজটি খুলুন':'Open this page'}<Icon name="arrow-right" size={15}/></button>}</article> : <div className="rg-guide-help-empty"><Icon name="lightbulb" size={18}/><span>{isBn?'নির্দিষ্ট প্রশ্ন করলে আমি সংশ্লিষ্ট feature ও page দেখাব।':'Ask a specific question and I’ll point you to the right feature and page.'}</span></div>}
+        {helpHistory.length>0&&<div className="rg-guide-recent"><span>{isBn?'সাম্প্রতিক প্রশ্ন':'RECENT'}</span>{helpHistory.map((h,i)=><button type="button" key={`${h.question}-${i}`} onClick={()=>{setHelpQuery(h.question);const match=helpItems.find(x=>x.title===h.resultTitle);setHelpResult(match||null);}}>{h.question}</button>)}</div>}
+        <div className="rg-guide-help-note"><Icon name="info" size={14}/>{isBn?'এটি built-in product guide; account data বা AI backend-এ query পাঠায় না।':'Built-in product help. Questions stay in this interface; no backend or AI service is called.'}</div>
+      </div> : <>
+        <div className="rg-guide-progress"><span style={{width:`${progressWidth}%`}}/></div>
+        <div className="rg-guide-content">
+          <div className="rg-guide-meta"><Badge tone="neutral">{roleLabel}</Badge><span>{phase==='welcome'?(isBn?'শুরু করার আগে':'READY TO START'):(isBn?`ধাপ ${progressCount} / ${steps.length}`:`STEP ${String(progressCount).padStart(2,'0')} / ${steps.length}`)}</span></div>
+          <div className="rg-guide-step-icon"><Icon name={phase==='welcome'?'sparkles':phase==='navigate'?'menu':'book'} size={23}/></div>
+          <h3>{panelTitle}</h3><p>{panelDescription}</p>
+          {phase!=='welcome'&&<div className="rg-guide-current-page"><span className="rg-guide-current-dot"/><span>{isBn?'বর্তমান ধাপ':'CURRENT STEP'}</span><b>{step.title}</b></div>}
+          <div className="rg-guide-tip"><Icon name="lightbulb" size={16}/><span>{panelTip}</span></div>
+          {phase==='welcome'&&<div className="rg-guide-role-summary"><span><Icon name="shield" size={15}/>{roleLabel}</span><span><Icon name="network" size={15}/>{steps.length} {isBn?'টি গাইডেড ধাপ':'guided steps'}</span></div>}
         </div>
-      </div>
+        <div className="rg-guide-panel-foot">
+          <button className="rg-guide-skip" onClick={()=>onDismiss(role)}>{isBn?'ট্যুর বন্ধ করুন':'Close tour'}</button>
+          <div>
+            {phase!=='welcome'&&<button className="rg-guide-prev" onClick={()=>move(-1)} aria-label={isBn?'আগের ধাপ':'Previous step'}><Icon name="arrow-left" size={16}/></button>}
+            <button className="rg-guide-next" onClick={()=>move(1)} disabled={phase==='navigate'}>{nextLabel}<Icon name={phase==='welcome'?'arrow-right':phase==='navigate'?'arrow-right':index===steps.length-1?'check':'arrow-right'} size={16}/></button>
+          </div>
+        </div>
+      </>}
     </section>}
-    <div className="rg-guide-fab-wrap"><span className="rg-guide-fab-label">{isBn?'গাইড দরকার?':'Need a guide?'}</span><button className="rg-guide-fab" onClick={()=>isOpen?onDismiss(role):setGuideState({role,index:0,phase:'welcome',automatic:false})} aria-label={isOpen?(isBn?'গাইড বন্ধ করুন':'Close guide'):(isBn?'গাইড আবার চালান':'Restart guided tour')} title={isBn?'গাইড আবার চালান':'Restart guided tour'}><span className="rg-guide-fab-ring"/><span className="rg-guide-fab-core"><Icon name={isOpen?'x':'sparkles'} size={23}/></span><i className="rg-guide-fab-spark rg-guide-fab-spark-one"/><i className="rg-guide-fab-spark rg-guide-fab-spark-two"/></button></div>
+    <div className="rg-guide-fab-wrap"><span className="rg-guide-fab-label">{isBn?'Guide Bot':'Guide Bot'}</span><button className="rg-guide-fab" onClick={()=>{if(isOpen)onDismiss(role);else{setBotView('help');setGuideState({role,index:0,phase:'welcome',automatic:false});}}} aria-label={isOpen?(isBn?'Guide Bot বন্ধ করুন':'Close Guide Bot'):(isBn?'Guide Bot খুলুন':'Open Guide Bot')} title={isBn?'Guide Bot খুলুন':'Open Guide Bot'}><span className="rg-guide-fab-ring"/><span className="rg-guide-fab-core"><Icon name={isOpen?'x':'sparkles'} size={23}/></span><i className="rg-guide-fab-spark rg-guide-fab-spark-one"/><i className="rg-guide-fab-spark rg-guide-fab-spark-two"/></button></div>
   </div>;
 }
 
-function Modal({modal,setModal,t,lang='en',mode,onConnect,onApply,appliedIds,savedIds,toggleSaved,createOpportunity,createProject,submitFeedback,notify}) { useEffect(()=>{if(!modal)return;const old=document.body.style.overflow;document.body.style.overflow='hidden';const esc=e=>{if(e.key==='Escape')setModal(null);};window.addEventListener('keydown',esc);return()=>{document.body.style.overflow=old;window.removeEventListener('keydown',esc);};},[modal,setModal]); if(!modal)return null; const close=()=>setModal(null); const title=modal.type==='researcher-detail'?modal.data?.name:modal.type==='opportunity-detail'?modal.data?.title:modal.type==='create-opportunity'?t('createOpportunityTitle'):modal.type==='create-project'?t('createProject'):modal.type==='feedback'?`Feedback · ${modal.data?.person||'Collaborator'}`:modal.type==='edit-profile'?'Edit researcher profile':'Prototype information'; return <div className="modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)close();}}><section className={`modal-card ${modal.type==='researcher-detail'||modal.type==='opportunity-detail'?'modal-detail':''}`} role="dialog" aria-modal="true" aria-labelledby="modal-title"><header className="modal-header"><div><div className="eyebrow">RESEARCHCONNECT</div><h2 id="modal-title">{title}</h2></div><button className="icon-button" aria-label={t('close')} onClick={close}><Icon name="x"/></button></header>{modal.type==='researcher-detail'&&<ResearcherDetail data={modal.data} t={t} lang={lang} mode={mode} onConnect={onConnect} saved={savedIds.includes(modal.data.id)} toggleSaved={toggleSaved} close={close} notify={notify}/>}{modal.type==='opportunity-detail'&&<OpportunityDetail data={modal.data} t={t} lang={lang} mode={mode} onApply={onApply} applied={appliedIds.includes(modal.data.id)} saved={savedIds.includes(modal.data.id)} toggleSaved={toggleSaved} close={close}/>}{modal.type==='create-opportunity'&&<form className="modal-form" onSubmit={createOpportunity}><div className="modal-intro">Be specific about the research goal, the skills needed and the time commitment. Student-led projects are welcome.</div><label className="form-field"><span>{t('title')} *</span><input name="title" required minLength="5" placeholder="e.g. Bangla research paper search assistant"/></label><div className="form-two-col"><label className="form-field"><span>{t('topic')} *</span><input name="topic" required placeholder="e.g. NLP, Medical AI"/></label><label className="form-field"><span>{t('openings')}</span><select name="openings" defaultValue="1"><option value="1">1 researcher</option><option value="2">2 researchers</option><option value="3">3 researchers</option><option value="4">4+ researchers</option></select></label></div><label className="form-field"><span>{t('description')} *</span><textarea name="description" required rows="4" placeholder="What problem will the team work on? What would a contribution look like?"/></label><label className="form-field"><span>{t('requiredSkills')}</span><input name="skills" placeholder="Python, Research design, Statistics"/><small>Separate skills with commas.</small></label><div className="form-two-col"><label className="form-field"><span>{t('commitment')}</span><select name="commitment"><option>3–5 hrs / week</option><option>4–6 hrs / week</option><option>6–8 hrs / week</option><option>8+ hrs / week</option></select></label><label className="form-field"><span>{t('duration')}</span><select name="duration"><option>6 weeks</option><option>8 weeks</option><option>10 weeks</option><option>12 weeks</option><option>1 semester</option></select></label></div><label className="form-field"><span>{t('deadline')}</span><input name="deadline" type="text" placeholder="e.g. Dec 15, 2026"/></label><div className="form-guidance"><Icon name="shield" size={15}/> Do not include private participant data or confidential dataset links in a public opportunity.</div><div className="modal-actions"><Button variant="outline" onClick={close}>{t('cancel')}</Button><Button type="submit" icon="plus">{t('publish')}</Button></div></form>}{modal.type==='create-project'&&<form className="modal-form" onSubmit={createProject}><div className="modal-intro">Start with a clear goal. You can add collaborators, responsibilities and milestones after the project is created.</div><label className="form-field"><span>{t('projectTitle')} *</span><input name="title" required placeholder="Name this research project"/></label><label className="form-field"><span>{t('topic')}</span><input name="topic" placeholder="Research area"/></label><label className="form-field"><span>{t('projectGoal')}</span><textarea name="description" rows="4" placeholder="What question will your team explore?"/></label><div className="form-guidance"><Icon name="users" size={15}/> Student-led projects are supported. Faculty involvement depends on research and university policy.</div><div className="modal-actions"><Button variant="outline" onClick={close}>{t('cancel')}</Button><Button type="submit" icon="plus">Create project</Button></div></form>}{modal.type==='feedback'&&<form className="modal-form" onSubmit={submitFeedback}><div className="feedback-modal-context"><Avatar initials={modal.data?.initials||'RC'} color={modal.data?.color||'sage'}/><span><b>{modal.data?.project||'Research collaboration'}</b><small>{modal.data?.role||'Collaborator'} · Verified project participants only</small></span></div><div className="form-guidance"><Icon name="shield" size={15}/> Your detailed feedback is private by default. Focus on observed work and agreed responsibilities—not personal traits.</div>{(modal.data?.criteria||['Communication','Reliability','Teamwork','Contribution']).map((c,i)=><RatingInput key={c} label={c} name={`rating-${i}`}/>) }<label className="form-field"><span>What went well?</span><textarea name="strengths" rows="2" placeholder="Mention specific, constructive examples…"/></label><label className="form-field"><span>What could improve?</span><textarea name="improvements" rows="2" placeholder="Offer actionable suggestions, not personal criticism…"/></label><label className="auth-agree"><input type="checkbox" name="confirm" required/><span>I confirm this feedback is based on a real collaboration and does not disclose confidential information.</span></label><div className="modal-actions"><Button variant="outline" onClick={close}>{t('cancel')}</Button><Button type="submit">Submit private feedback <Icon name="arrow-right"/></Button></div></form>}{modal.type==='edit-profile'&&<form className="modal-form" onSubmit={e=>{e.preventDefault();close();notify('Profile edits saved locally for this demo.');}}><label className="form-field"><span>{t('fullName')}</span><input defaultValue={mode==='faculty'?'Nadia Rahman':'Arif Hasan'}/></label><label className="form-field"><span>Research goals</span><textarea rows="3" defaultValue="Find collaborators for practical, reproducible research."/></label><label className="form-field"><span>Skills</span><input defaultValue="Python, FastAPI, Research methods"/></label><label className="form-field"><span>Weekly availability</span><select defaultValue="4–6 hrs / week"><option>2–3 hrs / week</option><option>4–6 hrs / week</option><option>6–8 hrs / week</option><option>8+ hrs / week</option></select></label><div className="modal-actions"><Button variant="outline" onClick={close}>{t('cancel')}</Button><Button type="submit">{t('saveChanges')}</Button></div></form>}{modal.type==='prototype-info'&&<div className="modal-form"><p>This is a front-end prototype backed by local mock data. Navigation, role preview, language/theme, local filters, saved items, collaboration decisions, opportunity/project creation and moderation demonstrations work in the browser.</p><div className="prototype-capabilities">{[['Public discovery','Researcher directory, opportunities and product overview'],['Researcher workspace','Dashboard, matching, projects, requests, messaging, feedback and portfolio'],['Administration','Affiliation verification, reports/appeals, user moderation, opportunity review, taxonomy and audit'],['Preference controls','English/Bangla toggle, light/dark theme, visibility and notification preferences'],['Production items not connected','Backend, email verification, database, actual authentication, AI provider, file storage and institutional identity verification']].map(([a,b])=><div key={a}><Icon name="check-circle" size={17}/><span><b>{a}</b><small>{b}</small></span></div>)}</div><div className="modal-actions"><Button onClick={close}>Got it</Button></div></div>}</section></div>; }
+function Modal({modal,setModal,t,lang='en',mode,onConnect,onApply,appliedIds,savedIds,toggleSaved,createOpportunity,createProject,submitFeedback,notify}) { useEffect(()=>{if(!modal)return;const old=document.body.style.overflow;document.body.style.overflow='hidden';const esc=e=>{if(e.key==='Escape')setModal(null);};window.addEventListener('keydown',esc);return()=>{document.body.style.overflow=old;window.removeEventListener('keydown',esc);};},[modal,setModal]); if(!modal)return null; const close=()=>setModal(null); const title=modal.type==='researcher-detail'?modal.data?.name:modal.type==='opportunity-detail'?modal.data?.title:modal.type==='create-opportunity'?t('createOpportunityTitle'):modal.type==='create-project'?t('createProject'):modal.type==='feedback'?`Feedback · ${modal.data?.person||'Collaborator'}`:modal.type==='edit-profile'?'Edit researcher profile':'Prototype information'; return <div className="modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)close();}}><section className={`modal-card ${modal.type==='researcher-detail'||modal.type==='opportunity-detail'?'modal-detail':''}`} role="dialog" aria-modal="true" aria-labelledby="modal-title"><header className="modal-header"><div><div className="eyebrow">RESEARCH GATE</div><h2 id="modal-title">{title}</h2></div><button className="icon-button" aria-label={t('close')} onClick={close}><Icon name="x"/></button></header>{modal.type==='researcher-detail'&&<ResearcherDetail data={modal.data} t={t} lang={lang} mode={mode} onConnect={onConnect} saved={savedIds.includes(modal.data.id)} toggleSaved={toggleSaved} close={close} notify={notify}/>}{modal.type==='opportunity-detail'&&<OpportunityDetail data={modal.data} t={t} lang={lang} mode={mode} onApply={onApply} applied={appliedIds.includes(modal.data.id)} saved={savedIds.includes(modal.data.id)} toggleSaved={toggleSaved} close={close}/>}{modal.type==='create-opportunity'&&<form className="modal-form" onSubmit={createOpportunity}><div className="modal-intro">Be specific about the research goal, the skills needed and the time commitment. Student-led projects are welcome.</div><label className="form-field"><span>{t('title')} *</span><input name="title" required minLength="5" placeholder="e.g. Bangla research paper search assistant"/></label><div className="form-two-col"><label className="form-field"><span>{t('topic')} *</span><input name="topic" required placeholder="e.g. NLP, Medical AI"/></label><label className="form-field"><span>{t('openings')}</span><select name="openings" defaultValue="1"><option value="1">1 researcher</option><option value="2">2 researchers</option><option value="3">3 researchers</option><option value="4">4+ researchers</option></select></label></div><label className="form-field"><span>{t('description')} *</span><textarea name="description" required rows="4" placeholder="What problem will the team work on? What would a contribution look like?"/></label><label className="form-field"><span>{t('requiredSkills')}</span><input name="skills" placeholder="Python, Research design, Statistics"/><small>Separate skills with commas.</small></label><div className="form-two-col"><label className="form-field"><span>{t('commitment')}</span><select name="commitment"><option>3–5 hrs / week</option><option>4–6 hrs / week</option><option>6–8 hrs / week</option><option>8+ hrs / week</option></select></label><label className="form-field"><span>{t('duration')}</span><select name="duration"><option>6 weeks</option><option>8 weeks</option><option>10 weeks</option><option>12 weeks</option><option>1 semester</option></select></label></div><label className="form-field"><span>{t('deadline')}</span><input name="deadline" type="text" placeholder="e.g. Dec 15, 2026"/></label><div className="form-guidance"><Icon name="shield" size={15}/> Do not include private participant data or confidential dataset links in a public opportunity.</div><div className="modal-actions"><Button variant="outline" onClick={close}>{t('cancel')}</Button><Button type="submit" icon="plus">{t('publish')}</Button></div></form>}{modal.type==='create-project'&&<form className="modal-form" onSubmit={createProject}><div className="modal-intro">Start with a clear goal. You can add collaborators, responsibilities and milestones after the project is created.</div><label className="form-field"><span>{t('projectTitle')} *</span><input name="title" required placeholder="Name this research project"/></label><label className="form-field"><span>{t('topic')}</span><input name="topic" placeholder="Research area"/></label><label className="form-field"><span>{t('projectGoal')}</span><textarea name="description" rows="4" placeholder="What question will your team explore?"/></label><div className="form-guidance"><Icon name="users" size={15}/> Student-led projects are supported. Faculty involvement depends on research and university policy.</div><div className="modal-actions"><Button variant="outline" onClick={close}>{t('cancel')}</Button><Button type="submit" icon="plus">Create project</Button></div></form>}{modal.type==='feedback'&&<form className="modal-form" onSubmit={submitFeedback}><div className="feedback-modal-context"><Avatar initials={modal.data?.initials||'RC'} color={modal.data?.color||'sage'}/><span><b>{modal.data?.project||'Research collaboration'}</b><small>{modal.data?.role||'Collaborator'} · Verified project participants only</small></span></div><div className="form-guidance"><Icon name="shield" size={15}/> Your detailed feedback is private by default. Focus on observed work and agreed responsibilities—not personal traits.</div>{(modal.data?.criteria||['Communication','Reliability','Teamwork','Contribution']).map((c,i)=><RatingInput key={c} label={c} name={`rating-${i}`}/>) }<label className="form-field"><span>What went well?</span><textarea name="strengths" rows="2" placeholder="Mention specific, constructive examples…"/></label><label className="form-field"><span>What could improve?</span><textarea name="improvements" rows="2" placeholder="Offer actionable suggestions, not personal criticism…"/></label><label className="auth-agree"><input type="checkbox" name="confirm" required/><span>I confirm this feedback is based on a real collaboration and does not disclose confidential information.</span></label><div className="modal-actions"><Button variant="outline" onClick={close}>{t('cancel')}</Button><Button type="submit">Submit private feedback <Icon name="arrow-right"/></Button></div></form>}{modal.type==='edit-profile'&&<form className="modal-form" onSubmit={e=>{e.preventDefault();close();notify('Profile edits saved locally for this demo.');}}><label className="form-field"><span>{t('fullName')}</span><input defaultValue={mode==='faculty'?'Nadia Rahman':'Arif Hasan'}/></label><label className="form-field"><span>Research goals</span><textarea rows="3" defaultValue="Find collaborators for practical, reproducible research."/></label><label className="form-field"><span>Skills</span><input defaultValue="Python, FastAPI, Research methods"/></label><label className="form-field"><span>Weekly availability</span><select defaultValue="4–6 hrs / week"><option>2–3 hrs / week</option><option>4–6 hrs / week</option><option>6–8 hrs / week</option><option>8+ hrs / week</option></select></label><div className="modal-actions"><Button variant="outline" onClick={close}>{t('cancel')}</Button><Button type="submit">{t('saveChanges')}</Button></div></form>}{modal.type==='prototype-info'&&<div className="modal-form"><p>Research Gate currently connects Student signup and login, email OTP verification, password reset, researcher profile CRUD and weekly availability to the Spring Boot backend. Faculty and Admin are clearly labelled local demo workspaces. Researcher discovery, opportunities, matching, projects, requests, messaging, feedback, portfolio and admin moderation still use sample data because matching backend endpoints have not been implemented yet.</p><div className="prototype-capabilities">{[['Public discovery','Researcher directory, opportunities and product overview'],['Researcher workspace','Dashboard, matching, projects, requests, messaging, feedback and portfolio'],['Administration','Affiliation verification, reports/appeals, user moderation, opportunity review, taxonomy and audit'],['Preference controls','English/Bangla toggle, light/dark theme, visibility and notification preferences'],['Not yet connected','Researcher directory API, opportunities, applications, project workspace, messaging, feedback, portfolio, admin APIs and AI provider']].map(([a,b])=><div key={a}><Icon name="check-circle" size={17}/><span><b>{a}</b><small>{b}</small></span></div>)}</div><div className="modal-actions"><Button onClick={close}>Got it</Button></div></div>}</section></div>; }
 function ResearcherDetail({data,t,lang='en',mode='student',onConnect,saved,toggleSaved,close,notify}) { const match=getMockResearcherMatch(data,mode); return <div className="detail-content"><div className="detail-person-head"><Avatar initials={data.initials} color={data.color} size="2xl" verified={data.verified}/><div><h3>{data.name}</h3><p>{data.title} · {data.department}</p><div className="detail-badges">{data.verified&&<Badge tone="good"><Icon name="check-circle" size={12}/> Affiliation verified</Badge>}{data.tags.map(t=><Badge key={t}>{t}</Badge>)}</div></div></div><p className="detail-bio">{data.bio}</p><div className="detail-stat-strip"><div><b>{data.collaborations}</b><span>Collaborations</span></div><div><b>{data.experience}</b><span>Experience</span></div><div><b>{data.rating==='—'?'—':data.rating}</b><span>Feedback summary</span><small>{data.ratingCount} reviews</small></div></div><div className="detail-section"><h3><Icon name="network" size={17}/> Research interests</h3><div className="topic-pills">{data.interests.map(x=><span key={x}>{x}</span>)}</div></div><div className="detail-section"><h3><Icon name="check-square" size={17}/> Skills</h3><div className="skill-line">{data.skills.map(x=><span key={x}>{x}</span>)}</div></div><div className="detail-section detail-availability"><Icon name="clock" size={18}/><div><b>Availability</b><span>{data.availability}</span></div></div><div className="detail-reason"><Icon name="sparkles" size={17}/><div><b>Why this profile may be relevant</b><p>Its listed interests and skills overlap with active research areas in the university network. Confirm fit and availability directly before making a project commitment.</p></div></div><div className="detail-match-summary"><div><span>Suggested research fit</span><strong>{match.score}%</strong></div><MatchBreakdown match={match} t={t} lang={lang}/></div><div className="modal-actions detail-actions"><Button variant="outline" onClick={()=>toggleSaved(data.id)} icon="bookmark">{saved?'Remove saved':'Save profile'}</Button><Button onClick={()=>{onConnect(data);close();}} icon="send">Send collaboration request</Button></div><div className="detail-private-note"><Icon name="shield" size={14}/> Contact information is only shared through approved connections.</div></div>; }
 function OpportunityDetail({data,t,lang='en',mode='student',onApply,applied,saved,toggleSaved,close}) { const match=getMockOpportunityMatch(data,mode); return <div className="detail-content"><div className="opportunity-detail-labels"><Badge tone={data.role==='Faculty-led'?'blue':'lilac'}>{data.role}</Badge><Badge tone={data.verified?'good':'warning'} dot>{data.verified?'Verified lead':'Verification pending'}</Badge><Badge>{data.status}</Badge></div><p className="detail-bio">{data.description}</p><div className="detail-stat-strip"><div><b>{data.openings}</b><span>Open roles</span></div><div><b>{data.commitment}</b><span>Commitment</span></div><div><b>{data.duration}</b><span>Duration</span></div></div><div className="detail-section"><h3><Icon name="users" size={17}/> Project lead</h3><p>{data.creator} · {data.department}</p><small>Lead affiliation verification and project scope should be checked before sharing sensitive information.</small></div><div className="detail-section"><h3><Icon name="network" size={17}/> Research area</h3><div className="topic-pills"><span>{data.topic}</span><span>{data.department}</span><span>{data.stage}</span></div></div><div className="detail-section"><h3><Icon name="check-square" size={17}/> Skills needed</h3><div className="skill-line">{data.skills.map(s=><span key={s}>{s}</span>)}</div></div><div className="opportunity-fit-detail"><div><span>Suggested research fit</span><b>{match.score}%</b></div><div className="fit-track"><span style={{width:`${match.score}%`}}/></div><small>Recommendation only; final selection should consider project requirements and the applicant’s own goals.</small><MatchBreakdown match={match} t={t} lang={lang}/></div><div className="detail-deadline"><Icon name="calendar" size={17}/><span><b>Application deadline</b><small>{data.deadline} · {data.applicants} current applicants</small></span></div><div className="modal-actions detail-actions"><Button variant="outline" icon="bookmark" onClick={()=>toggleSaved(data.id)}>{saved?'Remove saved':'Save opportunity'}</Button><Button onClick={()=>{onApply(data);close();}} disabled={applied} icon={applied?'check':'arrow-up-right'}>{applied?'Application submitted':'Apply to join'}</Button></div></div>; }
 function RatingInput({label,name}) { const [value,setValue]=useState('');return <fieldset className="rating-input"><legend>{label}</legend><div className="rating-options">{[1,2,3,4,5].map(n=><label key={n} className={value===String(n)?'chosen':''}><input type="radio" name={name} value={n} checked={value===String(n)} onChange={e=>setValue(e.target.value)} required/><span>{n}</span></label>)}</div><small>1 = Needs improvement · 5 = Consistently strong</small></fieldset>; }

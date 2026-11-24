@@ -1,0 +1,267 @@
+/* Research Gate — saturated chart colours and collapsible icon navigation. */
+
+:root {
+  --brand: #C026D3;
+  --brand-strong: #A21CAF;
+  --brand-soft: rgba(192,38,211,.18);
+  --brand-tint: rgba(192,38,211,.10);
+  --blue: #EC4899;
+  --blue-soft: rgba(236,72,153,.18);
+  --lilac: #A855F7;
+  --lilac-soft: rgba(168,85,247,.18);
+  --amber: #F97316;
+  --amber-soft: rgba(249,115,22,.18);
+  --rose: #F43F5E;
+  --rose-soft: rgba(244,63,94,.18);
+  --mint: #14B8A6;
+  --mint-soft: rgba(20,184,166,.18);
+}
+:root[data-theme='dark'] {
+  --brand: #D946EF;
+  --brand-strong: #C026D3;
+  --brand-soft: rgba(217,70,239,.20);
+  --brand-tint: rgba(217,70,239,.11);
+  --blue: #F472B6;
+  --blue-soft: rgba(244,114,182,.18);
+  --lilac: #C084FC;
+  --lilac-soft: rgba(192,132,252,.18);
+  --amber: #FB923C;
+  --amber-soft: rgba(251,146,60,.18);
+  --rose: #FB7185;
+  --rose-soft: rgba(251,113,133,.18);
+  --mint: #2DD4BF;
+  --mint-soft: rgba(45,212,191,.18);
+}
+:root[data-theme='light'] {
+  --brand: #A21CAF;
+  --brand-strong: #86198F;
+  --brand-soft: rgba(162,28,175,.12);
+  --brand-tint: rgba(162,28,175,.07);
+  --blue: #BE185D;
+  --blue-soft: rgba(190,24,93,.12);
+  --lilac: #7E22CE;
+  --lilac-soft: rgba(126,34,206,.12);
+  --amber: #C2410C;
+  --amber-soft: rgba(194,65,12,.12);
+  --rose: #BE123C;
+  --rose-soft: rgba(190,18,60,.12);
+  --mint: #0F766E;
+  --mint-soft: rgba(15,118,110,.12);
+}
+
+/* Desktop sidebar width is driven by the app shell, so content moves with it. */
+.app-root.sidebar-collapsed { --sidebar-width: 82px; }
+.sidebar {
+  width: var(--sidebar-width);
+  padding: 17px 11px 12px;
+  overflow: visible;
+  transition: width .22s cubic-bezier(.2,.75,.25,1), padding .22s ease, background-color .2s ease;
+}
+.sidebar-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  margin-bottom: 20px;
+}
+.sidebar-brand {
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  margin: 0;
+}
+.sidebar-brand .brand-mark {
+  width: 39px;
+  height: 39px;
+  flex: 0 0 39px;
+  border-radius: 13px;
+}
+.sidebar-brand-copy { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.sidebar-brand-copy strong { white-space: nowrap; }
+.sidebar-brand-copy small { white-space: nowrap; }
+.sidebar-collapse-toggle {
+  display: grid;
+  place-items: center;
+  flex: 0 0 31px;
+  width: 31px;
+  height: 31px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255,255,255,.045);
+  color: var(--muted);
+  transition: color .18s ease, background .18s ease, border-color .18s ease, transform .18s ease;
+}
+.sidebar-collapse-toggle:hover { transform: scale(1.04); }
+:root[data-theme='light'] .sidebar-collapse-toggle:hover { color: #fff; }
+
+.sidebar .nav-group { padding-bottom: 13px; margin-bottom: 9px; }
+.sidebar .nav-label { white-space: nowrap; }
+.sidebar .nav-item {
+  position: relative;
+  min-height: 43px;
+  margin: 3px 0;
+  padding: 10px 12px;
+  gap: 13px;
+  border-radius: 13px;
+  }
+.sidebar .nav-item svg { width: 19px; height: 19px; }
+.sidebar .nav-count { min-width: 21px; height: 21px; border-radius: 999px; font-size: 10px; }
+.sidebar .workspace-chip { min-height: 40px; margin-bottom: 16px; }
+.sidebar .sidebar-bottom { margin-top: 12px; }
+.sidebar .sidebar-user { min-width: 0; }
+.sidebar .sidebar-user > .avatar { flex: 0 0 auto; }
+.sidebar .sidebar-user-settings { flex: 0 0 31px; }
+
+/* Collapsed mode: icon rail with an explicit expand/collapse control. */
+.sidebar.is-collapsed { padding: 15px 10px 12px; }
+.sidebar.is-collapsed .sidebar-brand-row { flex-direction: column; justify-content: center; gap: 8px; margin-bottom: 17px; }
+.sidebar.is-collapsed .sidebar-brand { flex: 0 0 auto; width: 49px; height: 43px; justify-content: center; padding: 0; }
+.sidebar.is-collapsed .sidebar-brand .brand-mark { width: 39px; height: 39px; }
+.sidebar.is-collapsed .sidebar-brand-copy,
+.sidebar.is-collapsed .workspace-chip > span:nth-child(2),
+.sidebar.is-collapsed .workspace-chip > svg,
+.sidebar.is-collapsed .nav-label,
+.sidebar.is-collapsed .nav-item > span:not(.nav-count),
+.sidebar.is-collapsed .sidebar-tip,
+.sidebar.is-collapsed .sidebar-user > div,
+.sidebar.is-collapsed .role-preview > span,
+.sidebar.is-collapsed .role-preview .badge,
+.sidebar.is-collapsed .sign-out-button > span { display: none !important; }
+.sidebar.is-collapsed .workspace-chip {
+  justify-content: center;
+  width: 42px;
+  min-height: 38px;
+  padding: 0;
+  margin: 0 auto 15px;
+  border: 0;
+  background: transparent;
+}
+.sidebar.is-collapsed .workspace-dot { width: 9px; height: 9px; box-shadow: 0 0 0 5px rgba(34,197,94,.13); background: #22C55E; }
+.sidebar.is-collapsed .nav-group { padding-bottom: 9px; margin-bottom: 8px; }
+.sidebar.is-collapsed .nav-item {
+  display: flex;
+  justify-content: center;
+  width: 48px;
+  min-height: 47px;
+  margin: 4px auto;
+  padding: 0;
+  border-radius: 14px;
+}
+.sidebar.is-collapsed .nav-item svg { width: 21px; height: 21px; }
+.sidebar.is-collapsed .nav-item .nav-count {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 16px;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid #111;
+  font-size: 8px;
+}
+.sidebar.is-collapsed .sidebar-bottom { display: grid; gap: 8px; justify-items: center; padding-top: 12px; }
+.sidebar.is-collapsed .sidebar-user { display: grid; justify-items: center; gap: 8px; padding: 0 0 9px; }
+.sidebar.is-collapsed .sidebar-user-settings { width: 34px; height: 34px; }
+.sidebar.is-collapsed .role-preview,
+.sidebar.is-collapsed .sign-out-button {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  min-height: 43px;
+  padding: 0;
+  margin: 0;
+  border-radius: 14px;
+  position: relative;
+}
+.sidebar.is-collapsed .sign-out-button:hover { background: #BE123C; border-color: #BE123C; color: #fff; }
+.sidebar.is-collapsed .sidebar-collapse-toggle { width: 37px; height: 29px; flex-basis: 29px; border-radius: 9px; }
+
+/* Tooltip is rendered as a sidebar sibling, so it is never clipped by the scrolling nav list. */
+.sidebar-hover-tooltip {
+  position: absolute;
+  left: calc(100% + 12px);
+  z-index: 120;
+  width: max-content;
+  max-width: 240px;
+  padding: 9px 12px;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 11px;
+  background: #202027;
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1.35;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateY(-50%);
+  animation: rg-sidebar-tooltip-in .12s ease-out both;
+}
+.sidebar-hover-tooltip::before {
+  content: '';
+  position: absolute;
+  left: -5px;
+  top: calc(50% - 4px);
+  width: 8px;
+  height: 8px;
+  background: #202027;
+  border-left: 1px solid rgba(255,255,255,.16);
+  border-bottom: 1px solid rgba(255,255,255,.16);
+  transform: rotate(45deg);
+}
+@keyframes rg-sidebar-tooltip-in { from { opacity: 0; transform: translate(-3px,-50%); } to { opacity: 1; transform: translate(0,-50%); } }
+@media(max-width:900px) { .sidebar-hover-tooltip { display: none !important; } }
+
+/* Full-width drawer on mobile; desktop collapsed state must not clip its labels. */
+@media (max-width: 900px) {
+  .sidebar.is-collapsed.mobile-open,
+  .sidebar.mobile-open { width: 270px !important; padding: 17px 13px 12px !important; }
+  .sidebar.is-collapsed.mobile-open .sidebar-brand-row,
+  .sidebar.mobile-open .sidebar-brand-row { flex-direction: row; justify-content: space-between; margin-bottom: 20px; }
+  .sidebar.is-collapsed.mobile-open .sidebar-brand,
+  .sidebar.mobile-open .sidebar-brand { flex: 1; width: auto; height: auto; justify-content: flex-start; }
+  .sidebar.is-collapsed.mobile-open .sidebar-brand-copy,
+  .sidebar.mobile-open .sidebar-brand-copy { display: flex !important; }
+  .sidebar.is-collapsed.mobile-open .workspace-chip > span:nth-child(2),
+  .sidebar.mobile-open .workspace-chip > span:nth-child(2),
+  .sidebar.is-collapsed.mobile-open .workspace-chip > svg,
+  .sidebar.mobile-open .workspace-chip > svg,
+  .sidebar.is-collapsed.mobile-open .nav-label,
+  .sidebar.mobile-open .nav-label,
+  .sidebar.is-collapsed.mobile-open .nav-item > span:not(.nav-count),
+  .sidebar.mobile-open .nav-item > span:not(.nav-count),
+  .sidebar.is-collapsed.mobile-open .sidebar-tip,
+  .sidebar.mobile-open .sidebar-tip,
+  .sidebar.is-collapsed.mobile-open .sidebar-user > div,
+  .sidebar.mobile-open .sidebar-user > div,
+  .sidebar.is-collapsed.mobile-open .role-preview > span,
+  .sidebar.mobile-open .role-preview > span,
+  .sidebar.is-collapsed.mobile-open .role-preview .badge,
+  .sidebar.mobile-open .role-preview .badge,
+  .sidebar.is-collapsed.mobile-open .sign-out-button > span,
+  .sidebar.mobile-open .sign-out-button > span { display: revert !important; }
+  .sidebar.is-collapsed.mobile-open .workspace-chip,
+  .sidebar.mobile-open .workspace-chip { justify-content: flex-start; width: auto; min-height: 40px; padding: 10px 11px; margin: 0 2px 16px; border: 1px solid var(--line); background: var(--surface-2); }
+  .sidebar.is-collapsed.mobile-open .nav-group,
+  .sidebar.mobile-open .nav-group { padding-bottom: 13px; margin-bottom: 9px; }
+  .sidebar.is-collapsed.mobile-open .nav-item,
+  .sidebar.mobile-open .nav-item { justify-content: flex-start; width: 100%; min-height: 43px; margin: 3px 0; padding: 10px 12px; }
+  .sidebar.is-collapsed.mobile-open .sidebar-bottom,
+  .sidebar.mobile-open .sidebar-bottom { display: block; padding-top: 10px; }
+  .sidebar.is-collapsed.mobile-open .sidebar-user,
+  .sidebar.mobile-open .sidebar-user { display: flex; justify-items: initial; gap: 9px; padding: 4px 5px 12px; }
+  .sidebar.is-collapsed.mobile-open .role-preview,
+  .sidebar.mobile-open .role-preview,
+  .sidebar.is-collapsed.mobile-open .sign-out-button,
+  .sidebar.mobile-open .sign-out-button { display: flex; width: 100%; min-height: 42px; padding: 9px 10px; margin-top: 8px; }
+  .sidebar.is-collapsed.mobile-open .sidebar-collapse-toggle { width: 31px; height: 31px; flex-basis: 31px; }
+  .sidebar.is-collapsed.mobile-open .nav-item::before,
+  .sidebar.is-collapsed.mobile-open .nav-item::after { display: none !important; }
+}
+
+/* Neutral helpers kept from the previous layer (colour now lives in cse-theme.css) */
+.rg-focus-legend-row i { border-radius: 3px; }
+.rg-admin-trend-chart { background: repeating-linear-gradient(to bottom,transparent 0,transparent 31px,var(--line) 32px); }
+.rg-admin-queue-track { background: var(--track, rgba(255,255,255,.07)) !important; }
