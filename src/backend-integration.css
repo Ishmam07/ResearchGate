@@ -1,0 +1,88 @@
+/* Backend-connected account and researcher-profile experience */
+.rg-session-restoring{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:radial-gradient(ellipse at 50% 35%,rgba(255,255,255,.075),transparent 48%),#090a0c;color:#f3f1ed;text-align:center;padding:32px}
+.rg-session-restoring small{color:#96938e}
+.rg-session-spinner{width:34px;height:34px;border:2px solid rgba(255,255,255,.15);border-top-color:#e8c4d9;border-radius:50%;animation:rg-session-spin .8s linear infinite}
+@keyframes rg-session-spin{to{transform:rotate(360deg)}}
+.backend-connected-strip{border-color:rgba(218,210,198,.18)!important;background:rgba(30,31,33,.76)!important}
+.backend-connected-strip .demo-dot{background:#a8c6aa;box-shadow:0 0 0 4px rgba(168,198,170,.12)}
+.backend-connected-strip strong{color:#d5e5d4}
+.rg-auth-success{display:flex;align-items:flex-start;gap:10px;padding:12px 14px;border:1px solid rgba(151,190,157,.25);border-radius:16px;background:rgba(94,139,101,.1);color:#c9e1cc;font-size:13px;line-height:1.5}
+.rg-auth-success svg{flex:none;margin-top:1px}
+.rg-auth-step-note{display:flex;align-items:flex-start;gap:11px;padding:13px 14px;border:1px solid rgba(255,255,255,.1);border-radius:17px;background:rgba(255,255,255,.035);color:#d8d4ce;font-size:13px;line-height:1.5}
+.rg-auth-step-note svg{flex:none;color:#c7b5c1}
+.rg-auth-text-action{align-self:flex-start;border:0;background:transparent;color:#e6c7da;text-decoration:underline;text-underline-offset:4px;padding:4px 0;cursor:pointer;font:inherit;font-size:13px}
+.rg-auth-text-action:disabled{opacity:.5;cursor:not-allowed}
+.rg-auth-divider{display:flex;align-items:center;gap:12px;margin:22px 0 14px;color:#898680;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+.rg-auth-divider:before,.rg-auth-divider:after{content:"";height:1px;flex:1;background:rgba(255,255,255,.1)}
+.rg-demo-workspaces{display:grid;gap:12px;padding:16px;border:1px solid rgba(255,255,255,.1);border-radius:21px;background:rgba(255,255,255,.025)}
+.rg-demo-workspaces>div:first-child{display:grid;gap:4px}
+.rg-demo-workspaces b{font-size:13px;color:#e8e5df}
+.rg-demo-workspaces small{color:#99958e;line-height:1.5;font-size:11px}
+.rg-demo-buttons{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.rg-demo-buttons .btn{min-width:0;white-space:normal;line-height:1.3;padding:10px 12px}
+.rg-profile-page{width:min(1160px,100%);margin:0 auto;display:grid;gap:24px;color:var(--text,#f2f0eb)}
+.rg-profile-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:22px;margin-bottom:2px}
+.rg-profile-heading>div{min-width:0}
+.rg-profile-eyebrow,.rg-profile-step{display:block;color:var(--muted,#99958d);font-size:10px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;margin-bottom:9px}
+.rg-profile-heading h1{margin:0;font-size:clamp(28px,4vw,42px);line-height:1.08;letter-spacing:-.04em}
+.rg-profile-heading p{margin:10px 0 0;color:var(--muted,#a09b94);max-width:690px;line-height:1.6;font-size:14px}
+.rg-profile-heading>.badge{flex:none}
+.rg-profile-onboarding-note{display:flex;align-items:flex-start;gap:13px;padding:16px 18px;border:1px solid rgba(195,174,187,.2);border-radius:20px;background:linear-gradient(115deg,rgba(205,179,197,.1),rgba(255,255,255,.025));color:#e8e2e5}
+.rg-profile-onboarding-note>svg{flex:none;color:#d9c0d0;margin-top:1px}
+.rg-profile-onboarding-note p{margin:4px 0 0;color:#aaa4a2;font-size:13px;line-height:1.5}
+.rg-profile-card{min-width:0;padding:clamp(18px,3vw,28px);border:1px solid rgba(255,255,255,.105);border-radius:28px;background:linear-gradient(150deg,rgba(255,255,255,.052),rgba(255,255,255,.018) 58%),rgba(18,19,21,.86);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.rg-profile-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:22px}
+.rg-profile-card-head>svg{flex:none;color:#d6c5ce}
+.rg-profile-card-head h2{margin:0;font-size:23px;letter-spacing:-.025em}
+.rg-profile-card-head p{margin:7px 0 0;color:#a09b94;font-size:13px;line-height:1.55;max-width:650px}
+.rg-profile-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.rg-profile-field{display:grid;gap:8px;min-width:0;color:#e3dfd9;font-size:12px;font-weight:600}
+.rg-profile-field>span{display:flex;gap:4px;align-items:center}
+.rg-profile-field>span b{color:#dfb9cf}
+.rg-profile-field input,.rg-profile-field textarea,.rg-slot-row input,.rg-slot-row select{width:100%;min-width:0;border:1px solid rgba(255,255,255,.12);border-radius:15px;background:rgba(0,0,0,.28);padding:12px 14px;color:#f2f0eb;font:inherit;font-size:13px;outline:none;transition:border-color .18s ease,background .18s ease}
+.rg-profile-field textarea{resize:vertical;min-height:80px;line-height:1.5}
+.rg-profile-field input:focus,.rg-profile-field textarea:focus,.rg-slot-row input:focus,.rg-slot-row select:focus{border-color:rgba(224,198,214,.68);background:rgba(0,0,0,.4)}
+.rg-profile-field input::placeholder,.rg-profile-field textarea::placeholder{color:#706d68}
+.rg-profile-field small{font-size:10px;font-weight:400;color:#8d8983;line-height:1.45}
+.rg-profile-field-wide{grid-column:1/-1}
+.rg-profile-form-footer{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:22px;padding-top:18px;border-top:1px solid rgba(255,255,255,.08)}
+.rg-profile-form-footer>span{display:flex;align-items:center;gap:8px;color:#a9a39b;font-size:11px}
+.rg-profile-form-footer>span svg{color:#cbb8c5}
+.rg-profile-form-footer .btn,.rg-availability-actions .btn{border-radius:999px}
+.rg-profile-error{margin:0 0 16px;padding:11px 13px;border:1px solid rgba(208,132,132,.24);border-radius:13px;background:rgba(142,64,64,.12);color:#e8bdbd;font-size:12px;line-height:1.5}
+.rg-timezone-field{max-width:420px;margin-bottom:20px}
+.rg-slot-list{display:grid;gap:10px}
+.rg-slot-row{display:grid;grid-template-columns:minmax(160px,1.1fr) minmax(120px,.8fr) minmax(120px,.8fr) 40px;align-items:end;gap:12px;padding:12px;border:1px solid rgba(255,255,255,.075);border-radius:18px;background:rgba(0,0,0,.16)}
+.rg-slot-row label{display:grid;gap:7px;min-width:0;color:#aaa49c;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+.rg-slot-row input,.rg-slot-row select{padding:10px 11px;font-size:12px;color-scheme:dark}
+.rg-slot-remove{width:38px;height:38px;display:grid;place-items:center;border:1px solid rgba(255,255,255,.1);border-radius:13px;background:rgba(255,255,255,.04);color:#c5bdb8;cursor:pointer;transition:background .18s ease,color .18s ease,transform .18s ease}
+.rg-slot-remove:hover{background:rgba(185,104,104,.13);color:#efc3c3;transform:translateY(-1px)}
+.rg-slots-empty{display:flex;align-items:center;gap:10px;padding:22px;border:1px dashed rgba(255,255,255,.12);border-radius:17px;color:#99948d;font-size:13px}
+.rg-availability-actions{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-top:18px}
+.rg-profile-footnote{margin:13px 0 0;color:#89857e;font-size:11px;line-height:1.5}
+@media(max-width:760px){
+  .rg-profile-heading{align-items:flex-start;flex-direction:column}
+  .rg-profile-form-grid{grid-template-columns:1fr}
+  .rg-profile-field-wide{grid-column:auto}
+  .rg-profile-form-footer{align-items:stretch;flex-direction:column}
+  .rg-profile-form-footer .btn{width:100%;justify-content:center}
+  .rg-slot-row{grid-template-columns:1fr 1fr 1fr 38px;gap:8px;padding:9px}
+  .rg-slot-row label:first-child{grid-column:1/-1}
+  .rg-slot-remove{align-self:end}
+}
+@media(max-width:440px){
+  .rg-demo-buttons{grid-template-columns:1fr}
+  .rg-slot-row{grid-template-columns:1fr 1fr 38px}
+  .rg-slot-row label:first-child{grid-column:1/-1}
+  .rg-slot-row label:nth-child(2){grid-column:1}
+  .rg-slot-row label:nth-child(3){grid-column:2}
+  .rg-slot-remove{grid-column:3;grid-row:2}
+  .rg-availability-actions{align-items:stretch;flex-direction:column}
+  .rg-availability-actions .btn{width:100%;justify-content:center}
+}
+@media(prefers-reduced-motion:reduce){.rg-session-spinner{animation:none}}
+
+/* Settings controls that reflect server-owned profile data. */
+.setting-control-stack{display:flex;flex-direction:column;align-items:flex-end;gap:8px;min-width:190px}
+.setting-control-stack select:disabled{opacity:.78;cursor:not-allowed}
+@media(max-width:640px){.setting-control-stack{align-items:stretch;width:100%;min-width:0}}

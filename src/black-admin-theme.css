@@ -1,0 +1,552 @@
+/*
+ * ResearchConnect — Black & White UI + Admin Dashboard Refresh
+ * Merge-safe overrides for the existing feature/backend-foundation UI.
+ * Intentionally leaves App.jsx, routes, mock data, and page behavior untouched.
+ */
+
+:root {
+  --bg: #f7f7f7;
+  --surface: #ffffff;
+  --surface-2: #f1f1f1;
+  --surface-3: #e8e8e8;
+  --text: #171717;
+  --muted: #666666;
+  --muted-2: #8a8a8a;
+  --line: #e5e5e5;
+  --line-strong: #d0d0d0;
+
+  /* Primary actions: black instead of blue/green */
+  --brand: #151515;
+  --brand-strong: #050505;
+  --brand-soft: #e9e9e9;
+  --brand-tint: #f5f5f5;
+  --blue: #151515;
+  --blue-soft: #ededed;
+  --lilac: #555555;
+  --lilac-soft: #eeeeee;
+  --mint: #555555;
+  --mint-soft: #ededed;
+
+  --shadow: 0 5px 20px rgba(0, 0, 0, .035);
+  --shadow-lg: 0 20px 56px rgba(0, 0, 0, .12);
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --bg: #111111;
+  --surface: #191919;
+  --surface-2: #222222;
+  --surface-3: #2b2b2b;
+  --text: #f1f1f1;
+  --muted: #b0b0b0;
+  --muted-2: #858585;
+  --line: #303030;
+  --line-strong: #454545;
+
+  --brand: #f1f1f1;
+  --brand-strong: #ffffff;
+  --brand-soft: #303030;
+  --brand-tint: #202020;
+  --blue: #f1f1f1;
+  --blue-soft: #303030;
+  --lilac: #c7c7c7;
+  --lilac-soft: #303030;
+  --mint: #bcbcbc;
+  --mint-soft: #303030;
+
+  --shadow: 0 6px 22px rgba(0, 0, 0, .18);
+  --shadow-lg: 0 22px 64px rgba(0, 0, 0, .42);
+  color-scheme: dark;
+}
+
+/* Global finish: calmer surfaces, black primary actions, neutral focus states. */
+body {
+  background: var(--bg);
+  color: var(--text);
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline-color: var(--brand);
+}
+
+::selection {
+  background: var(--brand-soft);
+  color: var(--text);
+}
+
+.btn-primary {
+  background: #151515;
+  border-color: #151515;
+  color: #ffffff;
+  box-shadow: none;
+}
+.btn-primary:hover {
+  background: #000000;
+  border-color: #000000;
+}
+:root[data-theme='dark'] .btn-primary {
+  background: #f2f2f2;
+  border-color: #f2f2f2;
+  color: #111111;
+}
+:root[data-theme='dark'] .btn-primary:hover {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #000000;
+}
+.btn-outline:hover,
+.language-button:hover {
+  border-color: var(--brand);
+  background: var(--surface-2);
+}
+.text-action,
+.panel-bottom-action,
+.name-button:hover,
+.opportunity-row-copy>button:hover {
+  color: var(--brand);
+}
+.public-nav-link.active,
+.workspace-nav-item.active,
+.workspace-nav-item[aria-current='page'] {
+  color: var(--brand);
+}
+:root[data-theme='dark'] .btn-soft-light {
+  background: #303030;
+  border-color: #454545;
+  color: #f1f1f1;
+}
+
+/* Replace the old blue match-result decoration with a monochrome treatment. */
+.match-team-result {
+  border-color: var(--line);
+  background: var(--surface-2);
+}
+:root[data-theme='dark'] .match-team-result {
+  border-color: var(--line-strong);
+  background: var(--surface-2);
+}
+.match-result-check {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+:root[data-theme='dark'] .match-result-check {
+  background: #353535;
+  color: #ffffff;
+}
+.rg-auth-benefits svg,
+.rg-auth-story-footer svg {
+  color: #ffffff;
+}
+.rg-auth-story {
+  border-color: #252525;
+  background: #111111;
+  color: #ffffff;
+}
+.rg-auth-story:before,
+.rg-auth-story:after {
+  border-color: rgba(255, 255, 255, .12);
+}
+.rg-auth-kicker {
+  color: #d0d0d0;
+}
+.rg-auth-kicker i {
+  background: #ffffff;
+  box-shadow: 0 0 0 5px rgba(255, 255, 255, .10);
+}
+.rg-auth-network-mark {
+  border-color: rgba(255, 255, 255, .2);
+  background: rgba(255, 255, 255, .06);
+  color: #ffffff;
+}
+.rg-auth-orbit {
+  border-color: rgba(255, 255, 255, .25);
+}
+.rg-auth-center {
+  border-color: #555555;
+  background: #292929;
+  color: #ffffff;
+}
+.rg-auth-node {
+  border-color: #111111;
+}
+.rg-auth-story-content>p,
+.rg-auth-story-footer {
+  color: #c9c9c9;
+}
+:root[data-theme='dark'] .rg-auth-story {
+  background: #080808;
+  border-color: #333333;
+}
+
+/* Existing researcher dashboard welcome surface: now monochrome, no gradient. */
+.welcome-banner {
+  background: #111111;
+  color: #ffffff;
+}
+.welcome-banner:after {
+  background: #292929;
+  opacity: .45;
+}
+.welcome-banner p {
+  color: #d0d0d0;
+}
+.welcome-actions .btn-primary {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #111111;
+}
+.welcome-actions .btn-primary:hover {
+  background: #e9e9e9;
+  border-color: #e9e9e9;
+  color: #000000;
+}
+.welcome-actions .btn-soft-light {
+  background: #292929;
+  border-color: #555555;
+  color: #ffffff;
+}
+.welcome-ring {
+  border-color: #686868;
+}
+.welcome-core {
+  background: #ffffff;
+  color: #111111;
+  box-shadow: 0 0 0 9px #292929;
+}
+.welcome-bubble {
+  border-color: #333333;
+}
+:root[data-theme='dark'] .welcome-banner {
+  background: #f0f0f0;
+  color: #111111;
+}
+:root[data-theme='dark'] .welcome-banner p {
+  color: #444444;
+}
+:root[data-theme='dark'] .welcome-banner:after {
+  background: #d7d7d7;
+}
+:root[data-theme='dark'] .welcome-actions .btn-primary {
+  background: #111111;
+  border-color: #111111;
+  color: #ffffff;
+}
+:root[data-theme='dark'] .welcome-actions .btn-soft-light {
+  background: #e1e1e1;
+  border-color: #c9c9c9;
+  color: #111111;
+}
+
+/* Admin operations console — richer hierarchy using the existing real UI blocks. */
+.admin-welcome {
+  min-height: 208px;
+  padding: 32px 34px;
+  margin-bottom: 20px;
+  border: 1px solid #222222;
+  border-radius: 18px;
+  background: #111111;
+  color: #ffffff;
+  box-shadow: none;
+}
+.admin-welcome h2 {
+  max-width: 600px;
+  margin: 14px 0 9px;
+  color: #ffffff;
+  font-size: clamp(25px, 3vw, 34px);
+  font-weight: 800;
+  letter-spacing: -.045em;
+}
+.admin-welcome p {
+  max-width: 570px;
+  color: #c5c5c5;
+  font-size: 13px;
+  line-height: 1.75;
+}
+.admin-welcome .badge {
+  border-color: #555555;
+  background: #292929;
+  color: #ffffff;
+}
+.admin-illustration>span {
+  width: 74px;
+  height: 74px;
+  border-color: #666666;
+  border-radius: 22px;
+  background: #292929;
+  color: #ffffff;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, .24);
+}
+.admin-shape {
+  border-color: rgba(255, 255, 255, .24);
+}
+.admin-shape.shape-b {
+  border-color: rgba(255, 255, 255, .16);
+}
+
+/* KPI cards */
+.stats-grid {
+  gap: 14px;
+  margin-bottom: 22px;
+}
+.stat-card {
+  min-height: 112px;
+  padding: 19px 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+.stat-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-lg);
+}
+.stat-icon,
+.task-icon {
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--surface-2);
+  color: var(--text);
+}
+.stat-copy>span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+}
+.stat-copy>strong {
+  color: var(--text);
+  font-size: 29px;
+  font-weight: 800;
+}
+.stat-copy>small {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+}
+.stat-corner {
+  color: var(--muted-2);
+}
+
+/* Admin panels and action queues */
+.admin-priority-grid {
+  grid-template-columns: minmax(0, 1.08fr) minmax(320px, .92fr);
+  gap: 18px;
+  margin-bottom: 20px;
+}
+.admin-priority-grid>.panel,
+.admin-health,
+.admin-recent {
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.admin-priority-grid>.panel {
+  padding: 23px;
+}
+.admin-priority-grid .panel-heading h2,
+.admin-recent .panel-heading h2 {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -.035em;
+}
+.admin-priority-grid .eyebrow {
+  color: var(--muted-2);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .13em;
+}
+.admin-task-list {
+  margin-top: 7px;
+}
+.admin-task-list>button {
+  gap: 14px;
+  padding: 16px 0;
+  transition: background .15s ease, padding .15s ease;
+}
+.admin-task-list>button:hover {
+  padding-right: 7px;
+  padding-left: 7px;
+  background: var(--surface-2);
+}
+.admin-task-list>button>span:nth-child(2)>b {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 750;
+}
+.admin-task-list>button>span:nth-child(2)>small {
+  max-width: 440px;
+  font-size: 11px;
+}
+.admin-task-list>button>svg {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+.admin-task-list>button:hover>svg {
+  color: var(--text);
+}
+.admin-task-list .task-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 42px;
+}
+.admin-health .panel-heading {
+  margin-bottom: 24px;
+}
+.admin-health .panel-heading>svg {
+  color: var(--text);
+}
+.health-metric {
+  gap: 10px;
+  margin-bottom: 22px;
+}
+.health-metric>div {
+  font-size: 11px;
+}
+.health-metric>div span {
+  color: var(--muted);
+}
+.health-metric>div b {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 800;
+}
+.health-metric i {
+  height: 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+.health-metric i span {
+  background: #161616;
+  border-radius: 999px;
+}
+:root[data-theme='dark'] .health-metric i span {
+  background: #f0f0f0;
+}
+.admin-health-note {
+  gap: 9px;
+  padding-top: 15px;
+  font-size: 10px;
+}
+.admin-health-note svg {
+  color: var(--muted);
+}
+.admin-recent {
+  margin-top: 19px;
+  padding: 23px;
+}
+.audit-preview {
+  gap: 13px;
+}
+.audit-preview>div {
+  min-height: 108px;
+  gap: 9px;
+  padding: 15px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--surface-2);
+  transition: border-color .15s ease, background .15s ease;
+}
+.audit-preview>div:hover {
+  border-color: var(--line-strong);
+  background: var(--surface);
+}
+.audit-preview>div>span {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 750;
+}
+.audit-preview small {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+/* Keep semantic warning/error states recognizable; blue is now neutral black/gray. */
+.tone-blue,
+.tone-sage,
+.tone-mint,
+.tone-lilac {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.task-icon.tone-blue,
+.task-icon.tone-sage,
+.task-icon.tone-mint,
+.task-icon.tone-lilac {
+  border-color: var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+/* Neutralize old blue accents in remaining older page fragments. */
+.rg-auth-benefits svg { color: #ffffff; }
+.match-result-check { background: #e9e9e9; color: #111111; }
+:root[data-theme='dark'] .match-result-check { background: #363636; color: #ffffff; }
+
+/* Responsive admin layout. */
+@media (max-width: 1050px) {
+  .admin-priority-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .admin-welcome {
+    min-height: 0;
+    padding: 24px 21px;
+  }
+  .admin-illustration {
+    width: 112px;
+    flex-basis: 112px;
+    transform: scale(.78);
+    transform-origin: center right;
+    margin-right: -10px;
+  }
+  .admin-welcome h2 {
+    font-size: 24px;
+  }
+  .admin-welcome p {
+    font-size: 12px;
+  }
+  .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .stat-card {
+    min-height: 100px;
+    padding: 14px 12px;
+    gap: 9px;
+  }
+  .stat-icon {
+    width: 35px;
+    height: 35px;
+  }
+  .stat-copy>strong {
+    font-size: 24px;
+  }
+  .admin-priority-grid>.panel,
+  .admin-recent {
+    padding: 17px;
+  }
+  .audit-preview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 420px) {
+  .admin-welcome {
+    padding: 20px 16px;
+  }
+  .admin-illustration {
+    display: none;
+  }
+  .stats-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
