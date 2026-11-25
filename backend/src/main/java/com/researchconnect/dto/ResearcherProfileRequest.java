@@ -1,4 +1,3 @@
-
 package com.researchconnect.dto;
 
 import jakarta.validation.constraints.NotBlank;
@@ -39,7 +38,47 @@ public record ResearcherProfileRequest(
                 @NotBlank(message = "Working area cannot be blank.")
                 @Size(max = 120, message = "Working area cannot exceed 120 characters.")
                         String
-                > workingAreas
+                > workingAreas,
+
+        @Size(
+                max = 20,
+                message = "You can add at most 20 skills."
+        )
+        List<
+                @NotBlank(message = "Skill cannot be blank.")
+                @Size(max = 120, message = "Skill cannot exceed 120 characters.")
+                        String
+                > skills,
+
+        @Size(
+                max = 20,
+                message = "You can add at most 20 research goals."
+        )
+        List<
+                @NotBlank(message = "Research goal cannot be blank.")
+                @Size(max = 120, message = "Research goal cannot exceed 120 characters.")
+                        String
+                > researchGoals,
+
+        @Size(
+                max = 20,
+                message = "You can add at most 20 research methods."
+        )
+        List<
+                @NotBlank(message = "Research method cannot be blank.")
+                @Size(max = 120, message = "Research method cannot exceed 120 characters.")
+                        String
+                > researchMethods,
+
+        @Size(
+                max = 20,
+                message = "You can add at most 20 research tools."
+        )
+        List<
+                @NotBlank(message = "Research tool cannot be blank.")
+                @Size(max = 120, message = "Research tool cannot exceed 120 characters.")
+                        String
+                > researchTools
 
 ) {
 }

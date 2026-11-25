@@ -1,4 +1,3 @@
-
 package com.researchconnect.repository;
 
 import com.researchconnect.entity.ResearcherProfile;
@@ -13,4 +12,7 @@ public interface ResearcherProfileRepository
 
     @EntityGraph(attributePaths = "focusAreas")
     Optional<ResearcherProfile> findWithFocusAreasByUserId(UUID userId);
+
+    @EntityGraph(attributePaths = "availabilities")
+    Optional<ResearcherProfile> findWithAvailabilitiesByUserId(UUID userId);
 }

@@ -1,4 +1,3 @@
-
 package com.researchconnect.configs;
 
 import com.researchconnect.repository.UserRepository;
@@ -148,8 +147,11 @@ public class SecurityConfig {
                                 "/api/v1/auth/logout"
                         ).authenticated()
 
+                        // All researcher profile endpoints require authentication.
+
                         .requestMatchers(
-                                "/api/v1/profiles/me"
+                                "/api/v1/profiles/me",
+                                "/api/v1/profiles/me/**"
                         ).authenticated()
 
                         // Deny every endpoint not explicitly permitted.
