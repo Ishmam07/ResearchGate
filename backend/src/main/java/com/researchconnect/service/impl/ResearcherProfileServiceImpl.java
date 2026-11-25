@@ -1,9 +1,13 @@
-
 package com.researchconnect.service.impl;
 
+import com.researchconnect.dto.ResearcherProfileAvailabilityRequest;
+import com.researchconnect.dto.ResearcherProfileAvailabilityResponse;
+import com.researchconnect.dto.ResearcherProfileAvailabilitySlotRequest;
+import com.researchconnect.dto.ResearcherProfileAvailabilitySlotResponse;
 import com.researchconnect.dto.ResearcherProfileRequest;
 import com.researchconnect.dto.ResearcherProfileResponse;
 import com.researchconnect.entity.ResearcherProfile;
+import com.researchconnect.entity.ResearcherProfileAvailability;
 import com.researchconnect.entity.ResearcherProfileFocusArea;
 import com.researchconnect.entity.User;
 import com.researchconnect.enums.ProfileVisibility;
@@ -16,7 +20,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.DayOfWeek;
+import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -44,18 +51,10 @@ public class ResearcherProfileServiceImpl
             ResearcherProfileRequest request
     ) {
 
-        // ==========================================
-        // 1. FIND AUTHENTICATED USER
-        // ==========================================
-
         User user = userRepository.findById(authenticatedUserId)
                 .orElseThrow(
                         ProfileFlowException::userNotFound
                 );
-
-        // ==========================================
-        // 2. CHECK EXISTING PROFILE
-        // ==========================================
 
         if (researcherProfileRepository.existsById(
                 authenticatedUserId
@@ -63,10 +62,6 @@ public class ResearcherProfileServiceImpl
 
             throw ProfileFlowException.profileAlreadyExists();
         }
-
-        // ==========================================
-        // 3. VALIDATE AND NORMALIZE INPUT
-        // ==========================================
 
         String displayName =
                 normalizeDisplayName(request.displayName());
@@ -80,9 +75,17 @@ public class ResearcherProfileServiceImpl
         List<String> workingAreas =
                 normalizeFocusAreas(request.workingAreas());
 
-        // ==========================================
-        // 4. CREATE PROFILE
-        // ==========================================
+        List<String> skills =
+                normalizeFocusAreas(request.skills());
+
+        List<String> researchGoals =
+                normalizeFocusAreas(request.researchGoals());
+
+        List<String> researchMethods =
+                normalizeFocusAreas(request.researchMethods());
+
+        List<String> researchTools =
+                normalizeFocusAreas(request.researchTools());
 
         ResearcherProfile profile = new ResearcherProfile();
 
@@ -90,10 +93,6 @@ public class ResearcherProfileServiceImpl
         profile.setDisplayName(displayName);
         profile.setBiography(biography);
         profile.setProfileVisibility(ProfileVisibility.PRIVATE);
-
-        // ==========================================
-        // 5. ADD RESEARCH FOCUS AREAS
-        // ==========================================
 
         addFocusAreas(
                 profile,
@@ -107,9 +106,29 @@ public class ResearcherProfileServiceImpl
                 ResearchFocusCategory.WORK
         );
 
-        // ==========================================
-        // 6. SAVE PROFILE
-        // ==========================================
+        addFocusAreas(
+                profile,
+                skills,
+                ResearchFocusCategory.SKILL
+        );
+
+        addFocusAreas(
+                profile,
+                researchGoals,
+                ResearchFocusCategory.GOAL
+        );
+
+        addFocusAreas(
+                profile,
+                researchMethods,
+                ResearchFocusCategory.METHOD
+        );
+
+        addFocusAreas(
+                profile,
+                researchTools,
+                ResearchFocusCategory.TOOL
+        );
 
         ResearcherProfile savedProfile =
                 researcherProfileRepository.saveAndFlush(profile);
@@ -148,20 +167,12 @@ public class ResearcherProfileServiceImpl
             ResearcherProfileRequest request
     ) {
 
-        // ==========================================
-        // 1. FIND OWN PROFILE
-        // ==========================================
-
         ResearcherProfile profile =
                 researcherProfileRepository
                         .findWithFocusAreasByUserId(authenticatedUserId)
                         .orElseThrow(
                                 ProfileFlowException::profileNotFound
                         );
-
-        // ==========================================
-        // 2. VALIDATE AND NORMALIZE INPUT
-        // ==========================================
 
         String displayName =
                 normalizeDisplayName(request.displayName());
@@ -175,18 +186,21 @@ public class ResearcherProfileServiceImpl
         List<String> workingAreas =
                 normalizeFocusAreas(request.workingAreas());
 
-        // ==========================================
-        // 3. UPDATE BASIC INFORMATION
-        // ==========================================
+        List<String> skills =
+                normalizeFocusAreas(request.skills());
+
+        List<String> researchGoals =
+                normalizeFocusAreas(request.researchGoals());
+
+        List<String> researchMethods =
+                normalizeFocusAreas(request.researchMethods());
+
+        List<String> researchTools =
+                normalizeFocusAreas(request.researchTools());
 
         profile.setDisplayName(displayName);
         profile.setBiography(biography);
 
-        // ==========================================
-        // 4. REPLACE EXISTING FOCUS AREAS
-        // ==========================================
-
-        // orphanRemoval deletes the old database rows.
         profile.getFocusAreas().clear();
 
         addFocusAreas(
@@ -201,14 +215,125 @@ public class ResearcherProfileServiceImpl
                 ResearchFocusCategory.WORK
         );
 
-        // ==========================================
-        // 5. SAVE UPDATED PROFILE
-        // ==========================================
+        addFocusAreas(
+                profile,
+                skills,
+                ResearchFocusCategory.SKILL
+        );
+
+        addFocusAreas(
+                profile,
+                researchGoals,
+                ResearchFocusCategory.GOAL
+        );
+
+        addFocusAreas(
+                profile,
+                researchMethods,
+                ResearchFocusCategory.METHOD
+        );
+
+        addFocusAreas(
+                profile,
+                researchTools,
+                ResearchFocusCategory.TOOL
+        );
 
         ResearcherProfile updatedProfile =
                 researcherProfileRepository.saveAndFlush(profile);
 
         return toResponse(updatedProfile);
+    }
+
+    // ==========================================
+    // GET MY AVAILABILITY
+    // ==========================================
+
+    @Override
+    @Transactional(readOnly = true)
+    public ResearcherProfileAvailabilityResponse getMyAvailability(
+            UUID authenticatedUserId
+    ) {
+
+        ResearcherProfile profile =
+                researcherProfileRepository
+                        .findWithAvailabilitiesByUserId(authenticatedUserId)
+                        .orElseThrow(
+                                ProfileFlowException::profileNotFound
+                        );
+
+        return toAvailabilityResponse(profile);
+    }
+
+    // ==========================================
+    // UPDATE MY AVAILABILITY
+    // ==========================================
+
+    @Override
+    @Transactional
+    public ResearcherProfileAvailabilityResponse updateMyAvailability(
+            UUID authenticatedUserId,
+            ResearcherProfileAvailabilityRequest request
+    ) {
+
+        // 1. FIND AUTHENTICATED USER'S PROFILE
+
+        ResearcherProfile profile =
+                researcherProfileRepository
+                        .findWithAvailabilitiesByUserId(authenticatedUserId)
+                        .orElseThrow(
+                                ProfileFlowException::profileNotFound
+                        );
+
+        // 2. VALIDATE TIMEZONE
+
+        String timezone =
+                normalizeAvailabilityTimezone(
+                        request.availabilityTimezone()
+                );
+
+        // 3. VALIDATE AND SORT SLOTS
+
+        List<ResearcherProfileAvailabilitySlotRequest> slots =
+                normalizeAvailabilitySlots(request.slots());
+
+        // 4. UPDATE TIMEZONE
+
+        profile.setAvailabilityTimezone(timezone);
+
+        // 5. REMOVE OLD AVAILABILITY SLOTS
+
+        profile.getAvailabilities().clear();
+
+        /*
+         * Flush the orphan removals before inserting replacement slots.
+         * This avoids conflicting with the exact-slot unique index when
+         * the replacement request contains previously stored slots.
+         */
+
+        researcherProfileRepository.flush();
+
+        // 6. ADD NEW AVAILABILITY SLOTS
+
+        for (ResearcherProfileAvailabilitySlotRequest slot : slots) {
+
+            ResearcherProfileAvailability availability =
+                    new ResearcherProfileAvailability();
+
+            availability.setResearcherProfile(profile);
+            availability.setDayOfWeek(slot.dayOfWeek());
+            availability.setStartTime(slot.startTime());
+            availability.setEndTime(slot.endTime());
+
+            profile.getAvailabilities().add(availability);
+        }
+
+        // 7. SAVE UPDATED AVAILABILITY
+
+        ResearcherProfile updatedProfile =
+                researcherProfileRepository.saveAndFlush(profile);
+
+        return toAvailabilityResponse(updatedProfile);
     }
 
     // ==========================================
@@ -338,7 +463,105 @@ public class ResearcherProfileServiceImpl
     }
 
     // ==========================================
-    // CONVERT ENTITY TO RESPONSE
+    // NORMALIZE AVAILABILITY TIMEZONE
+    // ==========================================
+
+    private String normalizeAvailabilityTimezone(
+            String suppliedTimezone
+    ) {
+
+        if (suppliedTimezone == null) {
+            throw ProfileFlowException.invalidProfileInput();
+        }
+
+        String normalized = suppliedTimezone.strip();
+
+        if (normalized.isBlank()
+                || normalized.length() > 64
+                || !ZoneId.getAvailableZoneIds().contains(normalized)) {
+
+            throw ProfileFlowException.invalidProfileInput();
+        }
+
+        return normalized;
+    }
+
+    // ==========================================
+    // NORMALIZE AND VALIDATE AVAILABILITY SLOTS
+    // ==========================================
+
+    private List<ResearcherProfileAvailabilitySlotRequest>
+    normalizeAvailabilitySlots(
+            List<ResearcherProfileAvailabilitySlotRequest> suppliedSlots
+    ) {
+
+        if (suppliedSlots == null || suppliedSlots.size() > 50) {
+            throw ProfileFlowException.invalidProfileInput();
+        }
+
+        List<ResearcherProfileAvailabilitySlotRequest> normalizedSlots =
+                new ArrayList<>();
+
+        // 1. Validate individual slots.
+
+        for (ResearcherProfileAvailabilitySlotRequest slot : suppliedSlots) {
+
+            if (slot == null
+                    || slot.dayOfWeek() == null
+                    || slot.startTime() == null
+                    || slot.endTime() == null
+                    || !slot.startTime().isBefore(slot.endTime())) {
+
+                throw ProfileFlowException.invalidProfileInput();
+            }
+
+            normalizedSlots.add(slot);
+        }
+
+        // 2. Sort by weekday and start time.
+
+        normalizedSlots.sort(
+                Comparator
+                        .comparingInt(
+                                (ResearcherProfileAvailabilitySlotRequest slot) ->
+                                        slot.dayOfWeek().getValue()
+                        )
+                        .thenComparing(
+                                ResearcherProfileAvailabilitySlotRequest::startTime
+                        )
+        );
+
+        // 3. Detect all overlapping intervals.
+
+        DayOfWeek currentDay = null;
+
+        java.time.LocalTime latestEndTime = null;
+
+        for (ResearcherProfileAvailabilitySlotRequest slot : normalizedSlots) {
+
+            if (slot.dayOfWeek() != currentDay) {
+
+                currentDay = slot.dayOfWeek();
+                latestEndTime = slot.endTime();
+
+                continue;
+            }
+
+            if (slot.startTime().isBefore(latestEndTime)) {
+
+                throw ProfileFlowException.invalidProfileInput();
+            }
+
+            if (slot.endTime().isAfter(latestEndTime)) {
+                latestEndTime = slot.endTime();
+            }
+        }
+
+        return normalizedSlots;
+    }
+
+    // ==========================================
+    // CONVERT PROFILE TO STANDARD RESPONSE
     // ==========================================
 
     private ResearcherProfileResponse toResponse(
@@ -346,24 +569,40 @@ public class ResearcherProfileServiceImpl
     ) {
 
         List<String> fieldsOfInterest =
-                profile.getFocusAreas()
-                        .stream()
-                        .filter(focusArea ->
-                                focusArea.getCategory()
-                                        == ResearchFocusCategory.INTEREST
-                        )
-                        .map(ResearcherProfileFocusArea::getName)
-                        .toList();
+                getNamesByCategory(
+                        profile,
+                        ResearchFocusCategory.INTEREST
+                );
 
         List<String> workingAreas =
-                profile.getFocusAreas()
-                        .stream()
-                        .filter(focusArea ->
-                                focusArea.getCategory()
-                                        == ResearchFocusCategory.WORK
-                        )
-                        .map(ResearcherProfileFocusArea::getName)
-                        .toList();
+                getNamesByCategory(
+                        profile,
+                        ResearchFocusCategory.WORK
+                );
+
+        List<String> skills =
+                getNamesByCategory(
+                        profile,
+                        ResearchFocusCategory.SKILL
+                );
+
+        List<String> researchGoals =
+                getNamesByCategory(
+                        profile,
+                        ResearchFocusCategory.GOAL
+                );
+
+        List<String> researchMethods =
+                getNamesByCategory(
+                        profile,
+                        ResearchFocusCategory.METHOD
+                );
+
+        List<String> researchTools =
+                getNamesByCategory(
+                        profile,
+                        ResearchFocusCategory.TOOL
+                );
 
         return new ResearcherProfileResponse(
                 profile.getUserId(),
@@ -373,7 +612,65 @@ public class ResearcherProfileServiceImpl
                 profile.getProfileVisibility(),
                 fieldsOfInterest,
                 workingAreas,
+                skills,
+                researchGoals,
+                researchMethods,
+                researchTools,
                 profile.getUpdatedAt()
+        );
+    }
+
+    // ==========================================
+    // GET FOCUS AREA NAMES BY CATEGORY
+    // ==========================================
+
+    private List<String> getNamesByCategory(
+            ResearcherProfile profile,
+            ResearchFocusCategory category
+    ) {
+
+        return profile.getFocusAreas()
+                .stream()
+                .filter(focusArea ->
+                        focusArea.getCategory() == category
+                )
+                .map(ResearcherProfileFocusArea::getName)
+                .toList();
+    }
+
+    // ==========================================
+    // CONVERT PROFILE TO AVAILABILITY RESPONSE
+    // ==========================================
+
+    private ResearcherProfileAvailabilityResponse toAvailabilityResponse(
+            ResearcherProfile profile
+    ) {
+
+        List<ResearcherProfileAvailabilitySlotResponse> slots =
+                profile.getAvailabilities()
+                        .stream()
+                        .sorted(
+                                Comparator
+                                        .comparingInt(
+                                                (ResearcherProfileAvailability availability) ->
+                                                        availability.getDayOfWeek().getValue()
+                                        )
+                                        .thenComparing(
+                                                ResearcherProfileAvailability::getStartTime
+                                        )
+                        )
+                        .map(availability ->
+                                new ResearcherProfileAvailabilitySlotResponse(
+                                        availability.getDayOfWeek(),
+                                        availability.getStartTime(),
+                                        availability.getEndTime()
+                                )
+                        )
+                        .toList();
+
+        return new ResearcherProfileAvailabilityResponse(
+                profile.getAvailabilityTimezone(),
+                slots
         );
     }
 }

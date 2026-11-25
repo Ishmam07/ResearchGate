@@ -1,6 +1,7 @@
-
 package com.researchconnect.controller;
 
+import com.researchconnect.dto.ResearcherProfileAvailabilityRequest;
+import com.researchconnect.dto.ResearcherProfileAvailabilityResponse;
 import com.researchconnect.dto.ResearcherProfileRequest;
 import com.researchconnect.dto.ResearcherProfileResponse;
 import com.researchconnect.security.ResearchConnectUserDetails;
@@ -81,6 +82,48 @@ public class ResearcherProfileController {
 
         ResearcherProfileResponse response =
                 researcherProfileService.updateProfile(
+                        principal.getUserId(),
+                        request
+                );
+
+        return ResponseEntity.ok(response);
+    }
+
+    // ==========================================
+    // GET MY AVAILABILITY
+    // ==========================================
+
+    @GetMapping("/availability")
+    public ResponseEntity<ResearcherProfileAvailabilityResponse>
+    getMyAvailability(
+            @AuthenticationPrincipal
+            ResearchConnectUserDetails principal
+    ) {
+
+        ResearcherProfileAvailabilityResponse response =
+                researcherProfileService.getMyAvailability(
+                        principal.getUserId()
+                );
+
+        return ResponseEntity.ok(response);
+    }
+
+    // ==========================================
+    // UPDATE MY AVAILABILITY
+    // ==========================================
+
+    @PutMapping("/availability")
+    public ResponseEntity<ResearcherProfileAvailabilityResponse>
+    updateMyAvailability(
+            @AuthenticationPrincipal
+            ResearchConnectUserDetails principal,
+
+            @Valid @RequestBody
+            ResearcherProfileAvailabilityRequest request
+    ) {
+
+        ResearcherProfileAvailabilityResponse response =
+                researcherProfileService.updateMyAvailability(
                         principal.getUserId(),
                         request
                 );

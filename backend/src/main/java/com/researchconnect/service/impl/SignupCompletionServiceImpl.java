@@ -47,8 +47,8 @@ public class SignupCompletionServiceImpl
     private static final String INSTITUTION_NAME =
             "Daffodil International University";
 
-    private static final String VERIFICATION_METHOD =
-            "INSTITUTIONAL_EMAIL_OTP";
+    private static final String EMAIL_OWNERSHIP_VERIFICATION_METHOD =
+            "EMAIL_OWNERSHIP_OTP";
 
     @Autowired
     private SignupTokenRepository signupTokenRepository;
@@ -217,8 +217,11 @@ public class SignupCompletionServiceImpl
         userRoleRepository.save(userRole);
 
         // ==========================================
-        // 8. CREATE VERIFIED AFFILIATION
+        // 8. CREATE PENDING AFFILIATION CLAIM
         // ==========================================
+
+        // Institutional email OTP proves mailbox ownership only.
+        // It does not independently prove current student/faculty status.
 
         Affiliation affiliation = new Affiliation();
 
@@ -231,17 +234,18 @@ public class SignupCompletionServiceImpl
         );
 
         affiliation.setVerificationStatus(
-                AffiliationVerificationStatus.VERIFIED
+                AffiliationVerificationStatus.PENDING
         );
 
         affiliation.setCurrent(true);
-        affiliation.setVerifiedAt(challenge.getVerifiedAt());
+
+        // verifiedAt and verifiedBy intentionally remain null.
         affiliation.setSubmittedAt(now);
 
         affiliationRepository.save(affiliation);
 
         // ==========================================
-        // 9. CREATE VERIFICATION AUDIT RECORD
+        // 9. CREATE PENDING AFFILIATION VERIFICATION RECORD
         // ==========================================
 
         VerificationRecord verificationRecord =
@@ -257,15 +261,16 @@ public class SignupCompletionServiceImpl
         );
 
         verificationRecord.setVerificationMethod(
-                VERIFICATION_METHOD
+                EMAIL_OWNERSHIP_VERIFICATION_METHOD
         );
 
         verificationRecord.setStatus(
-                VerificationStatus.VERIFIED
+                VerificationStatus.PENDING
         );
 
-        // Automated email verification:
-        // no human reviewer is assigned.
+        // This record tracks the pending affiliation claim.
+        // Email OTP evidence is not affiliation approval.
+        // A separate authorized verification process is required.
 
         verificationRecordRepository.save(verificationRecord);
 
@@ -285,13 +290,13 @@ public class SignupCompletionServiceImpl
         // Any failure rolls back the complete signup.
 
         return new SignupCompletionResponse(
-                "Account created successfully.",
+                "Account created successfully. Institutional email ownership verified; affiliation verification is pending.",
                 user.getId(),
                 username,
                 email,
                 accountType,
                 INSTITUTION_NAME,
-                AffiliationVerificationStatus.VERIFIED
+                AffiliationVerificationStatus.PENDING
         );
     }
 

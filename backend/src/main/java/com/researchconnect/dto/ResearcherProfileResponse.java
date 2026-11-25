@@ -1,4 +1,3 @@
-
 package com.researchconnect.dto;
 
 import com.researchconnect.enums.ProfileVisibility;
@@ -22,6 +21,14 @@ public record ResearcherProfileResponse(
         List<String> fieldsOfInterest,
 
         List<String> workingAreas,
+
+        List<String> skills,
+
+        List<String> researchGoals,
+
+        List<String> researchMethods,
+
+        List<String> researchTools,
 
         Instant updatedAt
 

@@ -1,4 +1,3 @@
-
 package com.researchconnect.entity;
 
 import com.researchconnect.enums.ProfileVisibility;
@@ -54,6 +53,13 @@ public class ResearcherProfile {
     private ProfileVisibility profileVisibility =
             ProfileVisibility.PRIVATE;
 
+    @Column(
+            name = "availability_timezone",
+            nullable = false,
+            length = 64
+    )
+    private String availabilityTimezone = "Asia/Dhaka";
+
     @OneToMany(
             mappedBy = "researcherProfile",
             cascade = CascadeType.ALL,
@@ -61,6 +67,14 @@ public class ResearcherProfile {
     )
     @OrderBy("category ASC, displayOrder ASC, name ASC")
     private List<ResearcherProfileFocusArea> focusAreas =
+            new ArrayList<>();
+
+    @OneToMany(
+            mappedBy = "researcherProfile",
+            cascade = CascadeType.ALL,
+            orphanRemoval = true
+    )
+    private List<ResearcherProfileAvailability> availabilities =
             new ArrayList<>();
 
     @Version

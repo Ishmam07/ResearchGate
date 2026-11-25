@@ -15,8 +15,15 @@ public interface VerificationRecordRepository
             UUID userId
     );
 
-    List<VerificationRecord> findAllByUser_IdAndStatusOrderByCreatedAtDesc(
+    List<VerificationRecord>
+    findAllByUser_IdAndStatusOrderByCreatedAtDesc(
             UUID userId,
+            VerificationStatus status
+    );
+
+    List<VerificationRecord>
+    findAllByAffiliation_IdAndStatusOrderByCreatedAtDesc(
+            UUID affiliationId,
             VerificationStatus status
     );
 }
