@@ -69,6 +69,16 @@ public class RateLimitServiceImpl implements RateLimitService {
                 "OTP_VERIFY_CHALLENGE",
                 rateLimitPolicyProperties.getOtpVerifyChallenge()
         );
+
+        validateBucketPolicy(
+                "AFFIL_DOC_UPLOAD_USER_HOURLY",
+                rateLimitPolicyProperties.getAffiliationDocumentUploadUserHourly()
+        );
+
+        validateBucketPolicy(
+                "AFFIL_DOC_UPLOAD_USER_DAILY",
+                rateLimitPolicyProperties.getAffiliationDocumentUploadUserDaily()
+        );
     }
 
     // ==========================================
@@ -195,6 +205,12 @@ public class RateLimitServiceImpl implements RateLimitService {
 
             case OTP_VERIFY_CHALLENGE ->
                     rateLimitPolicyProperties.getOtpVerifyChallenge();
+
+            case AFFIL_DOC_UPLOAD_USER_HOURLY ->
+                    rateLimitPolicyProperties.getAffiliationDocumentUploadUserHourly();
+
+            case AFFIL_DOC_UPLOAD_USER_DAILY ->
+                    rateLimitPolicyProperties.getAffiliationDocumentUploadUserDaily();
         };
     }
 

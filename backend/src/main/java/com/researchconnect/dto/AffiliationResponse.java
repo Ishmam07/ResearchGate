@@ -1,4 +1,3 @@
-
 package com.researchconnect.dto;
 
 import com.researchconnect.enums.AffiliationType;
@@ -31,7 +30,13 @@ public record AffiliationResponse(
 
         Instant createdAt,
 
-        Instant updatedAt
+        Instant updatedAt,
+
+        String latestDecisionReason,
+
+        Instant latestReviewedAt,
+
+        boolean canResubmitVerification
 
 ) {
 }

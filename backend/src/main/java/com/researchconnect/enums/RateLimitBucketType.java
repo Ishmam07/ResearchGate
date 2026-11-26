@@ -1,4 +1,3 @@
-
 package com.researchconnect.enums;
 
 public enum RateLimitBucketType {
@@ -11,5 +10,9 @@ public enum RateLimitBucketType {
 
     OTP_VERIFY_IP,
 
-    OTP_VERIFY_CHALLENGE
+    OTP_VERIFY_CHALLENGE,
+
+    AFFIL_DOC_UPLOAD_USER_HOURLY,
+
+    AFFIL_DOC_UPLOAD_USER_DAILY
 }

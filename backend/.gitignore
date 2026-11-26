@@ -14,3 +14,7 @@ dist/
 *.iml
 *.iws
 *.ipr
+
+# ResearchConnect private verification documents
+/private-documents/
+/private-data/

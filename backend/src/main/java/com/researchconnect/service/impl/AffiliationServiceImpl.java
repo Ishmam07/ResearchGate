@@ -1,6 +1,7 @@
 
 package com.researchconnect.service.impl;
 
+import com.researchconnect.configs.AffiliationVerificationPolicyProperties;
 import com.researchconnect.dto.AffiliationResponse;
 import com.researchconnect.dto.AffiliationUpdateRequest;
 import com.researchconnect.entity.Affiliation;
@@ -13,8 +14,10 @@ import com.researchconnect.repository.AffiliationRepository;
 import com.researchconnect.repository.VerificationRecordRepository;
 import com.researchconnect.service.AffiliationService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Objects;
@@ -27,11 +30,17 @@ public class AffiliationServiceImpl
     private static final String ID_CARD_REQUIRED =
             "ID_CARD_REQUIRED";
 
+    private static final String ADMIN_ID_CARD_REVIEW =
+            "ADMIN_ID_CARD_REVIEW";
+
     @Autowired
     private AffiliationRepository affiliationRepository;
 
     @Autowired
     private VerificationRecordRepository verificationRecordRepository;
+
+    @Autowired
+    private AffiliationVerificationPolicyProperties verificationPolicyProperties;
 
     // ==========================================
     // GET MY AFFILIATIONS
@@ -100,6 +109,14 @@ public class AffiliationServiceImpl
 
         if (!detailsChanged) {
             return toResponse(affiliation);
+        }
+
+        if (affiliation.getVerificationDocumentAttempts()
+                >= verificationPolicyProperties.getMaxDocumentAttempts()) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "The maximum number of ID-card submissions has been reached. Please contact ResearchConnect support before changing affiliation details."
+            );
         }
 
         // Update only user-editable academic information.
@@ -237,6 +254,34 @@ public class AffiliationServiceImpl
             Affiliation affiliation
     ) {
 
+        VerificationRecord latestRecord =
+                verificationRecordRepository
+                        .findFirstByAffiliation_IdAndUser_IdOrderByCreatedAtDescIdDesc(
+                                affiliation.getId(),
+                                affiliation.getUser().getId()
+                        )
+                        .orElse(null);
+
+        boolean latestRecordWasRejectedByAdmin =
+                latestRecord != null
+                        && ADMIN_ID_CARD_REVIEW.equals(
+                                latestRecord.getVerificationMethod()
+                        )
+                        && latestRecord.getStatus() == VerificationStatus.REJECTED
+                        && latestRecord.getReviewer() != null
+                        && latestRecord.getReviewedAt() != null
+                        && latestRecord.getDecisionReason() != null
+                        && !latestRecord.getDecisionReason().isBlank();
+
+        String latestDecisionReason =
+                latestRecordWasRejectedByAdmin
+                        ? latestRecord.getDecisionReason()
+                        : null;
+
+        boolean hasDocumentAttemptsRemaining =
+                affiliation.getVerificationDocumentAttempts()
+                        < verificationPolicyProperties.getMaxDocumentAttempts();
+
         return new AffiliationResponse(
                 affiliation.getId(),
                 affiliation.getInstitutionCode(),
@@ -249,7 +294,17 @@ public class AffiliationServiceImpl
                 affiliation.getVerifiedAt(),
                 affiliation.getSubmittedAt(),
                 affiliation.getCreatedAt(),
-                affiliation.getUpdatedAt()
+                affiliation.getUpdatedAt(),
+                latestDecisionReason,
+                latestRecordWasRejectedByAdmin
+                        ? latestRecord.getReviewedAt()
+                        : null,
+                latestRecordWasRejectedByAdmin
+                        && affiliation.isCurrent()
+                        && "DIU".equals(affiliation.getInstitutionCode())
+                        && affiliation.getVerificationStatus()
+                        == AffiliationVerificationStatus.REJECTED
+                        && hasDocumentAttemptsRemaining
         );
     }
 }

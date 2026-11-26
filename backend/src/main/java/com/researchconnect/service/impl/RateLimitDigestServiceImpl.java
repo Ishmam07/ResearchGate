@@ -168,6 +168,9 @@ public class RateLimitDigestServiceImpl
                  OTP_VERIFY_IP -> normalizeIpAddress(value);
 
             case OTP_VERIFY_CHALLENGE -> normalizeChallengeId(value);
+
+            case AFFIL_DOC_UPLOAD_USER_HOURLY,
+                 AFFIL_DOC_UPLOAD_USER_DAILY -> normalizeUserId(value);
         };
     }
 
@@ -285,6 +288,33 @@ public class RateLimitDigestServiceImpl
 
             throw new IllegalArgumentException(
                     "Invalid challenge identifier.",
+                    exception
+            );
+        }
+    }
+
+    // ==========================================
+    // NORMALIZE AUTHENTICATED USER UUID
+    // ==========================================
+
+    private String normalizeUserId(String userId) {
+
+        try {
+
+            UUID uuid = UUID.fromString(userId);
+
+            if (!uuid.toString().equalsIgnoreCase(userId)) {
+                throw new IllegalArgumentException(
+                        "Invalid user rate-limit subject."
+                );
+            }
+
+            return uuid.toString();
+
+        } catch (IllegalArgumentException exception) {
+
+            throw new IllegalArgumentException(
+                    "Invalid user rate-limit subject.",
                     exception
             );
         }
