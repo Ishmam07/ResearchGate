@@ -154,6 +154,13 @@ public class SecurityConfig {
                                 "/api/v1/profiles/me/**"
                         ).authenticated()
 
+                        // Researcher discovery requires authentication.
+
+                        .requestMatchers(
+                                "/api/v1/researchers",
+                                "/api/v1/researchers/**"
+                        ).authenticated()
+
                         // Deny every endpoint not explicitly permitted.
 
                         .anyRequest().denyAll()

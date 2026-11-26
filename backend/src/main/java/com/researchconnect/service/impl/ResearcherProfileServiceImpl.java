@@ -6,6 +6,12 @@ import com.researchconnect.dto.ResearcherProfileAvailabilitySlotRequest;
 import com.researchconnect.dto.ResearcherProfileAvailabilitySlotResponse;
 import com.researchconnect.dto.ResearcherProfileRequest;
 import com.researchconnect.dto.ResearcherProfileResponse;
+import com.researchconnect.dto.ProfileVisibilityUpdateRequest;
+import com.researchconnect.dto.ProfileVisibilityResponse;
+import com.researchconnect.enums.AccountStatus;
+import com.researchconnect.enums.AffiliationVerificationStatus;
+import com.researchconnect.repository.AffiliationRepository;
+import org.springframework.security.access.AccessDeniedException;
 import com.researchconnect.entity.ResearcherProfile;
 import com.researchconnect.entity.ResearcherProfileAvailability;
 import com.researchconnect.entity.ResearcherProfileFocusArea;
@@ -34,11 +40,16 @@ import java.util.UUID;
 public class ResearcherProfileServiceImpl
         implements ResearcherProfileService {
 
+    private static final String DIU_INSTITUTION_CODE = "DIU";
+
     @Autowired
     private UserRepository userRepository;
 
     @Autowired
     private ResearcherProfileRepository researcherProfileRepository;
+
+    @Autowired
+    private AffiliationRepository affiliationRepository;
 
     // ==========================================
     // CREATE RESEARCHER PROFILE
@@ -334,6 +345,82 @@ public class ResearcherProfileServiceImpl
                 researcherProfileRepository.saveAndFlush(profile);
 
         return toAvailabilityResponse(updatedProfile);
+    }
+
+    // ==========================================
+// UPDATE MY PROFILE VISIBILITY
+// ==========================================
+
+    @Override
+    @Transactional
+    public ProfileVisibilityResponse updateMyProfileVisibility(
+            UUID authenticatedUserId,
+            ProfileVisibilityUpdateRequest request
+    ) {
+
+        // 1. Validate request.
+
+        if (request == null || request.visibility() == null) {
+            throw ProfileFlowException.invalidProfileInput();
+        }
+
+        // 2. Load authenticated user.
+
+        User user = userRepository.findById(authenticatedUserId)
+                .orElseThrow(
+                        ProfileFlowException::userNotFound
+                );
+
+        // 3. Only active accounts can change visibility.
+
+        if (user.getAccountStatus() != AccountStatus.ACTIVE) {
+
+            throw new AccessDeniedException(
+                    "Only active accounts can change profile visibility."
+            );
+        }
+
+        // 4. Load only the authenticated user's profile.
+
+        ResearcherProfile profile =
+                researcherProfileRepository.findById(authenticatedUserId)
+                        .orElseThrow(
+                                ProfileFlowException::profileNotFound
+                        );
+
+        // 5. CAMPUS visibility requires a current,
+        // verified Daffodil International University affiliation.
+
+        if (request.visibility() == ProfileVisibility.CAMPUS) {
+
+            boolean hasVerifiedDiuAffiliation =
+                    affiliationRepository.existsCurrentVerifiedAffiliation(
+                            authenticatedUserId,
+                            DIU_INSTITUTION_CODE,
+                            AffiliationVerificationStatus.VERIFIED
+                    );
+
+            if (!hasVerifiedDiuAffiliation) {
+
+                throw new AccessDeniedException(
+                        "A current, verified Daffodil International University affiliation is required for CAMPUS visibility."
+                );
+            }
+        }
+
+        // 6. Update visibility.
+
+        profile.setProfileVisibility(request.visibility());
+
+        ResearcherProfile updatedProfile =
+                researcherProfileRepository.saveAndFlush(profile);
+
+        // 7. Return minimal response.
+
+        return new ProfileVisibilityResponse(
+                updatedProfile.getProfileVisibility(),
+                updatedProfile.getUpdatedAt()
+        );
     }
 
     // ==========================================
