@@ -1,3 +1,4 @@
+
 package com.researchconnect.repository;
 
 import com.researchconnect.entity.Affiliation;
@@ -32,8 +33,9 @@ public interface AffiliationRepository
             @Param("userId") UUID userId
     );
 
-    // Check whether the user has a currently verified
-    // affiliation with the requested institution.
+    // ==========================================
+    // CURRENT ADMIN-VERIFIED AFFILIATION
+    // ==========================================
 
     @Query("""
             SELECT CASE
@@ -42,13 +44,71 @@ public interface AffiliationRepository
             END
             FROM Affiliation a
             WHERE a.user.id = :userId
+
               AND a.institutionCode = :institutionCode
+
               AND a.verificationStatus = :verificationStatus
+
               AND a.isCurrent = true
+
+              AND a.verifiedAt IS NOT NULL
+
+              AND a.verifiedBy IS NOT NULL
+
+              AND EXISTS (
+                  SELECT verificationRecord.id
+                  FROM VerificationRecord verificationRecord
+                  WHERE verificationRecord.affiliation.id = a.id
+
+                    AND verificationRecord.user.id = a.user.id
+
+                    AND verificationRecord.status =
+                        com.researchconnect.enums.VerificationStatus.VERIFIED
+
+                    AND verificationRecord.verificationMethod =
+                        'ADMIN_ID_CARD_REVIEW'
+
+                    AND verificationRecord.reviewedAt IS NOT NULL
+
+                    AND verificationRecord.reviewer.id =
+                        a.verifiedBy.id
+
+                    AND (
+                        (
+                            a.affiliationType =
+                                com.researchconnect.enums.AffiliationType.STUDENT
+
+                            AND verificationRecord.claimType =
+                                com.researchconnect.enums.VerificationClaimType.STUDENT_AFFILIATION
+                        )
+
+                        OR
+
+                        (
+                            a.affiliationType =
+                                com.researchconnect.enums.AffiliationType.FACULTY
+
+                            AND verificationRecord.claimType =
+                                com.researchconnect.enums.VerificationClaimType.FACULTY_AFFILIATION
+                        )
+                    )
+
+                    AND EXISTS (
+                        SELECT reviewerRole.user.id
+                        FROM UserRole reviewerRole
+                        JOIN reviewerRole.role reviewerRoleDefinition
+                        WHERE reviewerRole.user.id =
+                              verificationRecord.reviewer.id
+
+                          AND reviewerRoleDefinition.code = 'ADMIN'
+                    )
+              )
             """)
     boolean existsCurrentVerifiedAffiliation(
             @Param("userId") UUID userId,
+
             @Param("institutionCode") String institutionCode,
+
             @Param("verificationStatus")
             AffiliationVerificationStatus verificationStatus
     );
