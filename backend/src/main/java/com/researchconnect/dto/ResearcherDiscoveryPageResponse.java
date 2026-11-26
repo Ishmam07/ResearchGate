@@ -1,0 +1,22 @@
+package com.researchconnect.dto;
+
+import java.util.List;
+
+public record ResearcherDiscoveryPageResponse(
+
+        List<ResearcherDiscoveryResponse> content,
+
+        int page,
+
+        int size,
+
+        long totalElements,
+
+        int totalPages,
+
+        boolean first,
+
+        boolean last
+
+) {
+}

@@ -8,6 +8,8 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.security.access.AccessDeniedException;
+
 
 import java.util.List;
 import java.util.Map;
@@ -240,6 +242,30 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity
                 .badRequest()
+                .body(problem);
+    }
+
+    // ==========================================
+// ACCESS DENIED EXCEPTIONS
+// ==========================================
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ProblemDetail> handleAccessDeniedException(
+            AccessDeniedException exception
+    ) {
+
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.FORBIDDEN,
+                exception.getMessage() == null
+                        ? "You are not permitted to perform this operation."
+                        : exception.getMessage()
+        );
+
+        problem.setTitle("Access Denied");
+        problem.setProperty("code", "ACCESS_DENIED");
+
+        return ResponseEntity
+                .status(HttpStatus.FORBIDDEN)
                 .body(problem);
     }
 }

@@ -17,6 +17,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import com.researchconnect.dto.ProfileVisibilityUpdateRequest;
+import com.researchconnect.dto.ProfileVisibilityResponse;
 
 @RestController
 @RequestMapping("/api/v1/profiles/me")
@@ -124,6 +126,29 @@ public class ResearcherProfileController {
 
         ResearcherProfileAvailabilityResponse response =
                 researcherProfileService.updateMyAvailability(
+                        principal.getUserId(),
+                        request
+                );
+
+        return ResponseEntity.ok(response);
+    }
+
+    // ==========================================
+// UPDATE MY PROFILE VISIBILITY
+// ==========================================
+
+    @PutMapping("/visibility")
+    public ResponseEntity<ProfileVisibilityResponse>
+    updateMyProfileVisibility(
+            @AuthenticationPrincipal
+            ResearchConnectUserDetails principal,
+
+            @Valid @RequestBody
+            ProfileVisibilityUpdateRequest request
+    ) {
+
+        ProfileVisibilityResponse response =
+                researcherProfileService.updateMyProfileVisibility(
                         principal.getUserId(),
                         request
                 );
