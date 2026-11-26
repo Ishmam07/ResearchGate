@@ -14,7 +14,8 @@ import java.time.Clock;
 @EnableConfigurationProperties({
         OtpPolicyProperties.class,
         EmailEligibilityProperties.class,
-        RateLimitPolicyProperties.class
+        RateLimitPolicyProperties.class,
+        AffiliationVerificationPolicyProperties.class
 })
 public class OtpConfiguration {
 

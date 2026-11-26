@@ -1,4 +1,3 @@
-
 package com.researchconnect.repository;
 
 import com.researchconnect.entity.Affiliation;
@@ -20,6 +19,10 @@ public interface AffiliationRepository
             UUID userId
     );
 
+    // ==========================================
+    // LOCK CURRENT OWNED AFFILIATION FOR UPDATE
+    // ==========================================
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             SELECT a
@@ -31,6 +34,20 @@ public interface AffiliationRepository
     Optional<Affiliation> findCurrentOwnedByIdForUpdate(
             @Param("affiliationId") UUID affiliationId,
             @Param("userId") UUID userId
+    );
+
+    // ==========================================
+    // LOCK AFFILIATION FOR ADMIN REVIEW
+    // ==========================================
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT a
+            FROM Affiliation a
+            WHERE a.id = :affiliationId
+            """)
+    Optional<Affiliation> findByIdForUpdate(
+            @Param("affiliationId") UUID affiliationId
     );
 
     // ==========================================

@@ -1,4 +1,3 @@
-
 package com.researchconnect.repository;
 
 import com.researchconnect.entity.UserRole;
@@ -12,4 +11,9 @@ public interface UserRoleRepository
         extends JpaRepository<UserRole, UserRoleId> {
 
     List<UserRole> findAllByUser_Id(UUID userId);
+
+    boolean existsByUser_IdAndRole_Code(
+            UUID userId,
+            String roleCode
+    );
 }

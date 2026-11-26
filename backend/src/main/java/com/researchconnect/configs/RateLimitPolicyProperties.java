@@ -28,6 +28,13 @@ public class RateLimitPolicyProperties {
     private BucketPolicy otpVerifyChallenge =
             new BucketPolicy(10, Duration.ofMinutes(5));
 
+    // Authenticated ID-card upload protection.
+    private BucketPolicy affiliationDocumentUploadUserHourly =
+            new BucketPolicy(5, Duration.ofHours(1));
+
+    private BucketPolicy affiliationDocumentUploadUserDaily =
+            new BucketPolicy(10, Duration.ofHours(24));
+
     @Getter
     @Setter
     public static class BucketPolicy {

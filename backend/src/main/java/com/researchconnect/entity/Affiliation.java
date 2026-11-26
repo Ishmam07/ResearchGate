@@ -66,6 +66,9 @@ public class Affiliation {
     @Column(name = "verified_at")
     private Instant verifiedAt;
 
+    @Column(name = "verification_document_attempts", nullable = false)
+    private int verificationDocumentAttempts;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "verified_by")
     private User verifiedBy;
