@@ -1,0 +1,315 @@
+/* Neutral silver navigation selection and water-ripple theme transitions. */
+
+.sidebar-scroll {
+  position: relative;
+  isolation: isolate;
+}
+
+.sidebar-selection-indicator {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  border: 1px solid rgba(242, 245, 249, 0.22);
+  border-radius: 13px;
+  background: linear-gradient(112deg,
+    rgba(250, 252, 255, 0.22) 0%,
+    rgba(224, 229, 237, 0.13) 52%,
+    rgba(172, 181, 194, 0.18) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.045),
+    0 7px 20px rgba(0, 0, 0, 0.13);
+  opacity: 0;
+  transform: translate3d(0, 0, 0);
+  transition:
+    transform 520ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 380ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 380ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease;
+  will-change: transform, width, height;
+}
+
+.sidebar .nav-group {
+  position: relative;
+  z-index: 1;
+}
+
+.sidebar .nav-item {
+  position: relative;
+  z-index: 2;
+  background: transparent;
+  transition:
+    color 320ms ease,
+    border-color 320ms ease,
+    background-color 320ms ease,
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sidebar .nav-item.active,
+:root[data-theme='dark'] .sidebar .nav-item.active,
+:root[data-theme='light'] .sidebar .nav-item.active {
+  color: #f8fafc !important;
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+:root[data-theme='dark'] .sidebar .nav-item.active > svg {
+  color: #e9edf3 !important;
+  filter: drop-shadow(0 1px 4px rgba(255, 255, 255, 0.13));
+}
+
+:root[data-theme='dark'] .sidebar .nav-item:not(.active):hover {
+  color: #f0f2f5;
+  background: rgba(230, 234, 240, 0.075);
+}
+
+:root[data-theme='dark'] .sidebar .nav-item:not(.active):hover > svg {
+  color: #d6dce5;
+}
+
+/* Light mode uses a real silver/gray gradient instead of a brand-colored pill. */
+:root[data-theme='light'] .sidebar-selection-indicator {
+  border-color: #c7ccd4;
+  background: linear-gradient(112deg, #f7f8fa 0%, #e8eaee 48%, #d9dde3 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 0 rgba(183, 189, 198, 0.28),
+    0 5px 15px rgba(47, 54, 65, 0.095);
+}
+
+:root[data-theme='light'] .sidebar .nav-item.active {
+  color: #303640 !important;
+}
+
+:root[data-theme='light'] .sidebar .nav-item.active > svg {
+  color: #59616d !important;
+  filter: none;
+}
+
+:root[data-theme='light'] .sidebar .nav-item:not(.active):hover {
+  color: #343a43;
+  background: rgba(115, 123, 135, 0.075);
+}
+
+:root[data-theme='light'] .sidebar .nav-item:not(.active):hover > svg {
+  color: #626b77;
+}
+
+/* Keep the selection indicator aligned in the collapsed icon-only sidebar. */
+.sidebar.is-collapsed .sidebar-selection-indicator {
+  border-radius: 14px;
+}
+
+/* Click-origin reveal: the new theme expands from the theme button like a water ripple. */
+html {
+  background: var(--bg);
+  view-transition-name: root;
+}
+
+html::view-transition-group(root) {
+  animation-duration: 760ms;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html::view-transition-old(root) {
+  animation: none;
+  z-index: 1;
+  mix-blend-mode: normal;
+}
+
+html::view-transition-new(root) {
+  z-index: 2;
+  mix-blend-mode: normal;
+  animation: rc-theme-water-ripple 760ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes rc-theme-water-ripple {
+  from {
+    clip-path: circle(0 at var(--rc-theme-ripple-x, 50vw) var(--rc-theme-ripple-y, 50vh));
+    filter: brightness(1.04);
+  }
+  68% {
+    filter: brightness(1.01);
+  }
+  to {
+    clip-path: circle(var(--rc-theme-ripple-radius, 150vmax) at var(--rc-theme-ripple-x, 50vw) var(--rc-theme-ripple-y, 50vh));
+    filter: brightness(1);
+  }
+}
+
+/* A soft residual wave around the clicked theme control. */
+.rc-nav-tool,
+.nav-icon-control,
+.rg-auth-theme,
+.appearance-options button {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  transition:
+    background-color 260ms ease,
+    border-color 260ms ease,
+    color 260ms ease,
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 260ms ease;
+}
+
+.rc-nav-tool:active,
+.nav-icon-control:active,
+.rg-auth-theme:active,
+.appearance-options button:active {
+  transform: scale(0.94);
+}
+
+/* Theme-aware surfaces ease between the two neutral palettes when View Transitions are unavailable. */
+body,
+.sidebar,
+.app-topbar,
+.panel,
+.settings-card,
+.admin-control-center,
+.admin-control-center * {
+  transition-property: background-color, border-color, color, box-shadow;
+  transition-duration: 360ms;
+  transition-timing-function: ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-selection-indicator,
+  .sidebar .nav-item,
+  .rc-nav-tool,
+  .nav-icon-control,
+  .rg-auth-theme,
+  .appearance-options button,
+  body,
+  .sidebar,
+  .app-topbar,
+  .panel,
+  .settings-card,
+  .admin-control-center,
+  .admin-control-center * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+
+  html::view-transition-group(root),
+  html::view-transition-new(root) {
+    animation-duration: 0.01ms !important;
+  }
+}
+
+.rc-nav-tool.rc-theme-wave-active::after,
+.nav-icon-control.rc-theme-wave-active::after,
+.rg-auth-theme.rc-theme-wave-active::after,
+.appearance-options button.rc-theme-wave-active::after {
+  content: '';
+  position: absolute;
+  z-index: 3;
+  left: var(--rc-toggle-wave-x, 50%);
+  top: var(--rc-toggle-wave-y, 50%);
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(0.2);
+  animation: rc-toggle-water-ring 760ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes rc-toggle-water-ring {
+  0% { opacity: 0.42; transform: translate(-50%, -50%) scale(0.2); }
+  55% { opacity: 0.2; }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(5.8); }
+}
+
+/* Keep the same neutral selected-state language in the top workspace navigation. */
+.workspace-quicklinks button {
+  border: 1px solid transparent;
+  transition:
+    background 380ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 320ms ease,
+    border-color 320ms ease,
+    box-shadow 320ms ease,
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.workspace-quicklinks button.active {
+  color: #f8fafc !important;
+  background: linear-gradient(112deg,
+    rgba(250, 252, 255, 0.19),
+    rgba(218, 224, 233, 0.105) 54%,
+    rgba(174, 182, 195, 0.15)) !important;
+  border-color: rgba(242, 245, 249, 0.20) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.13), 0 4px 13px rgba(0, 0, 0, 0.10) !important;
+}
+
+.workspace-quicklinks button.active > svg {
+  color: #e8edf4 !important;
+}
+
+:root[data-theme='light'] .workspace-quicklinks button.active {
+  color: #303640 !important;
+  background: linear-gradient(112deg, #f7f8fa 0%, #e8eaee 48%, #d9dde3 100%) !important;
+  border-color: #c7ccd4 !important;
+  box-shadow: inset 0 1px 0 #fff, 0 4px 12px rgba(47, 54, 65, 0.09) !important;
+}
+
+:root[data-theme='light'] .workspace-quicklinks button.active > svg {
+  color: #59616d !important;
+}
+
+/* Public navbar active item: neutral silver glass, with a gentle underline transition. */
+.rc-nav-links .rc-nav-link {
+  border: 1px solid transparent;
+  border-radius: 999px;
+  transition:
+    color 320ms ease,
+    background 380ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 320ms ease,
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rc-nav-links .rc-nav-link.active {
+  color: #f7f8fa !important;
+  background: linear-gradient(112deg,
+    rgba(250, 252, 255, 0.17),
+    rgba(218, 224, 233, 0.085) 55%,
+    rgba(174, 182, 195, 0.13)) !important;
+  border-color: rgba(242, 245, 249, 0.17) !important;
+}
+
+.rc-nav-links .rc-nav-link.active::after {
+  background: rgba(244, 247, 251, 0.82) !important;
+}
+
+:root[data-theme='light'] .rc-nav-links .rc-nav-link.active {
+  color: #303640 !important;
+  background: linear-gradient(112deg, #f7f8fa 0%, #e8eaee 48%, #d9dde3 100%) !important;
+  border-color: #c7ccd4 !important;
+}
+
+:root[data-theme='light'] .rc-nav-links .rc-nav-link.active::after {
+  background: #737d89 !important;
+}
+
+.public-nav-link {
+  transition: background 360ms ease, border-color 320ms ease, color 320ms ease, transform 320ms ease !important;
+}
+
+.public-nav-link.active {
+  background: linear-gradient(112deg,
+    rgba(250, 252, 255, 0.18),
+    rgba(218, 224, 233, 0.09) 55%,
+    rgba(174, 182, 195, 0.14)) !important;
+  border-color: rgba(242, 245, 249, 0.18) !important;
+  color: #f8fafc !important;
+}
+
+:root[data-theme='light'] .public-nav-link.active {
+  background: linear-gradient(112deg, #f7f8fa 0%, #e8eaee 48%, #d9dde3 100%) !important;
+  border-color: #c7ccd4 !important;
+  color: #303640 !important;
+}
