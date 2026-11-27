@@ -260,3 +260,32 @@
   .stat-micro-visual { right: 10px; width: 38px; }
   .rg-researcher-kpi-grid .stat-copy, .rg-admin-kpi-grid .stat-copy { padding-right: 32px; }
 }
+
+
+/* Restored Admin analytics layout: keep live API metrics distinct from sample analytics. */
+.rg-admin-analytics-intro {
+  display:flex; align-items:flex-end; justify-content:space-between; gap:16px;
+  margin:5px 0 13px; padding:2px 1px;
+}
+.rg-admin-analytics-intro>div { min-width:0; }
+.rg-admin-analytics-intro .eyebrow { display:block; margin-bottom:6px; color:var(--muted-2); font-size:9px; letter-spacing:.13em; }
+.rg-admin-analytics-intro h2 { margin:0; color:var(--text); font-size:20px; font-weight:850; letter-spacing:-.035em; }
+.rg-admin-analytics-intro p { margin:6px 0 0; color:var(--muted); font-size:10px; line-height:1.55; }
+.rg-analytics-disclaimer { display:inline-flex; align-items:center; gap:7px; flex:0 0 auto; padding:8px 11px; border:1px solid var(--line); border-radius:999px; background:var(--surface); color:var(--muted); font-size:9px; font-weight:700; }
+.rg-analytics-disclaimer svg { color:var(--muted-2); }
+.rg-live-tag { border-color:rgba(16,185,129,.28)!important; background:rgba(16,185,129,.10)!important; color:#0A9A69!important; }
+:root[data-theme='dark'] .rg-live-tag { color:#46D5A2!important; }
+.rg-admin-priority-grid { margin:0 0 19px; }
+.rg-admin-priority-grid .rg-admin-unavailable-task { cursor:not-allowed; opacity:.66; }
+.rg-admin-priority-grid .rg-admin-unavailable-task:hover { transform:none; }
+.rg-admin-priority-grid .rg-admin-unavailable-task>svg { display:none; }
+.rg-admin-priority-grid .rg-admin-unavailable-task .badge { margin-left:auto; white-space:nowrap; }
+@media(max-width:760px) {
+  .rg-admin-analytics-intro { align-items:flex-start; flex-direction:column; }
+  .rg-analytics-disclaimer { white-space:normal; }
+}
+
+/* Site-wide synchronized chart timing; the shared counter/progress layer owns the same clock. */
+.rg-vertical-bar-track > i { animation-duration: 1.4s !important; animation-timing-function: cubic-bezier(.22,1,.36,1) !important; }
+.rg-donut-segment { animation-duration: 1.4s !important; animation-timing-function: cubic-bezier(.22,1,.36,1) !important; }
+.rg-horizontal-track > i, .rg-ongoing-track > i { transition-duration: 1.4s !important; transition-timing-function: cubic-bezier(.22,1,.36,1) !important; }

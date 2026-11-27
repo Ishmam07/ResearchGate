@@ -20,6 +20,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     @Query("""
             SELECT account.credentialVersion
+
             FROM User account
             WHERE account.id = :userId
             """)

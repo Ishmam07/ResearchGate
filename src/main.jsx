@@ -10,6 +10,9 @@ import './backend-integration.css';
 import './dashboard-analytics.css';
 import './full-ui-ux-polish.css';
 import './auth-workspace-experience.css';
+import './neutral-navigation-theme-motion.css';
+import './discovery-card-refinement.css';
+import './global-visual-system.css';
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>

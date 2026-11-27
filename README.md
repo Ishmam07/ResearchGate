@@ -1,181 +1,109 @@
-# Research Gate — React UI Prototype
+# Research Gate — React + Spring Boot
 
-A responsive React prototype for a university research-collaboration platform. It brings the proposed Research Gate architecture into a navigable front-end demo: public discovery, a student/faculty research workspace, project collaboration, verified feedback, portfolios, and administrator operations.
+Research Gate is a DIU-focused research collaboration platform. This repository contains the React/Vite frontend and the Spring Boot backend source. The frontend preserves the existing Research Gate visual system, English/Bangla language toggle, light/dark themes and responsive workspace layout.
 
-> **Prototype only:** all data is mocked in `src/data.js` and actions update local React state. There is no backend/API, database, actual authentication, email, institutional identity verification, file storage, or AI provider connected. Do not enter real credentials or sensitive research information.
+## Current integration status
 
-## Preview without installing packages
+The frontend now uses the authenticated Spring Boot backend for the features that currently have API support:
 
-The included `preview-standalone.html` and screenshots are reference snapshots from earlier UI passes. To see the current Research Gate brand, redesigned login/signup screens, full typography system and live guided-tour interactions, run the React app with Vite; the React implementation is the authoritative current UI.
+- **Authentication:** student email-OTP signup, role-based username/password login, logout, CSRF-protected session requests and email-OTP password reset.
+- **Researcher profile:** create/read/update profile, weekly availability and profile visibility.
+- **Affiliation verification:** view existing DIU affiliation records, update department/program details, upload private JPEG/PNG ID-card evidence and resubmit after an eligible rejection.
+- **Researcher discovery:** authenticated researcher search by keyword, focus category and focus name, with backend pagination.
+- **Admin verification:** backend-issued `ADMIN` role login, pending verification queue, protected private document preview, reasoned approve/reject decisions and per-verification-record audit history.
+- **Email notifications:** Admin affiliation decisions enqueue server-managed decision emails. Delivery is handled by the backend outbox worker and SMTP configuration.
 
-## Run the React app locally
+Admin sign-in is **not a local demo**. There is no Admin role selector, mock Admin credential or public Admin signup. The account must already exist and have the backend `ADMIN` role assigned by an authorized operator. Student and faculty accounts use the same sign-in form; the role returned by the backend determines the workspace.
+
+## Backend features that do not yet have frontend/API support
+
+The existing collaboration prototype includes screens for opportunities, smart matches, projects, collaboration requests, messages, feedback, portfolio records and saved items. The current backend source does not yet expose corresponding persistence/workflow APIs for those modules. They remain visibly labelled as local frontend prototypes for signed-in backend users; their sample data/actions are not saved to the account or database.
+
+The current backend also does not expose a notification inbox/read-state or notification-preference API, a global audit search endpoint, user blocking/management, reports/appeals, opportunity moderation or taxonomy management. The Admin workspace therefore only presents the available affiliation-verification and per-case audit operations. It does not show fabricated Admin controls or fake server data.
+
+Backend-only controls such as private file storage, upload rate limits, retention/deletion scheduling, transactional email outbox and database audit persistence are enforced by the backend. They do not require separate user-facing frontend actions.
+
+## Run locally
 
 Requirements: Node.js 20.19+ (or a supported newer Node.js release) and npm.
 
-From the project folder (the folder that contains `package.json`):
+1. Start the Spring Boot backend with its configured development database and secrets. The backend should be available at `http://localhost:8081` by default.
+2. From this project folder, install dependencies and start Vite:
 
 ```bash
 npm ci
 npm run dev
 ```
 
-Open the local URL shown by Vite, usually `http://localhost:5173/`.
+3. Open `http://localhost:5173/`.
 
-### If the page is blank
+Vite proxies `/api` requests to `http://localhost:8081`. To use another backend origin, set `RESEARCHCONNECT_API_ORIGIN` before starting Vite. For example:
 
-1. Stop any old Vite server with `Ctrl+C`.
-2. Confirm your terminal is in `Research Gate/researchconnect-ui` and that `package.json` and `src/App.jsx` are present.
-3. Run `npm install` to reconcile dependencies with the included lockfile.
-4. Run `npm run dev` again and read the terminal output. A compile error means the page will not render; fix the reported source error before refreshing.
+```bash
+RESEARCHCONNECT_API_ORIGIN=http://localhost:8081 npm run dev
+```
 
-The merge issue fixed in this release was a duplicate `OpportunityCard` component declaration in `src/App.jsx`. Vite reported `Identifier 'OpportunityCard' has already been declared`. That duplicate has been removed and the production build now passes.
+The frontend uses same-origin `/api/v1` requests through the Vite proxy, `credentials: 'include'` for the backend session cookie, and the CSRF header returned by `/api/v1/auth/csrf`. Do not disable CSRF or weaken backend authorization to make the UI work. The old `preview.html` / `preview-standalone.html` files are static design snapshots only; they are not the current integrated application. Always use the Vite root (`http://localhost:5173/`) for the live React frontend.
 
-For an optimized build:
+## Authentication and roles
+
+- **Student:** use the signup flow with an eligible official DIU student email, verify the email OTP, complete signup and sign in.
+- **Faculty:** sign in using an existing backend-issued faculty account. The frontend does not create faculty accounts through student signup.
+- **Admin:** sign in using an existing backend account with the `ADMIN` role. Admin provisioning must remain an operator-controlled backend/database task; never add a public Admin signup or client-side Admin bypass.
+
+Email OTP verifies mailbox ownership only. It does not verify current student/faculty affiliation. An authorized Admin must review the private university ID-card evidence before the affiliation is marked verified.
+
+## Main backend API integrations
+
+The frontend client is in `src/api.js`; backend-connected screens are in `src/BackendFeatures.jsx` and `src/App.jsx`.
+
+| Feature | Backend endpoints used |
+|---|---|
+| Signup OTP | `POST /api/v1/auth/signup/otp/request`, `POST /api/v1/auth/signup/otp/verify`, `POST /api/v1/auth/signup/complete` |
+| Login/session | `GET /api/v1/auth/csrf`, `POST /api/v1/auth/login`, `POST /api/v1/auth/logout` |
+| Password reset | `POST /api/v1/auth/password-reset/otp/request`, `POST /api/v1/auth/password-reset/otp/verify`, `POST /api/v1/auth/password-reset/complete` |
+| Researcher profile | `GET/POST/PUT /api/v1/profiles/me` |
+| Availability | `GET/PUT /api/v1/profiles/me/availability` |
+| Profile visibility | `PUT /api/v1/profiles/me/visibility` |
+| Affiliation | `GET /api/v1/profiles/me/affiliations`, `PUT /api/v1/profiles/me/affiliations/{affiliationId}` |
+| ID-card upload | `POST /api/v1/profiles/me/affiliations/{affiliationId}/verification-document` (multipart field: `file`) |
+| Researcher discovery | `GET /api/v1/researchers` |
+| Admin queue | `GET /api/v1/admin/affiliation-verifications` |
+| Admin private document | `GET /api/v1/admin/affiliation-verifications/{verificationRecordId}/document` |
+| Admin decision | `PUT /api/v1/admin/affiliation-verifications/{verificationRecordId}/decision` |
+| Per-case audit | `GET /api/v1/admin/affiliation-verifications/{verificationRecordId}/audit-events` |
+
+## Verification and smoke-test checklist
+
+Automated frontend validation available in this package:
 
 ```bash
 npm run build
-npm run preview
 ```
 
-## Demo flows
+The build should complete successfully. The package does not currently define a dedicated frontend unit-test or lint script.
 
-- The public page lets visitors browse researcher profiles and open research opportunities.
-- Use **Get started** to test the sign-up flow, or **Sign in** to open a role-selectable demo login.
-- Login accepts any email containing `@` and a password with at least 8 characters. This is intentionally a front-end demo and does not authenticate an account.
-- The role preview at the bottom of the sidebar switches between public, student, faculty and admin perspectives. Use the separate **Sign out** action beneath it to end the demo session and return to the public landing page.
-- Try research search and filters, bookmarking, collaboration requests, opportunity applications, student-led project/opportunity creation, mock messaging, feedback submission, preferences, and admin review actions.
-- Use the language control to switch between English and Bangla and the sun/moon control to switch between light and dark themes. The theme and language are saved in browser local storage.
+After starting the backend and frontend, verify with accounts and email addresses you control:
 
-## Architecture coverage
+1. Student email-OTP signup, login, browser refresh/session restoration and logout.
+2. Password-reset OTP and new-password login.
+3. Researcher profile create/update, weekly availability and visibility update.
+4. Affiliation record display, department/program update, private document upload, rejection reason and eligible resubmission.
+5. Discovery search with keyword, focus category, focus name and pagination.
+6. Admin login using the real provisioned `ADMIN` account; verify queue pagination, private image preview, approve/reject with a valid reason, audit history and decision email delivery.
+7. Confirm a non-Admin user receives a backend authorization denial on Admin endpoints.
 
-- **Public:** landing page, researcher discovery, opportunity marketplace and detail dialogs.
-- **Researcher workspace:** dashboard, profiles, search/filter, explainable match recommendations, opportunities, collaboration requests, in-app message mock, projects, contribution-aware portfolio, post-collaboration feedback, saved items, notifications and settings/privacy.
-- **Admin:** affiliation verification queue, reports/appeals, user restrictions, opportunity status moderation, research taxonomy management and audit log.
-- **Governance cues:** affiliation status badges, private-by-default messaging notes, explainable match caveats, verified-collaboration feedback framing, input feedback and a clear prototype data notice.
+Do not use real student identity documents in screenshots, test fixtures or Git commits. The backend stores verification documents privately and serves them only through the authorized Admin endpoint.
 
-The proposed architecture and workflow specification is bundled at `docs/ARCHITECTURE_WORKFLOW.md` and remains the source for later backend/domain work. This UI is not a security-reviewed production system.
+## Source layout
 
-## UI / UX decisions
+- `src/App.jsx` — primary application state, role routing, login/signup/reset flows and page composition.
+- `src/api.js` — authenticated API client, CSRF handling, JSON/multipart/binary requests.
+- `src/BackendFeatures.jsx` — affiliation, discovery, Admin verification/audit and notification UI.
+- `src/backend-integration.css` — styling for backend-connected screens and status notices.
+- `src/data.js` and `src/matching.js` — local illustrative prototype data and matching demonstration used by modules whose backend APIs are not available yet.
+- `backend/` — Spring Boot backend source and configuration included in this project archive.
 
-- Flat color surfaces; **no gradients**. A cool-blue institutional palette distinguishes primary actions while keeping workspace surfaces calm.
-- Responsive public layout, desktop workspace sidebar, mobile navigation drawer, tablet/mobile content grids.
-- Clear status and action feedback, labelled controls, empty states, visible data provenance, context close actions, and inline/helpful validation.
-- English/Bangla language toggle, light/dark palette, smooth transitions and a `prefers-reduced-motion` fallback.
-- Mock actions are labelled as local-only; sensitive/unpublished work is not routed to an external AI system.
+## Production hardening remains separate
 
-## UX references consulted
-
-- Nielsen Norman Group, *10 Usability Heuristics for User Interface Design*: https://www.nngroup.com/articles/ten-usability-heuristics/
-- GOV.UK Design System, *Error message*: https://design-system.service.gov.uk/components/error-message/
-- Home Office User-Centred Design Manual, *Error messages*: https://design.homeoffice.gov.uk/accessibility/interactivity/error-messages
-- React documentation, *Quick Start*: https://react.dev/learn
-
-## Main source files
-
-- `src/App.jsx` — main React UI, pages, state and local mock workflows.
-- `src/data.js` — sample DIU-style researchers, opportunities, project and admin records. Names/details are illustrative mock data.
-- `src/matching.js` — deterministic, transparent mock matching logic for the student and faculty demo profiles.
-- `src/styles.css` — design tokens, light/dark themes, responsive layout, and transitions.
-- `src/main.jsx` — React entry point.
-
-## Suggested production next steps
-
-1. Confirm the institution, affiliation-verification process, data access and moderation policy.
-2. Connect the documented Spring Boot REST API and PostgreSQL/Flyway domain model.
-3. Replace demo role switching with real authentication and server-side role/resource authorization.
-4. Add secure uploads and a consent-governed profile/CV processing pipeline only after privacy rules are settled.
-5. Validate the UI with students and faculty, including keyboard-only and screen-reader checks, before expanding the pilot.
-
-## Explainable Best Fit (mock matching)
-
-Every researcher and opportunity recommendation now has a **Why this fit?** disclosure. The prototype computes a deterministic mock score from four signals:
-
-- Research-topic relevance: 35%
-- Skills and complementarity: 30%
-- Availability fit: 20%
-- Goal alignment: 15%
-
-Each disclosure shows the signal-level scores, a plain-language reason, and a caveat about what should be confirmed. Student and faculty demo profiles use different matching context. English and Bangla copy are supported.
-
-This is deliberately a transparent, rule-based demonstration—not an AI result, not a validated recommendation model, and not a rating of a person's research ability. Replace `src/matching.js` with a backend-provided match/explanation response when the real matching service is implemented.
-
-
-### Backend / AI integration contract
-
-The UI currently consumes an explanation object with this shape: `score`, `summary` (`en`/`bn`), `factors` (key, score and localized detail), `caveat` (`en`/`bn`) and `seeker`. A future Spring Boot matching endpoint can return the same structure. The server can replace the mock scoring logic with rule-based/embedding/LLM-assisted matching without redesigning the explanation panel. Keep the factor definitions, version and provenance explicit so users can see whether a recommendation came from deterministic rules, embeddings or an AI explanation.
-
-
-## Visual refresh (2026-11-15)
-
-- Centered floating capsule navigation, inspired by the supplied reference screenshot.
-- A compact quick-access navigation rail in the signed-in workspace for Discover, Opportunities, Projects and Requests; admin users get Overview, Verification and Reports.
-- Revised cool-blue institutional palette for light and dark modes; no CSS gradients.
-- More visible hover/focus/active states, larger click targets, responsive mobile navigation and reduced-motion support.
-- The product workflow, mock modules and route destinations are preserved; changes in this pass are design and navigation presentation only.
-
-For a no-install visual preview, open `preview-standalone.html` in a browser. The main React/Vite app is started with `npm install` then `npm run dev`.
-
-
-## Navbar refinement (2026-11-15, follow-up)
-
-- Reworked the public navbar to more closely match the supplied compact centered capsule reference: 1152px maximum width, 66px height, 18px radius, low-contrast border, and restrained shadow.
-- Brand is now a compact circular mark plus a single-line wordmark; navigation labels are plain text with simple blue active/hover states.
-- Kept the language switch, light/dark toggle, DIU network identity pill, sign-in and primary join action.
-- Added a useful fourth anchor to the existing trust/value section; no product modules were removed.
-- Tuned tablet/mobile wrapping and compact actions. Flat colors only; no gradients.
-
-## Smart Matches page — organized UX update
-
-The Smart Matches workspace has been reorganized into clear, task-oriented sections without removing the existing matching functionality:
-
-- Overview cards for potential collaborators, relevant opportunities and the four matching signals.
-- Quick-jump navigation to the idea planner, matching methodology, people and opportunities.
-- Idea-to-team planner with clickable example prompts, 2–5 person team size selection, and structured role cards.
-- A visual explanation of the mock matching weights: research-topic relevance (35%), skills and complementarity (30%), availability (20%), and goal alignment (15%).
-- Researcher cards retain their individual “Why this fit?” explanations.
-- Local people search, Student/Faculty filters and sort controls.
-- Opportunity search and Best fit/deadline/title sorting.
-- All new page labels are available in English and Bangla.
-
-All recommendations remain deterministic mock data. The match percentages are compatibility suggestions for the current demo profile and are not AI outputs or evaluations of a person's research ability.
-
-
-## Research Gate Guide Assistant
-
-The prototype includes a role-aware guided tour for student, faculty and administrator workspaces. The first time a role enters the workspace in a browser, a welcome panel opens automatically. The user chooses Start, then the assistant points to the next navigation item and waits for the user to click it. After the page opens, it highlights the primary work area and explains what the user can do there. Dismissal/completion is remembered per role in local browser storage. The animated assistant stays at the bottom-right corner and can restart the relevant tour at any time. The guide is scripted mock UI guidance; it is not connected to an AI service.
-
-
-## First-time guided onboarding
-
-- New student, faculty or admin demo sessions automatically open a role-specific guided tour the first time that role is entered in this browser.
-- The student/faculty tour covers the dashboard, discovery, Smart Matches, opportunities, projects, requests, messages, feedback, portfolio, saved items, notifications and settings.
-- The administrator tour covers the overview, affiliation verification, reports/appeals, user management, opportunity moderation, research taxonomy, audit log and settings.
-- The public visitor guide can be opened manually from the same floating assistant.
-- The animated assistant stays at the bottom-right corner. Select it at any time to restart the relevant guide.
-- Completion/dismissal is remembered per role using local browser storage. Clear `research-gate-guide-v2-<role>-completed` in local storage to test the automatic first-run tour again.
-- The assistant is scripted, role-aware UI guidance only. It is not an AI chatbot and does not send data to an external service.
-
-## Brand and typography
-
-The visible product name is **Research Gate**. The interface uses a shared DM Sans / Manrope / Noto Sans Bengali type system with an enlarged form scale, consistent labels, clearer field hierarchy and responsive login/signup layouts.
-
-## Interactive role-aware guide assistant
-
-- First-time Student, Faculty and Admin demo sign-ins open a welcome guide for that role.
-- The guide does not change pages automatically. It points to the relevant navigation item with an animated hand and waits for the user to click it.
-- After the user opens the page, the guide highlights that page's primary work area and explains what the user can do there.
-- Users can move to the next guided page, go back, skip the tour, or restart it from the persistent bottom-right assistant.
-- Public visitors can start a shorter discovery tour from the same assistant.
-- English and Bangla guide copy is available.
-
-This is a scripted front-end guide using mock content; it is not an AI chatbot.
-
-## Typography refinement (v1.1)
-
-- Increased base body text and common UI labels for easier reading.
-- Strengthened visual hierarchy for page titles, section headings, researcher/opportunity titles, match scores and primary actions.
-- Increased Smart Matches planner, methodology and recommendation explanation readability.
-- Improved login/signup form labels, inputs, helper text and role-card typography.
-- Increased guided assistant copy size while retaining the existing role-aware click-through tour.
-- Added mobile-specific typography sizes to keep dense screens readable without causing overflow.
-- No product features, routes, mock data, matching logic or guided-tour behavior were removed or changed.
+A successful Vite build does not constitute a production security review or a live integration test. Before deployment, configure HTTPS and secure cookies, production secrets, durable encrypted private-document storage, production-safe logging levels and a production database. Validate CORS/session behavior, SMTP delivery, retention scheduling, upload limits and authorization in the deployment environment.
