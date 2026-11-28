@@ -55,4 +55,23 @@ public interface AffiliationVerificationDocumentRepository
     boolean existsByVerificationRecord_Id(
             UUID verificationRecordId
     );
+
+
+    /**
+     * Locks all document metadata belonging to a researcher's verification
+     * history, including rows whose bytes were removed by the normal retention
+     * worker earlier. Account pseudonymization must scrub the image checksum
+     * in every row, not only documents whose bytes are still present.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT document
+            FROM AffiliationVerificationDocument document
+            JOIN FETCH document.verificationRecord record
+            WHERE record.user.id = :userId
+            ORDER BY document.uploadedAt ASC, document.id ASC
+            """)
+    List<AffiliationVerificationDocument> findAllDocumentsByVerificationOwnerForUpdate(
+            @Param("userId") UUID userId
+    );
 }

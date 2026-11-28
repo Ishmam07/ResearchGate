@@ -5,6 +5,7 @@ import com.researchconnect.dto.AffiliationVerificationDocumentUploadResponse;
 import com.researchconnect.entity.Affiliation;
 import com.researchconnect.entity.AffiliationVerificationDocument;
 import com.researchconnect.entity.VerificationRecord;
+import com.researchconnect.enums.AccountStatus;
 import com.researchconnect.enums.AffiliationVerificationStatus;
 import com.researchconnect.enums.VerificationClaimType;
 import com.researchconnect.enums.RateLimitBucketType;
@@ -12,6 +13,7 @@ import com.researchconnect.enums.VerificationStatus;
 import com.researchconnect.repository.AffiliationRepository;
 import com.researchconnect.repository.AffiliationVerificationDocumentRepository;
 import com.researchconnect.repository.VerificationRecordRepository;
+import com.researchconnect.repository.UserRepository;
 import com.researchconnect.service.AffiliationVerificationDocumentUploadService;
 import com.researchconnect.service.RateLimitService;
 import org.slf4j.Logger;
@@ -65,6 +67,9 @@ public class AffiliationVerificationDocumentUploadServiceImpl
     private VerificationRecordRepository verificationRecordRepository;
 
     @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
     private AffiliationVerificationDocumentRepository documentRepository;
 
     @Autowired
@@ -102,10 +107,21 @@ public class AffiliationVerificationDocumentUploadServiceImpl
             );
         }
 
-        // Always lock the current affiliation first. Admin review uses the
-        // same lock order, so upload and review cannot change the same
-        // affiliation concurrently.
+        // Lock the active user first, then the affiliation. Account
+        // pseudonymization uses the same users -> affiliations -> documents
+        // lock order. This prevents a concurrent upload from storing a new
+        // ID-card image after deletion has enumerated retained documents.
+        userRepository.findByIdAndAccountStatusForUpdate(
+                        authenticatedUserId,
+                        AccountStatus.ACTIVE
+                )
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
+                        "Only active accounts can upload verification documents."
+                ));
 
+        // Admin review uses the same affiliation lock, so upload and review
+        // cannot change the same affiliation concurrently.
         Affiliation affiliation =
                 affiliationRepository
                         .findCurrentOwnedByIdForUpdate(

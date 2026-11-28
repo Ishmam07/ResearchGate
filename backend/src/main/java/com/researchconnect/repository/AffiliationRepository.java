@@ -19,6 +19,18 @@ public interface AffiliationRepository
             UUID userId
     );
 
+    /** Locks every current and historical affiliation owned by a user. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT affiliation
+            FROM Affiliation affiliation
+            WHERE affiliation.user.id = :userId
+            ORDER BY affiliation.id ASC
+            """)
+    List<Affiliation> findAllByUserIdForUpdate(
+            @Param("userId") UUID userId
+    );
+
     // ==========================================
     // LOCK CURRENT OWNED AFFILIATION FOR UPDATE
     // ==========================================

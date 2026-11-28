@@ -98,10 +98,22 @@ public class LoginServiceImpl implements LoginService {
         // 3. UPDATE LAST LOGIN TIMESTAMP
         // ==========================================
 
-        User user = userRepository.findById(principal.getUserId())
+        // Lock the ACTIVE user row before updating last-login metadata.
+        // Account pseudonymization takes the same users-row lock, preventing
+        // a login racing with deletion from restoring last_login_at.
+        User user = userRepository.findByIdAndAccountStatusForUpdate(
+                        principal.getUserId(),
+                        com.researchconnect.enums.AccountStatus.ACTIVE
+                )
                 .orElseThrow(
                         () -> LoginFlowException.authenticationFailed(null)
                 );
+
+        // Credentials may change after AuthenticationManager loads the
+        // principal. Reject a stale principal if the version has advanced.
+        if (user.getCredentialVersion() != principal.getCredentialVersion()) {
+            throw LoginFlowException.authenticationFailed(null);
+        }
 
         user.setLastLoginAt(Instant.now());
 
