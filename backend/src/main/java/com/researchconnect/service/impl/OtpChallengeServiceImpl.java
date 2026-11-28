@@ -297,6 +297,19 @@ public class OtpChallengeServiceImpl implements OtpChallengeService {
         Instant now = clock.instant();
 
         /*
+         * Password-reset challenge creation must use the same lock order
+         * as account pseudonymization: User row first, then OTP challenge.
+         * This prevents a reset challenge from being created for the former
+         * email after the account deletion transaction has scrubbed it.
+         */
+        if (purpose == OtpChallengePurpose.PASSWORD_RESET) {
+            userRepository.findByEmailAndAccountStatusForUpdate(
+                    email,
+                    AccountStatus.ACTIVE
+            ).orElseThrow(OtpFlowException::emailNotEligible);
+        }
+
+        /*
          * Only inspect active challenges belonging to
          * the same email AND purpose.
          *
@@ -588,22 +601,74 @@ public class OtpChallengeServiceImpl implements OtpChallengeService {
             if (preparedOtp.purpose()
                     == OtpChallengePurpose.SIGNUP) {
 
-                emailService.sendSignupOtp(
-                        preparedOtp.email(),
-                        preparedOtp.accountType(),
-                        preparedOtp.otp(),
-                        policy.getOtpLifetime()
-                );
+                /*
+                 * Lock and re-check the challenge before sending. Account
+                 * pseudonymization supersedes old challenges under the same
+                 * row lock, so an in-flight signup request cannot send a stale
+                 * OTP after its challenge email has been pseudonymized.
+                 */
+                transactionTemplate.executeWithoutResult(transactionStatus -> {
+                    EmailOtpChallenge lockedChallenge =
+                            challengeRepository.findByIdForUpdate(
+                                    preparedOtp.challengeId()
+                            ).orElseThrow(OtpFlowException::challengeNotFound);
+
+                    if (!preparedOtp.email().equals(lockedChallenge.getEmail())
+                            || lockedChallenge.getPurpose() != OtpChallengePurpose.SIGNUP
+                            || lockedChallenge.getStatus() != OtpChallengeStatus.PENDING
+                            || !lockedChallenge.getExpiresAt().isAfter(clock.instant())) {
+                        throw OtpFlowException.challengeNotFound();
+                    }
+
+                    emailService.sendSignupOtp(
+                            preparedOtp.email(),
+                            preparedOtp.accountType(),
+                            preparedOtp.otp(),
+                            policy.getOtpLifetime()
+                    );
+                });
 
             } else if (preparedOtp.purpose()
                     == OtpChallengePurpose.PASSWORD_RESET) {
 
-                emailService.sendPasswordResetOtp(
-                        preparedOtp.email(),
-                        preparedOtp.accountType(),
-                        preparedOtp.otp(),
-                        policy.getOtpLifetime()
-                );
+                /*
+                 * Hold the active User row lock until SMTP delivery completes.
+                 * Pseudonymization acquires the same User row first, then OTP
+                 * challenge rows. Therefore either the OTP email is sent before
+                 * deletion proceeds, or deletion wins and the email is not sent.
+                 * This avoids an in-flight password-reset request sending to a
+                 * former address after account deletion has committed.
+                 *
+                 * Trade-off: the database row lock is held during bounded SMTP
+                 * delivery. The mail client must retain its configured timeouts.
+                 */
+                transactionTemplate.executeWithoutResult(transactionStatus -> {
+                    userRepository.findByEmailAndAccountStatusForUpdate(
+                            preparedOtp.email(),
+                            AccountStatus.ACTIVE
+                    ).orElseThrow(OtpFlowException::emailNotEligible);
+
+                    EmailOtpChallenge lockedChallenge =
+                            challengeRepository.findByIdForUpdate(
+                                    preparedOtp.challengeId()
+                            ).orElseThrow(OtpFlowException::challengeNotFound);
+
+                    if (!preparedOtp.email().equals(lockedChallenge.getEmail())
+                            || lockedChallenge.getPurpose()
+                            != OtpChallengePurpose.PASSWORD_RESET
+                            || lockedChallenge.getStatus()
+                            != OtpChallengeStatus.PENDING
+                            || !lockedChallenge.getExpiresAt().isAfter(clock.instant())) {
+                        throw OtpFlowException.challengeNotFound();
+                    }
+
+                    emailService.sendPasswordResetOtp(
+                            preparedOtp.email(),
+                            preparedOtp.accountType(),
+                            preparedOtp.otp(),
+                            policy.getOtpLifetime()
+                    );
+                });
 
             } else {
 

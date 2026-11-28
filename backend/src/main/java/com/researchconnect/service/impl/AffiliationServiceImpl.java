@@ -12,6 +12,9 @@ import com.researchconnect.enums.VerificationStatus;
 import com.researchconnect.exceptions.ProfileFlowException;
 import com.researchconnect.repository.AffiliationRepository;
 import com.researchconnect.repository.VerificationRecordRepository;
+import com.researchconnect.repository.UserRepository;
+import com.researchconnect.enums.AccountStatus;
+import org.springframework.security.access.AccessDeniedException;
 import com.researchconnect.service.AffiliationService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -38,6 +41,9 @@ public class AffiliationServiceImpl
 
     @Autowired
     private VerificationRecordRepository verificationRecordRepository;
+
+    @Autowired
+    private UserRepository userRepository;
 
     @Autowired
     private AffiliationVerificationPolicyProperties verificationPolicyProperties;
@@ -72,6 +78,17 @@ public class AffiliationServiceImpl
             UUID affiliationId,
             AffiliationUpdateRequest request
     ) {
+
+        // Acquire the user lock before the affiliation lock. Account
+        // pseudonymization uses the same lock order to prevent concurrent
+        // affiliation edits from restoring personal data after deletion.
+        userRepository.findByIdAndAccountStatusForUpdate(
+                        authenticatedUserId,
+                        AccountStatus.ACTIVE
+                )
+                .orElseThrow(() -> new AccessDeniedException(
+                        "Only active accounts can update affiliations."
+                ));
 
         // Find only the authenticated user's current affiliation.
         // The database query also locks the selected record.

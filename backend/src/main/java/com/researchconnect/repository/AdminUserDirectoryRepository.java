@@ -43,6 +43,7 @@ public interface AdminUserDirectoryRepository
                      AND affiliation.affiliationType = :affiliationType
                      AND affiliation.isCurrent = true
                     WHERE selectedRole.role.code = :roleCode
+                      AND account.accountStatus <> com.researchconnect.enums.AccountStatus.DELETED
                       AND NOT EXISTS (
                           SELECT adminRole.user.id
                           FROM UserRole adminRole
@@ -77,6 +78,7 @@ public interface AdminUserDirectoryRepository
                      AND affiliation.affiliationType = :affiliationType
                      AND affiliation.isCurrent = true
                     WHERE selectedRole.role.code = :roleCode
+                      AND account.accountStatus <> com.researchconnect.enums.AccountStatus.DELETED
                       AND NOT EXISTS (
                           SELECT adminRole.user.id
                           FROM UserRole adminRole

@@ -156,6 +156,12 @@ public class AdminUserDirectoryServiceImpl
         User target = userRepository.findById(targetUserId)
                 .orElseThrow(() -> researcherAccountNotFound());
 
+        // Pseudonymized tombstones are available only through the dedicated
+        // lifecycle audit endpoint, not through ordinary researcher details.
+        if (target.getAccountStatus() == AccountStatus.DELETED) {
+            throw researcherAccountNotFound();
+        }
+
         List<UserRole> roleAssignments =
                 userRoleRepository.findAllByUser_Id(targetUserId);
 

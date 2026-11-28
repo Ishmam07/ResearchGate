@@ -62,10 +62,7 @@ public class ResearcherProfileServiceImpl
             ResearcherProfileRequest request
     ) {
 
-        User user = userRepository.findById(authenticatedUserId)
-                .orElseThrow(
-                        ProfileFlowException::userNotFound
-                );
+        User user = requireActiveUserForUpdate(authenticatedUserId);
 
         if (researcherProfileRepository.existsById(
                 authenticatedUserId
@@ -178,6 +175,8 @@ public class ResearcherProfileServiceImpl
             ResearcherProfileRequest request
     ) {
 
+        requireActiveUserForUpdate(authenticatedUserId);
+
         ResearcherProfile profile =
                 researcherProfileRepository
                         .findWithFocusAreasByUserId(authenticatedUserId)
@@ -287,6 +286,8 @@ public class ResearcherProfileServiceImpl
             ResearcherProfileAvailabilityRequest request
     ) {
 
+        requireActiveUserForUpdate(authenticatedUserId);
+
         // 1. FIND AUTHENTICATED USER'S PROFILE
 
         ResearcherProfile profile =
@@ -364,23 +365,12 @@ public class ResearcherProfileServiceImpl
             throw ProfileFlowException.invalidProfileInput();
         }
 
-        // 2. Load authenticated user.
+        // 2. Lock and verify the active account before modifying its profile.
+        // This uses the same users-row lock as account pseudonymization.
 
-        User user = userRepository.findById(authenticatedUserId)
-                .orElseThrow(
-                        ProfileFlowException::userNotFound
-                );
+        requireActiveUserForUpdate(authenticatedUserId);
 
-        // 3. Only active accounts can change visibility.
-
-        if (user.getAccountStatus() != AccountStatus.ACTIVE) {
-
-            throw new AccessDeniedException(
-                    "Only active accounts can change profile visibility."
-            );
-        }
-
-        // 4. Load only the authenticated user's profile.
+        // 3. Load only the authenticated user's profile.
 
         ResearcherProfile profile =
                 researcherProfileRepository.findById(authenticatedUserId)
@@ -421,6 +411,17 @@ public class ResearcherProfileServiceImpl
                 updatedProfile.getProfileVisibility(),
                 updatedProfile.getUpdatedAt()
         );
+    }
+
+    private User requireActiveUserForUpdate(UUID authenticatedUserId) {
+
+        return userRepository.findByIdAndAccountStatusForUpdate(
+                        authenticatedUserId,
+                        AccountStatus.ACTIVE
+                )
+                .orElseThrow(() -> new AccessDeniedException(
+                        "Only active accounts can modify researcher profile data."
+                ));
     }
 
     // ==========================================
