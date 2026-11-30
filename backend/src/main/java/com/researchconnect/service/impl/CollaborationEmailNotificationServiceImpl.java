@@ -168,7 +168,7 @@ public class CollaborationEmailNotificationServiceImpl
             String opportunityRoleName,
             String eventStatus
     ) {
-        if (recipient != null && recipient.getAccountStatus() == AccountStatus.DELETED) {
+        if (recipient != null && recipient.getAccountStatus() != AccountStatus.ACTIVE) {
             return;
         }
         if (recipient == null || actor == null
