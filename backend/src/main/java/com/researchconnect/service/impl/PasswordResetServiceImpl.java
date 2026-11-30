@@ -94,9 +94,42 @@ public class PasswordResetServiceImpl implements PasswordResetService {
         try {
 
             // ==========================================
-            // 3. LOCK AND VALIDATE RESET TOKEN
+            // 3. PRE-READ THE TOKEN OWNER WITHOUT A LOCK
             // ==========================================
 
+            // Account pseudonymization locks the user row before revoking
+            // authentication tokens. Resolve the owner first without locking
+            // the token, then acquire locks in the same user -> token order.
+            PasswordResetToken tokenPreview =
+                    passwordResetTokenRepository
+                            .findByTokenDigest(tokenDigest)
+                            .orElseThrow(
+                                    PasswordResetFlowException::
+                                            invalidOrUnavailableToken
+                            );
+
+            EmailOtpChallenge previewChallenge = tokenPreview.getChallenge();
+
+            if (previewChallenge == null
+                    || previewChallenge.getPurpose()
+                    != OtpChallengePurpose.PASSWORD_RESET
+                    || previewChallenge.getEmail() == null) {
+                throw PasswordResetFlowException.invalidOrUnavailableToken();
+            }
+
+            User user = userRepository
+                    .findByEmailAndAccountStatusForUpdate(
+                            previewChallenge.getEmail(),
+                            AccountStatus.ACTIVE
+                    )
+                    .orElseThrow(
+                            PasswordResetFlowException::
+                                    invalidOrUnavailableToken
+                    );
+
+            // Now lock and re-read the token after the account lock. If a
+            // deletion transaction won the race, it will have revoked this
+            // token and changed the challenge email before this query runs.
             PasswordResetToken resetToken =
                     passwordResetTokenRepository
                             .findByTokenDigestForUpdate(tokenDigest)
@@ -159,22 +192,15 @@ public class PasswordResetServiceImpl implements PasswordResetService {
             }
 
             // ==========================================
-            // 6. FIND ORIGINAL USER ACCOUNT
+            // 6. VERIFY THE LOCKED ACCOUNT STILL MATCHES
             // ==========================================
 
-            User user = userRepository
-                    .findByEmail(challenge.getEmail())
-                    .orElseThrow(
-                            PasswordResetFlowException::
-                                    invalidOrUnavailableToken
-                    );
-
-            // Do not reset suspended or inactive accounts.
-
-            if (user.getAccountStatus() != AccountStatus.ACTIVE) {
-
-                throw PasswordResetFlowException
-                        .invalidOrUnavailableToken();
+            // The User row is already locked and active. Confirm that the
+            // challenge still points to the exact same email after the token
+            // row is locked; deletion may have superseded it before our lock.
+            if (!user.getEmail().equals(challenge.getEmail())
+                    || user.getAccountStatus() != AccountStatus.ACTIVE) {
+                throw PasswordResetFlowException.invalidOrUnavailableToken();
             }
 
             // ==========================================

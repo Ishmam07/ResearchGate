@@ -22,9 +22,10 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     Optional<User> findByUsernameIgnoreCase(String username);
 
     /**
-     * Locks an active account before an opportunity-related mutation.
-     * This prevents operations from proceeding after the account becomes
-     * inactive.
+     * Locks an active account before a user-owned mutation. Account lifecycle
+     * deletion takes the same users-row lock first, so an in-flight profile,
+     * affiliation or document update completes before deletion or is rejected
+     * after the account becomes terminal.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
@@ -38,8 +39,22 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             @Param("accountStatus") AccountStatus accountStatus
     );
 
+    /** Locks a password-reset owner before the reset-token row is locked. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT account
+            FROM User account
+            WHERE account.email = :email
+              AND account.accountStatus = :accountStatus
+            """)
+    Optional<User> findByEmailAndAccountStatusForUpdate(
+            @Param("email") String email,
+            @Param("accountStatus") AccountStatus accountStatus
+    );
+
     @Query("""
             SELECT account.credentialVersion
+
             FROM User account
             WHERE account.id = :userId
             """)

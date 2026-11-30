@@ -62,9 +62,16 @@ class ResearcherProfileVisibilityServiceImplTest {
         profile.setUserId(userId);
         profile.setProfileVisibility(ProfileVisibility.PRIVATE);
 
-        // Every scenario first loads the authenticated user.
-        when(userRepository.findById(userId))
-                .thenReturn(Optional.of(user));
+    }
+
+    // The service now loads only ACTIVE accounts through a locked query.
+    // Stub it only in scenarios expected to pass the account-status guard.
+    private void stubActiveUserLookup() {
+
+        when(userRepository.findByIdAndAccountStatusForUpdate(
+                userId,
+                AccountStatus.ACTIVE
+        )).thenReturn(Optional.of(user));
     }
 
     // Configure profile loading only when a scenario needs it.
@@ -87,6 +94,7 @@ class ResearcherProfileVisibilityServiceImplTest {
     @Test
     void activeUserCanSetPrivateVisibility() {
 
+        stubActiveUserLookup();
         stubProfileLookup();
         stubProfileSave();
 
@@ -117,6 +125,7 @@ class ResearcherProfileVisibilityServiceImplTest {
     @Test
     void activeUserCanSetPublicVisibilityWithoutAffiliation() {
 
+        stubActiveUserLookup();
         stubProfileLookup();
         stubProfileSave();
 
@@ -140,6 +149,7 @@ class ResearcherProfileVisibilityServiceImplTest {
     @Test
     void activeUserCanSetCampusVisibilityWithVerifiedDiuAffiliation() {
 
+        stubActiveUserLookup();
         stubProfileLookup();
         stubProfileSave();
 
@@ -176,6 +186,7 @@ class ResearcherProfileVisibilityServiceImplTest {
     @Test
     void activeUserCannotSetCampusVisibilityWithoutVerifiedAffiliation() {
 
+        stubActiveUserLookup();
         stubProfileLookup();
 
         when(affiliationRepository.existsCurrentVerifiedAffiliation(

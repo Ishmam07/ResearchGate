@@ -44,6 +44,9 @@ public class User {
     @Column(name = "account_status", nullable = false, length = 20)
     private AccountStatus accountStatus = AccountStatus.ACTIVE;
 
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
     @Column(name = "email_verified_at", nullable = false)
     private Instant emailVerifiedAt;
 
