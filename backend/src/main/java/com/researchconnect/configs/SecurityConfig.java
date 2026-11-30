@@ -162,6 +162,23 @@ public class SecurityConfig {
                                 "/api/v1/researchers/**"
                         ).authenticated()
 
+                        // Research opportunity management is restricted
+                        // to authenticated Student and Faculty accounts.
+                        .requestMatchers(
+                                "/api/v1/opportunities",
+                                "/api/v1/opportunities/**"
+                        ).hasAnyRole("STUDENT", "FACULTY")
+
+                        // Applicant-owned application history and withdrawal.
+                        .requestMatchers(
+                                "/api/v1/opportunity-applications/**"
+                        ).hasAnyRole("STUDENT", "FACULTY")
+
+                        // Incoming and outgoing collaboration invitations.
+                        .requestMatchers(
+                                "/api/v1/opportunity-invitations/**"
+                        ).hasAnyRole("STUDENT", "FACULTY")
+
                         // Deny every endpoint not explicitly permitted.
 
                         .anyRequest().denyAll()

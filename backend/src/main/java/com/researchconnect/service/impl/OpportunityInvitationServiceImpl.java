@@ -1,0 +1,775 @@
+package com.researchconnect.service.impl;
+
+import com.researchconnect.dto.OpportunityDiscoveryResponse;
+import com.researchconnect.dto.OpportunityInvitationCreateRequest;
+import com.researchconnect.dto.OpportunityInvitationDecisionRequest;
+import com.researchconnect.dto.OpportunityInvitationPageResponse;
+import com.researchconnect.dto.OpportunityInvitationResponse;
+import com.researchconnect.entity.Affiliation;
+import com.researchconnect.entity.OpportunityApplication;
+import com.researchconnect.entity.OpportunityFocusArea;
+import com.researchconnect.entity.OpportunityInvitation;
+import com.researchconnect.entity.OpportunityRole;
+import com.researchconnect.entity.ResearchOpportunity;
+import com.researchconnect.entity.ResearcherProfile;
+import com.researchconnect.entity.User;
+import com.researchconnect.enums.AccountStatus;
+import com.researchconnect.enums.AffiliationType;
+import com.researchconnect.enums.AffiliationVerificationStatus;
+import com.researchconnect.enums.OpportunityApplicationStatus;
+import com.researchconnect.enums.OpportunityConfidentialityLevel;
+import com.researchconnect.enums.OpportunityInvitationStatus;
+import com.researchconnect.enums.OpportunityStatus;
+import com.researchconnect.enums.OpportunityVisibility;
+import com.researchconnect.enums.ProfileVisibility;
+import com.researchconnect.exceptions.ProfileFlowException;
+import com.researchconnect.repository.AffiliationRepository;
+import com.researchconnect.repository.OpportunityApplicationRepository;
+import com.researchconnect.repository.OpportunityFocusAreaRepository;
+import com.researchconnect.repository.OpportunityInvitationRepository;
+import com.researchconnect.repository.OpportunityRoleRepository;
+import com.researchconnect.repository.ResearchOpportunityRepository;
+import com.researchconnect.repository.ResearcherProfileRepository;
+import com.researchconnect.repository.UserRepository;
+import com.researchconnect.repository.UserRoleRepository;
+import com.researchconnect.service.CollaborationEmailNotificationService;
+import com.researchconnect.service.OpportunityInvitationService;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+@Service
+public class OpportunityInvitationServiceImpl
+        implements OpportunityInvitationService {
+
+    private static final String DIU_INSTITUTION_CODE = "DIU";
+    private static final int MAX_PAGE_SIZE = 50;
+
+    private static final List<OpportunityInvitationStatus> ACTIVE_INVITATION_STATUSES =
+            List.of(OpportunityInvitationStatus.PENDING, OpportunityInvitationStatus.ACCEPTED);
+
+    private static final List<OpportunityApplicationStatus> ACTIVE_APPLICATION_STATUSES =
+            List.of(
+                    OpportunityApplicationStatus.SUBMITTED,
+                    OpportunityApplicationStatus.UNDER_REVIEW,
+                    OpportunityApplicationStatus.ACCEPTED
+            );
+
+    private final UserRepository userRepository;
+    private final UserRoleRepository userRoleRepository;
+    private final AffiliationRepository affiliationRepository;
+    private final ResearchOpportunityRepository opportunityRepository;
+    private final OpportunityRoleRepository roleRepository;
+    private final OpportunityFocusAreaRepository focusAreaRepository;
+    private final OpportunityApplicationRepository applicationRepository;
+    private final OpportunityInvitationRepository invitationRepository;
+    private final ResearcherProfileRepository profileRepository;
+    private final CollaborationEmailNotificationService emailNotificationService;
+    private final Clock clock;
+
+    public OpportunityInvitationServiceImpl(
+            UserRepository userRepository,
+            UserRoleRepository userRoleRepository,
+            AffiliationRepository affiliationRepository,
+            ResearchOpportunityRepository opportunityRepository,
+            OpportunityRoleRepository roleRepository,
+            OpportunityFocusAreaRepository focusAreaRepository,
+            OpportunityApplicationRepository applicationRepository,
+            OpportunityInvitationRepository invitationRepository,
+            ResearcherProfileRepository profileRepository,
+            CollaborationEmailNotificationService emailNotificationService,
+            Clock clock
+    ) {
+        this.userRepository = userRepository;
+        this.userRoleRepository = userRoleRepository;
+        this.affiliationRepository = affiliationRepository;
+        this.opportunityRepository = opportunityRepository;
+        this.roleRepository = roleRepository;
+        this.focusAreaRepository = focusAreaRepository;
+        this.applicationRepository = applicationRepository;
+        this.invitationRepository = invitationRepository;
+        this.profileRepository = profileRepository;
+        this.emailNotificationService = emailNotificationService;
+        this.clock = clock;
+    }
+
+    @Override
+    @Transactional
+    public OpportunityInvitationResponse createInvitation(
+            UUID authenticatedInviterId,
+            UUID opportunityId,
+            OpportunityInvitationCreateRequest request
+    ) {
+        ResearchOpportunity preliminaryOpportunity = opportunityRepository
+                .findByIdAndCreator_Id(opportunityId, authenticatedInviterId)
+                .orElseThrow(this::opportunityNotFound);
+
+        UUID inviteeId = request.inviteeUserId();
+        if (authenticatedInviterId.equals(inviteeId)) {
+            throw conflict("An opportunity creator cannot invite themselves.");
+        }
+
+        lockActiveUsersInOrder(authenticatedInviterId, inviteeId);
+        validateResearcherRole(authenticatedInviterId);
+        validateResearcherRole(inviteeId);
+
+        Affiliation creatorAffiliation = requireEligibleAffiliationForUpdate(
+                authenticatedInviterId,
+                preliminaryOpportunity.getCreatorAffiliation().getId()
+        );
+        Affiliation inviteeAffiliation = requireEligibleAffiliationForUpdate(
+                inviteeId,
+                null
+        );
+        requireInviteeProfileDiscoverable(inviteeId);
+
+        ResearchOpportunity opportunity = opportunityRepository
+                .findOwnedByIdForUpdate(opportunityId, authenticatedInviterId)
+                .orElseThrow(this::opportunityNotFound);
+
+        if (!opportunity.getCreatorAffiliation().getId().equals(creatorAffiliation.getId())) {
+            throw new AccessDeniedException(
+                    "The opportunity's original affiliation is no longer current."
+            );
+        }
+        validateOpportunityOpenForInvitation(opportunity);
+
+        OpportunityRole role = roleRepository
+                .findOwnedByIdForUpdate(request.opportunityRoleId(), opportunityId)
+                .orElseThrow(() -> notFound("The selected opportunity role was not found."));
+        ensureRoleHasCapacity(role);
+
+        if (invitationRepository.existsByOpportunity_IdAndInvitee_IdAndStatusIn(
+                opportunityId,
+                inviteeId,
+                ACTIVE_INVITATION_STATUSES
+        )) {
+            throw conflict("This researcher already has a pending or accepted invitation for this opportunity.");
+        }
+
+        if (applicationRepository.existsByOpportunity_IdAndApplicant_IdAndStatusIn(
+                opportunityId,
+                inviteeId,
+                ACTIVE_APPLICATION_STATUSES
+        )) {
+            throw conflict("This researcher already has an active application for this opportunity.");
+        }
+
+        String message = normalizeOptionalMessage(request.invitationMessage());
+
+        OpportunityInvitation invitation = new OpportunityInvitation();
+        invitation.setOpportunity(opportunity);
+        invitation.setOpportunityRole(role);
+        invitation.setInviter(creatorAffiliation.getUser());
+        invitation.setInvitee(inviteeAffiliation.getUser());
+        invitation.setInviteeAffiliation(inviteeAffiliation);
+        invitation.setInvitationMessage(message);
+        invitation.setStatus(OpportunityInvitationStatus.PENDING);
+        invitation.setSentAt(clock.instant());
+
+        OpportunityInvitation saved = invitationRepository.saveAndFlush(invitation);
+        emailNotificationService.queueInvitationReceived(saved);
+
+        return toResponse(saved);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public OpportunityInvitationPageResponse getMyInvitations(
+            UUID authenticatedInviteeId,
+            OpportunityInvitationStatus status,
+            int page,
+            int size
+    ) {
+        requireEligibleResearcherForRead(authenticatedInviteeId);
+        Page<OpportunityInvitation> invitationPage = invitationRepository
+                .findIncomingInvitations(
+                        authenticatedInviteeId,
+                        status,
+                        createPageable(page, size)
+                );
+        return toPageResponse(invitationPage);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public OpportunityInvitationResponse getMyInvitation(
+            UUID authenticatedInviteeId,
+            UUID invitationId
+    ) {
+        requireEligibleResearcherForRead(authenticatedInviteeId);
+        OpportunityInvitation invitation = invitationRepository
+                .findByIdAndInvitee_Id(invitationId, authenticatedInviteeId)
+                .orElseThrow(this::invitationNotFound);
+        return toResponse(invitation);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public OpportunityInvitationPageResponse getOpportunityInvitations(
+            UUID authenticatedInviterId,
+            UUID opportunityId,
+            OpportunityInvitationStatus status,
+            int page,
+            int size
+    ) {
+        requireEligibleOpportunityOwnerForRead(authenticatedInviterId, opportunityId);
+        Page<OpportunityInvitation> invitationPage = invitationRepository
+                .findOpportunityInvitations(
+                        opportunityId,
+                        authenticatedInviterId,
+                        status,
+                        createPageable(page, size)
+                );
+        return toPageResponse(invitationPage);
+    }
+
+    @Override
+    @Transactional
+    public OpportunityInvitationResponse decideInvitation(
+            UUID authenticatedInviteeId,
+            UUID invitationId,
+            OpportunityInvitationDecisionRequest request
+    ) {
+        OpportunityInvitation preliminary = invitationRepository
+                .findByIdAndInvitee_Id(invitationId, authenticatedInviteeId)
+                .orElseThrow(this::invitationNotFound);
+
+        OpportunityInvitationStatus targetStatus = request.status();
+        if (targetStatus != OpportunityInvitationStatus.ACCEPTED
+                && targetStatus != OpportunityInvitationStatus.REJECTED) {
+            throw badRequest("An invitee may only ACCEPT or REJECT an invitation.");
+        }
+
+        UUID inviterId = preliminary.getInviter().getId();
+        if (targetStatus == OpportunityInvitationStatus.ACCEPTED) {
+            lockActiveUsersInOrder(authenticatedInviteeId, inviterId);
+            validateResearcherRole(inviterId);
+            validateResearcherRole(authenticatedInviteeId);
+        } else {
+            requireActiveUserForUpdate(authenticatedInviteeId);
+            validateResearcherRole(authenticatedInviteeId);
+        }
+
+        ResearchOpportunity opportunity = opportunityRepository
+                .findByIdForUpdate(preliminary.getOpportunity().getId())
+                .orElseThrow(this::opportunityNotFound);
+
+        if (!opportunity.getCreator().getId().equals(inviterId)) {
+            throw invitationNotFound();
+        }
+
+        OpportunityRole role = roleRepository
+                .findOwnedByIdForUpdate(
+                        preliminary.getOpportunityRole().getId(),
+                        opportunity.getId()
+                )
+                .orElseThrow(this::invitationNotFound);
+
+        OpportunityInvitation invitation = invitationRepository
+                .findByIdAndInviteeForUpdate(invitationId, authenticatedInviteeId)
+                .orElseThrow(this::invitationNotFound);
+
+        if (invitation.getStatus() == targetStatus) {
+            return toResponse(invitation);
+        }
+        if (invitation.getStatus() != OpportunityInvitationStatus.PENDING) {
+            throw conflict("Only a pending invitation can be accepted or rejected.");
+        }
+
+        if (targetStatus == OpportunityInvitationStatus.ACCEPTED) {
+            Affiliation inviterAffiliation = requireEligibleAffiliationForUpdate(
+                    inviterId,
+                    opportunity.getCreatorAffiliation().getId()
+            );
+            if (!opportunity.getCreatorAffiliation().getId().equals(inviterAffiliation.getId())) {
+                throw new AccessDeniedException(
+                        "The opportunity creator's original DIU affiliation is no longer current."
+                );
+            }
+
+            requireEligibleAffiliationForUpdate(
+                    authenticatedInviteeId,
+                    invitation.getInviteeAffiliation().getId()
+            );
+            validateOpportunityOpenForInvitation(opportunity);
+            ensureRoleHasCapacity(role);
+
+            role.setFilledOpenings(role.getFilledOpenings() + 1);
+            updateOpportunityFilledStatus(opportunity);
+        }
+
+        invitation.setStatus(targetStatus);
+        invitation.setRespondedAt(clock.instant());
+        OpportunityInvitation saved = invitationRepository.saveAndFlush(invitation);
+        emailNotificationService.queueInvitationDecision(saved);
+
+        return toResponse(saved);
+    }
+
+    @Override
+    @Transactional
+    public OpportunityInvitationResponse cancelInvitation(
+            UUID authenticatedInviterId,
+            UUID opportunityId,
+            UUID invitationId
+    ) {
+        ResearchOpportunity preliminaryOpportunity = opportunityRepository
+                .findByIdAndCreator_Id(opportunityId, authenticatedInviterId)
+                .orElseThrow(this::opportunityNotFound);
+
+        requireActiveUserForUpdate(authenticatedInviterId);
+        validateResearcherRole(authenticatedInviterId);
+
+        Affiliation creatorAffiliation = requireEligibleAffiliationForUpdate(
+                authenticatedInviterId,
+                preliminaryOpportunity.getCreatorAffiliation().getId()
+        );
+
+        ResearchOpportunity opportunity = opportunityRepository
+                .findOwnedByIdForUpdate(opportunityId, authenticatedInviterId)
+                .orElseThrow(this::opportunityNotFound);
+        if (!opportunity.getCreatorAffiliation().getId().equals(creatorAffiliation.getId())) {
+            throw new AccessDeniedException(
+                    "The opportunity's original affiliation is no longer current."
+            );
+        }
+
+        OpportunityInvitation invitation = invitationRepository
+                .findByIdAndOwnerForUpdate(invitationId, opportunityId, authenticatedInviterId)
+                .orElseThrow(this::invitationNotFound);
+        if (invitation.getStatus() != OpportunityInvitationStatus.PENDING) {
+            throw conflict("Only a pending invitation can be cancelled.");
+        }
+
+        invitation.setStatus(OpportunityInvitationStatus.CANCELLED);
+        invitation.setRespondedAt(clock.instant());
+        OpportunityInvitation saved = invitationRepository.saveAndFlush(invitation);
+        emailNotificationService.queueInvitationCancelled(saved);
+        return toResponse(saved);
+    }
+
+    private void requireInviteeProfileDiscoverable(UUID inviteeId) {
+        ResearcherProfile profile = profileRepository.findById(inviteeId)
+                .orElseThrow(() -> new AccessDeniedException(
+                        "The selected researcher does not have a discoverable profile."
+                ));
+        if (profile.getProfileVisibility() == ProfileVisibility.PRIVATE) {
+            throw new AccessDeniedException(
+                    "A researcher with a private profile cannot be directly invited through discovery."
+            );
+        }
+    }
+
+    private Affiliation requireEligibleAffiliationForUpdate(
+            UUID userId,
+            UUID requestedAffiliationId
+    ) {
+        List<Affiliation> affiliations = affiliationRepository.findAllByUserIdForUpdate(userId);
+        for (Affiliation affiliation : affiliations) {
+            if (requestedAffiliationId != null
+                    && !requestedAffiliationId.equals(affiliation.getId())) {
+                continue;
+            }
+            if (!affiliation.isCurrent()
+                    || !DIU_INSTITUTION_CODE.equals(affiliation.getInstitutionCode())
+                    || affiliation.getVerificationStatus() != AffiliationVerificationStatus.VERIFIED
+                    || affiliation.getVerifiedAt() == null
+                    || affiliation.getVerifiedBy() == null) {
+                continue;
+            }
+            validateAffiliationTypeMatchesRole(userId, affiliation);
+            boolean verified = affiliationRepository.existsCurrentVerifiedAffiliationById(
+                    affiliation.getId(),
+                    userId,
+                    DIU_INSTITUTION_CODE,
+                    AffiliationVerificationStatus.VERIFIED
+            );
+            if (verified) {
+                return affiliation;
+            }
+        }
+        throw new AccessDeniedException(
+                "A current Admin-verified DIU Student or Faculty affiliation is required."
+        );
+    }
+
+    private void validateAffiliationTypeMatchesRole(UUID userId, Affiliation affiliation) {
+        boolean matches =
+                (affiliation.getAffiliationType() == AffiliationType.STUDENT
+                        && userRoleRepository.existsByUser_IdAndRole_Code(userId, "STUDENT"))
+                || (affiliation.getAffiliationType() == AffiliationType.FACULTY
+                        && userRoleRepository.existsByUser_IdAndRole_Code(userId, "FACULTY"));
+        if (!matches) {
+            throw new AccessDeniedException(
+                    "The verified affiliation type does not match the researcher's account role."
+            );
+        }
+    }
+
+    private void validateResearcherRole(UUID userId) {
+        if (userRoleRepository.existsByUser_IdAndRole_Code(userId, "ADMIN")) {
+            throw new AccessDeniedException(
+                    "Administrator accounts cannot create, receive or manage collaboration invitations."
+            );
+        }
+        boolean student = userRoleRepository.existsByUser_IdAndRole_Code(userId, "STUDENT");
+        boolean faculty = userRoleRepository.existsByUser_IdAndRole_Code(userId, "FACULTY");
+        if (!student && !faculty) {
+            throw new AccessDeniedException("Only Student and Faculty accounts can use collaboration invitations.");
+        }
+    }
+
+    private User requireActiveUserForUpdate(UUID userId) {
+        return userRepository.findByIdAndAccountStatusForUpdate(userId, AccountStatus.ACTIVE)
+                .orElseThrow(() -> new AccessDeniedException(
+                        "An active Student or Faculty account is required."
+                ));
+    }
+
+    private void lockActiveUsersInOrder(UUID firstUserId, UUID secondUserId) {
+        List<UUID> userIds = new ArrayList<>(List.of(firstUserId, secondUserId));
+        userIds = userIds.stream()
+                .distinct()
+                .sorted(Comparator.comparing(UUID::toString))
+                .toList();
+        for (UUID userId : userIds) {
+            requireActiveUserForUpdate(userId);
+        }
+    }
+
+    private void requireEligibleResearcherForRead(UUID userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(ProfileFlowException::userNotFound);
+        if (user.getAccountStatus() != AccountStatus.ACTIVE) {
+            throw new AccessDeniedException("Only active accounts can access invitations.");
+        }
+        validateResearcherRole(userId);
+        if (!affiliationRepository.existsCurrentVerifiedAffiliation(
+                userId,
+                DIU_INSTITUTION_CODE,
+                AffiliationVerificationStatus.VERIFIED
+        )) {
+            throw new AccessDeniedException("A current Admin-verified DIU affiliation is required.");
+        }
+    }
+
+    private void requireEligibleOpportunityOwnerForRead(UUID ownerId, UUID opportunityId) {
+        ResearchOpportunity opportunity = opportunityRepository
+                .findByIdAndCreator_Id(opportunityId, ownerId)
+                .orElseThrow(this::opportunityNotFound);
+        User owner = userRepository.findById(ownerId)
+                .orElseThrow(ProfileFlowException::userNotFound);
+        if (owner.getAccountStatus() != AccountStatus.ACTIVE) {
+            throw new AccessDeniedException("Only active accounts can manage invitations.");
+        }
+        validateResearcherRole(ownerId);
+        Affiliation creatorAffiliation = affiliationRepository
+                .findById(opportunity.getCreatorAffiliation().getId())
+                .orElseThrow(this::opportunityNotFound);
+        if (!creatorAffiliation.getUser().getId().equals(ownerId)
+                || !creatorAffiliation.isCurrent()
+                || !affiliationRepository.existsCurrentVerifiedAffiliationById(
+                        creatorAffiliation.getId(),
+                        ownerId,
+                        DIU_INSTITUTION_CODE,
+                        AffiliationVerificationStatus.VERIFIED
+                )) {
+            throw new AccessDeniedException(
+                    "The opportunity's original current Admin-verified DIU affiliation is required."
+            );
+        }
+    }
+
+    private void validateOpportunityOpenForInvitation(ResearchOpportunity opportunity) {
+        if (opportunity.getStatus() != OpportunityStatus.OPEN) {
+            throw conflict("Only OPEN opportunities can receive invitations.");
+        }
+        Instant deadline = opportunity.getApplicationDeadlineAt();
+        if (deadline == null || !deadline.isAfter(clock.instant())) {
+            throw conflict("The opportunity's application deadline has passed.");
+        }
+        // Unlike public applications, direct invitations may explicitly share
+        // a PRIVATE/CONFIDENTIAL/RESTRICTED opportunity with this invitee.
+        if (opportunity.getVisibility() == null
+                || opportunity.getConfidentialityLevel() == null) {
+            throw conflict("The opportunity's visibility policy is incomplete.");
+        }
+    }
+
+    private void ensureRoleHasCapacity(OpportunityRole role) {
+        if (role.getFilledOpenings() >= role.getOpeningsTotal()) {
+            throw conflict("The selected opportunity role has no remaining openings.");
+        }
+    }
+
+    private void updateOpportunityFilledStatus(ResearchOpportunity opportunity) {
+        List<OpportunityRole> roles = roleRepository
+                .findAllByOpportunity_IdOrderByDisplayOrderAscIdAsc(opportunity.getId());
+        boolean everyRoleFilled = !roles.isEmpty()
+                && roles.stream().allMatch(role -> role.getFilledOpenings() >= role.getOpeningsTotal());
+        if (everyRoleFilled) {
+            opportunity.setStatus(OpportunityStatus.FILLED);
+        }
+    }
+
+    private Pageable createPageable(int page, int size) {
+        if (page < 0) {
+            throw badRequest("Page must be zero or greater.");
+        }
+        if (size < 1 || size > MAX_PAGE_SIZE) {
+            throw badRequest("Page size must be between 1 and " + MAX_PAGE_SIZE + ".");
+        }
+        return PageRequest.of(
+                page,
+                size,
+                Sort.by(Sort.Order.desc("sentAt"), Sort.Order.desc("id"))
+        );
+    }
+
+    private OpportunityInvitationPageResponse toPageResponse(Page<OpportunityInvitation> page) {
+        List<OpportunityInvitation> content = page.getContent();
+        if (content.isEmpty()) {
+            return new OpportunityInvitationPageResponse(
+                    List.of(), page.getNumber(), page.getSize(),
+                    page.getTotalElements(), page.getTotalPages(),
+                    page.isFirst(), page.isLast()
+            );
+        }
+
+        List<UUID> opportunityIds = content.stream()
+                .map(invitation -> invitation.getOpportunity().getId())
+                .distinct()
+                .toList();
+        List<UUID> userIds = content.stream()
+                .flatMap(invitation -> java.util.stream.Stream.of(
+                        invitation.getInviter().getId(), invitation.getInvitee().getId()
+                ))
+                .distinct()
+                .toList();
+
+        Map<UUID, List<OpportunityRole>> rolesByOpportunity = roleRepository
+                .findAllForOpportunities(opportunityIds)
+                .stream()
+                .collect(Collectors.groupingBy(
+                        role -> role.getOpportunity().getId(),
+                        HashMap::new,
+                        Collectors.toList()
+                ));
+        Map<UUID, List<OpportunityFocusArea>> focusByOpportunity = focusAreaRepository
+                .findAllForOpportunities(opportunityIds)
+                .stream()
+                .collect(Collectors.groupingBy(
+                        focus -> focus.getOpportunity().getId(),
+                        HashMap::new,
+                        Collectors.toList()
+                ));
+        Map<UUID, ResearcherProfile> profilesByUser = profileRepository
+                .findAllByUserIdIn(userIds)
+                .stream()
+                .collect(Collectors.toMap(
+                        ResearcherProfile::getUserId,
+                        profile -> profile,
+                        (first, ignored) -> first,
+                        HashMap::new
+                ));
+
+        List<OpportunityInvitationResponse> responses = content.stream()
+                .map(invitation -> toResponse(
+                        invitation,
+                        profilesByUser,
+                        rolesByOpportunity.getOrDefault(
+                                invitation.getOpportunity().getId(), List.of()
+                        ),
+                        focusByOpportunity.getOrDefault(
+                                invitation.getOpportunity().getId(), List.of()
+                        )
+                ))
+                .toList();
+
+        return new OpportunityInvitationPageResponse(
+                responses,
+                page.getNumber(),
+                page.getSize(),
+                page.getTotalElements(),
+                page.getTotalPages(),
+                page.isFirst(),
+                page.isLast()
+        );
+    }
+
+    private OpportunityInvitationResponse toResponse(OpportunityInvitation invitation) {
+        UUID opportunityId = invitation.getOpportunity().getId();
+        List<OpportunityRole> roles = roleRepository
+                .findAllByOpportunity_IdOrderByDisplayOrderAscIdAsc(opportunityId);
+        List<OpportunityFocusArea> focusAreas = focusAreaRepository
+                .findAllByOpportunity_IdOrderByDisplayOrderAscIdAsc(opportunityId);
+        List<UUID> participantIds = List.of(
+                invitation.getInviter().getId(),
+                invitation.getInvitee().getId()
+        );
+        Map<UUID, ResearcherProfile> profiles = profileRepository
+                .findAllByUserIdIn(participantIds)
+                .stream()
+                .collect(Collectors.toMap(
+                        ResearcherProfile::getUserId,
+                        profile -> profile,
+                        (first, ignored) -> first,
+                        HashMap::new
+                ));
+        return toResponse(invitation, profiles, roles, focusAreas);
+    }
+
+    private OpportunityInvitationResponse toResponse(
+            OpportunityInvitation invitation,
+            Map<UUID, ResearcherProfile> profiles,
+            List<OpportunityRole> roles,
+            List<OpportunityFocusArea> focusAreas
+    ) {
+        User inviter = invitation.getInviter();
+        User invitee = invitation.getInvitee();
+        ResearchOpportunity opportunity = invitation.getOpportunity();
+        Affiliation creatorAffiliation = opportunity.getCreatorAffiliation();
+
+        List<OpportunityDiscoveryResponse.RequirementItem> allRequirements =
+                focusAreas.stream()
+                        .map(this::toRequirementItem)
+                        .toList();
+
+        List<OpportunityDiscoveryResponse.RoleItem> roleItems = roles.stream()
+                .map(role -> new OpportunityDiscoveryResponse.RoleItem(
+                        role.getId(),
+                        role.getRoleName(),
+                        role.getDescription(),
+                        role.getResponsibilities(),
+                        role.getOpeningsTotal(),
+                        role.getFilledOpenings(),
+                        role.getDisplayOrder(),
+                        focusAreas.stream()
+                                .filter(focus -> focus.getOpportunityRole() != null
+                                        && focus.getOpportunityRole().getId().equals(role.getId()))
+                                .map(this::toRequirementItem)
+                                .toList()
+                ))
+                .toList();
+
+        ResearcherProfile creatorProfile = profiles.get(inviter.getId());
+        String creatorDisplayName = displayName(creatorProfile, inviter);
+        OpportunityInvitationResponse.OpportunityDetails details =
+                new OpportunityInvitationResponse.OpportunityDetails(
+                        opportunity.getId(),
+                        opportunity.getTitle(),
+                        opportunity.getSummary(),
+                        opportunity.getAbstractText(),
+                        opportunity.getProblemStatement(),
+                        opportunity.getResearchArea(),
+                        opportunity.getProjectStage(),
+                        opportunity.getExpectedTasks(),
+                        opportunity.getExpectedDeliverables(),
+                        opportunity.getExpectedCommitmentHoursPerWeek(),
+                        opportunity.getDurationWeeks(),
+                        opportunity.getExpectedStartDate(),
+                        opportunity.getApplicationDeadlineAt(),
+                        opportunity.getCreditExpectations(),
+                        opportunity.getDataAccessRestrictions(),
+                        opportunity.getConfidentialityLevel(),
+                        opportunity.getVisibility(),
+                        opportunity.getStatus(),
+                        opportunity.getPublishedAt(),
+                        inviter.getUsername(),
+                        creatorDisplayName,
+                        creatorAffiliation.getDepartmentName(),
+                        creatorAffiliation.getProgramName(),
+                        allRequirements,
+                        roleItems
+                );
+
+        return new OpportunityInvitationResponse(
+                invitation.getId(),
+                invitation.getStatus(),
+                invitation.getInvitationMessage(),
+                invitation.getSentAt(),
+                invitation.getRespondedAt(),
+                inviter.getId(),
+                inviter.getUsername(),
+                creatorDisplayName,
+                invitee.getId(),
+                invitee.getUsername(),
+                displayName(profiles.get(invitee.getId()), invitee),
+                invitation.getOpportunityRole().getId(),
+                invitation.getOpportunityRole().getRoleName(),
+                details
+        );
+    }
+
+    private OpportunityDiscoveryResponse.RequirementItem toRequirementItem(
+            OpportunityFocusArea focusArea
+    ) {
+        return new OpportunityDiscoveryResponse.RequirementItem(
+                focusArea.getId(),
+                focusArea.getOpportunityRole() == null
+                        ? null
+                        : focusArea.getOpportunityRole().getId(),
+                focusArea.getRequirementType(),
+                focusArea.getName(),
+                focusArea.getDisplayOrder()
+        );
+    }
+
+    private String displayName(ResearcherProfile profile, User user) {
+        if (profile == null) {
+            return user.getUsername();
+        }
+        if (profile.getProfileVisibility() == ProfileVisibility.PRIVATE) {
+            return "Private researcher";
+        }
+        return profile.getDisplayName();
+    }
+
+    private String normalizeOptionalMessage(String message) {
+        if (message == null || message.isBlank()) {
+            return null;
+        }
+        String normalized = message.trim();
+        if (normalized.length() > 1500) {
+            throw badRequest("Invitation message cannot exceed 1500 characters.");
+        }
+        return normalized;
+    }
+
+    private ResponseStatusException badRequest(String message) {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
+    }
+
+    private ResponseStatusException conflict(String message) {
+        return new ResponseStatusException(HttpStatus.CONFLICT, message);
+    }
+
+    private ResponseStatusException notFound(String message) {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, message);
+    }
+
+    private ResponseStatusException opportunityNotFound() {
+        return notFound("Research opportunity not found.");
+    }
+
+    private ResponseStatusException invitationNotFound() {
+        return notFound("Opportunity invitation not found.");
+    }
+}
