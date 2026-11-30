@@ -1,0 +1,544 @@
+/*
+ * Research Gate — kinetic desktop admin/workspace sidebar.
+ * This layer intentionally overrides the older fixed-width/margin layout so the
+ * sidebar and workspace animate together through one interpolated CSS Grid track.
+ * The collapsed state is a detached rounded rail, not a narrow full-height strip.
+ */
+@media (min-width: 901px) {
+  .app-root {
+    --rg-sidebar-expanded-width: 260px;
+    --rg-sidebar-collapsed-width: 84px;
+    --rg-sidebar-layout-width: var(--rg-sidebar-expanded-width);
+    --rg-sidebar-panel-width: var(--rg-sidebar-expanded-width);
+    display: grid !important;
+    grid-template-columns: var(--rg-sidebar-layout-width) minmax(0, 1fr) !important;
+    grid-template-rows: minmax(100vh, auto);
+    align-items: stretch;
+    min-width: 0;
+    transition: grid-template-columns 640ms cubic-bezier(.65, 0, .35, 1) !important;
+    will-change: grid-template-columns;
+  }
+
+  .app-root.sidebar-is-collapsed {
+    --rg-sidebar-layout-width: 108px;
+    --rg-sidebar-panel-width: var(--rg-sidebar-collapsed-width);
+  }
+
+  /* The backdrop is only used by the mobile drawer and must not become a grid cell. */
+  .app-root > .sidebar-backdrop { display: none !important; }
+
+  .app-root > .sidebar {
+    position: sticky !important;
+    inset: 0 auto auto auto !important;
+    grid-column: 1;
+    grid-row: 1;
+    align-self: start;
+    width: var(--rg-sidebar-panel-width) !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: 100dvh !important;
+    margin: 0 !important;
+    padding: 19px 13px 13px !important;
+    overflow: hidden !important;
+    border: 1px solid var(--line) !important;
+    border-right: 1px solid var(--line) !important;
+    border-radius: 0 24px 24px 0 !important;
+    background: var(--surface) !important;
+    box-shadow: 0 12px 34px rgba(0, 0, 0, .08) !important;
+    transform: none !important;
+    transition:
+      width 640ms cubic-bezier(.65, 0, .35, 1),
+      height 640ms cubic-bezier(.65, 0, .35, 1),
+      margin 640ms cubic-bezier(.65, 0, .35, 1),
+      padding 560ms cubic-bezier(.65, 0, .35, 1),
+      border-radius 640ms cubic-bezier(.65, 0, .35, 1),
+      box-shadow 420ms ease,
+      background-color 260ms ease,
+      border-color 260ms ease !important;
+    will-change: width, height, margin, border-radius;
+    z-index: 30;
+  }
+
+  .app-root > .sidebar.is-collapsed {
+    width: var(--rg-sidebar-collapsed-width) !important;
+    height: calc(100dvh - 24px) !important;
+    margin: 12px !important;
+    padding: 15px 9px 12px !important;
+    border-radius: 26px !important;
+    border: 1px solid var(--line-strong) !important;
+    box-shadow:
+      0 18px 48px rgba(0, 0, 0, .17),
+      0 3px 10px rgba(0, 0, 0, .07) !important;
+  }
+
+  .app-root > .app-main {
+    grid-column: 2;
+    grid-row: 1;
+    width: auto !important;
+    min-width: 0 !important;
+    min-height: 100vh;
+    margin-left: 0 !important;
+    transition: none !important;
+    transform: none !important;
+  }
+
+  /* Keep every child mounted and animate it; never use display:none for desktop collapse. */
+  .app-root > .sidebar .sidebar-brand-row {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+    min-height: 45px;
+    padding: 0 0 17px !important;
+    margin: 0 0 2px !important;
+    transition: gap 560ms cubic-bezier(.65, 0, .35, 1), padding 560ms cubic-bezier(.65, 0, .35, 1);
+  }
+
+  .app-root > .sidebar .sidebar-brand {
+    display: flex !important;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    width: auto;
+    min-width: 0;
+    height: 42px;
+    padding: 0 !important;
+    margin: 0;
+    overflow: hidden;
+    transition: flex-basis 560ms cubic-bezier(.65, 0, .35, 1), width 560ms cubic-bezier(.65, 0, .35, 1), gap 560ms cubic-bezier(.65, 0, .35, 1);
+  }
+
+  .app-root > .sidebar .sidebar-brand .brand-mark {
+    flex: 0 0 39px;
+    width: 39px;
+    height: 39px;
+    transition: width 560ms cubic-bezier(.65, 0, .35, 1), height 560ms cubic-bezier(.65, 0, .35, 1), flex-basis 560ms cubic-bezier(.65, 0, .35, 1), border-radius 560ms ease;
+  }
+
+  .app-root > .sidebar .sidebar-brand > span:last-child {
+    display: flex !important;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+    width: auto;
+    max-width: 210px;
+    max-height: 48px;
+    overflow: hidden;
+    opacity: 1;
+    transform: translateX(0);
+    pointer-events: auto;
+    transition: max-width 520ms cubic-bezier(.65, 0, .35, 1), max-height 420ms ease, opacity 300ms ease, transform 520ms cubic-bezier(.65, 0, .35, 1);
+  }
+
+  .app-root > .sidebar .sidebar-collapse-toggle {
+    display: grid !important;
+    flex: 0 0 32px;
+    place-items: center;
+    width: 32px;
+    min-width: 32px;
+    height: 32px;
+    padding: 0;
+    margin: 0;
+    overflow: hidden;
+    border-radius: 10px;
+    transition: flex-basis 560ms cubic-bezier(.65, 0, .35, 1), width 560ms cubic-bezier(.65, 0, .35, 1), min-width 560ms cubic-bezier(.65, 0, .35, 1), height 560ms cubic-bezier(.65, 0, .35, 1), border-radius 560ms ease, color 220ms ease, background-color 220ms ease, border-color 220ms ease;
+  }
+  .app-root > .sidebar .sidebar-collapse-toggle > svg {
+    transform: rotate(0deg);
+    transition: transform 560ms cubic-bezier(.65, 0, .35, 1);
+  }
+
+  .app-root > .sidebar .workspace-chip {
+    display: flex !important;
+    justify-content: flex-start;
+    width: calc(100% - 4px);
+    min-width: 0;
+    min-height: 40px;
+    gap: 8px;
+    padding: 10px 11px;
+    margin: 0 2px 16px;
+    overflow: hidden;
+    transition: width 560ms cubic-bezier(.65, 0, .35, 1), min-height 480ms ease, gap 560ms cubic-bezier(.65, 0, .35, 1), padding 560ms cubic-bezier(.65, 0, .35, 1), margin 560ms cubic-bezier(.65, 0, .35, 1), border-radius 480ms ease, border-color 240ms ease, background-color 240ms ease;
+  }
+  .app-root > .sidebar .workspace-chip > span:nth-child(2),
+  .app-root > .sidebar .workspace-chip > svg {
+    display: inline-flex !important;
+    flex: 0 1 auto;
+    min-width: 0;
+    width: auto;
+    max-width: 220px;
+    max-height: 28px;
+    overflow: hidden;
+    opacity: 1;
+    transform: translateX(0);
+    transition: max-width 500ms cubic-bezier(.65, 0, .35, 1), max-height 420ms ease, opacity 280ms ease, transform 500ms cubic-bezier(.65, 0, .35, 1);
+  }
+
+  .app-root > .sidebar .sidebar-scroll {
+    display: block;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+
+  .app-root > .sidebar .nav-label {
+    display: block !important;
+    max-width: 220px;
+    max-height: 28px;
+    width: auto;
+    overflow: hidden;
+    padding: 3px 11px 8px;
+    margin: 0;
+    line-height: 1.25;
+    opacity: 1;
+    transform: translateX(0);
+    transition: max-width 500ms cubic-bezier(.65, 0, .35, 1), max-height 420ms ease, padding 420ms ease, margin 420ms ease, opacity 280ms ease, transform 500ms cubic-bezier(.65, 0, .35, 1);
+  }
+
+  .app-root > .sidebar .nav-group {
+    width: 100%;
+    padding-bottom: 12px;
+    margin-bottom: 9px;
+    transition: padding 500ms cubic-bezier(.65, 0, .35, 1), margin 500ms cubic-bezier(.65, 0, .35, 1);
+  }
+
+  .app-root > .sidebar .nav-item {
+    display: flex !important;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 11px;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    margin: 3px 0;
+    padding: 10px 12px;
+    overflow: hidden;
+    transition: width 560ms cubic-bezier(.65, 0, .35, 1), min-height 480ms ease, padding 560ms cubic-bezier(.65, 0, .35, 1), margin 500ms cubic-bezier(.65, 0, .35, 1), gap 560ms cubic-bezier(.65, 0, .35, 1), border-radius 500ms ease, color 220ms ease, background-color 220ms ease, transform 300ms ease;
+  }
+  .app-root > .sidebar .nav-item > svg {
+    display: block;
+    flex: 0 0 20px;
+    width: 20px;
+    height: 20px;
+    transform: scale(1);
+    transition: flex-basis 520ms cubic-bezier(.65, 0, .35, 1), width 520ms cubic-bezier(.65, 0, .35, 1), height 520ms cubic-bezier(.65, 0, .35, 1), transform 500ms cubic-bezier(.65, 0, .35, 1), color 220ms ease;
+  }
+  .app-root > .sidebar .nav-item > .nav-item-label {
+    display: block !important;
+    flex: 1 1 auto;
+    min-width: 0;
+    width: auto;
+    max-width: 230px;
+    max-height: 34px;
+    overflow: hidden;
+    white-space: nowrap;
+    opacity: 1;
+    transform: translateX(0);
+    pointer-events: auto;
+    transition: flex-basis 500ms cubic-bezier(.65, 0, .35, 1), max-width 500ms cubic-bezier(.65, 0, .35, 1), max-height 420ms ease, opacity 280ms ease, transform 500ms cubic-bezier(.65, 0, .35, 1);
+  }
+  .app-root > .sidebar .nav-count {
+    flex: 0 0 auto;
+    max-width: 56px;
+    opacity: 1;
+    transform: scale(1);
+    transition: max-width 440ms ease, opacity 240ms ease, transform 360ms ease;
+  }
+
+  .app-root > .sidebar .sidebar-tip {
+    display: block !important;
+    max-height: 250px;
+    overflow: hidden;
+    opacity: 1;
+    padding: 14px 12px;
+    margin: 5px 3px 14px;
+    border-width: 1px;
+    transition: max-height 460ms ease, opacity 280ms ease, padding 460ms ease, margin 460ms ease, border-width 460ms ease;
+  }
+
+  .app-root > .sidebar .sidebar-bottom {
+    display: flex !important;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding-top: 10px;
+    transition: padding 460ms ease, gap 460ms ease;
+  }
+  .app-root > .sidebar .sidebar-user {
+    display: flex !important;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 9px;
+    min-width: 0;
+    padding: 4px 5px 12px;
+    transition: padding 460ms ease, gap 460ms ease;
+  }
+  .app-root > .sidebar .sidebar-user > div {
+    display: flex !important;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+    width: auto;
+    max-width: 210px;
+    max-height: 42px;
+    overflow: hidden;
+    opacity: 1;
+    transform: translateX(0);
+    transition: max-width 500ms cubic-bezier(.65, 0, .35, 1), max-height 420ms ease, opacity 280ms ease, transform 500ms cubic-bezier(.65, 0, .35, 1);
+  }
+  .app-root > .sidebar .sidebar-user > .icon-button {
+    flex: 0 0 30px;
+    width: 30px;
+    min-width: 30px;
+    height: 30px;
+    opacity: 1;
+    transform: scale(1);
+    pointer-events: auto;
+    transition: flex-basis 460ms ease, width 460ms ease, min-width 460ms ease, height 460ms ease, padding 460ms ease, opacity 260ms ease, transform 380ms ease;
+  }
+  .app-root > .sidebar .sign-out-button {
+    display: flex !important;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 9px;
+    overflow: hidden;
+    transition: width 500ms cubic-bezier(.65, 0, .35, 1), min-height 460ms ease, padding 500ms cubic-bezier(.65, 0, .35, 1), margin 500ms cubic-bezier(.65, 0, .35, 1), gap 440ms ease, border-radius 440ms ease, color 220ms ease, background-color 220ms ease;
+  }
+  .app-root > .sidebar .sign-out-button > span {
+    display: block !important;
+    flex: 0 1 auto;
+    max-width: 120px;
+    max-height: 24px;
+    overflow: hidden;
+    opacity: 1;
+    transform: translateX(0);
+    transition: max-width 440ms ease, max-height 360ms ease, opacity 260ms ease, transform 440ms cubic-bezier(.65, 0, .35, 1);
+  }
+
+  /* Detached rounded-rectangle icon rail. All geometry is numeric and interpolates. */
+  .app-root > .sidebar.is-collapsed .sidebar-brand-row {
+    justify-content: space-between;
+    gap: 4px;
+    padding-bottom: 15px !important;
+  }
+  .app-root > .sidebar.is-collapsed .sidebar-brand {
+    flex: 0 0 32px;
+    width: 32px;
+    height: 36px;
+    justify-content: center;
+    gap: 0;
+  }
+  .app-root > .sidebar.is-collapsed .sidebar-brand .brand-mark {
+    flex: 0 0 32px;
+    width: 32px;
+    height: 32px;
+    border-radius: 12px;
+  }
+  .app-root > .sidebar.is-collapsed .sidebar-brand > span:last-child {
+    flex-basis: 0;
+    width: 0;
+    max-width: 0 !important;
+    max-height: 0;
+    opacity: 0;
+    transform: translateX(-10px);
+    pointer-events: none;
+  }
+  .app-root > .sidebar.is-collapsed .sidebar-collapse-toggle {
+    flex-basis: 26px;
+    width: 26px;
+    min-width: 26px;
+    height: 29px;
+    border-radius: 9px;
+  }
+  .app-root > .sidebar.is-collapsed .sidebar-collapse-toggle > svg { transform: rotate(180deg); }
+
+  .app-root > .sidebar.is-collapsed .workspace-chip {
+    justify-content: center;
+    width: 42px;
+    min-height: 38px;
+    gap: 0;
+    padding: 0;
+    margin: 0 auto 14px;
+    border-color: transparent;
+    background: transparent;
+  }
+  .app-root > .sidebar.is-collapsed .workspace-chip > span:nth-child(2),
+  .app-root > .sidebar.is-collapsed .workspace-chip > svg {
+    flex-basis: 0;
+    width: 0;
+    max-width: 0 !important;
+    max-height: 0;
+    opacity: 0;
+    transform: translateX(-8px);
+    pointer-events: none;
+  }
+
+  .app-root > .sidebar.is-collapsed .nav-label {
+    max-width: 0;
+    width: 0;
+    max-height: 0;
+    line-height: 0;
+    padding: 0;
+    margin: 0;
+    opacity: 0;
+    transform: translateX(-8px);
+    pointer-events: none;
+  }
+  .app-root > .sidebar.is-collapsed .nav-group { padding-bottom: 8px; margin-bottom: 7px; }
+  .app-root > .sidebar.is-collapsed .nav-item {
+    justify-content: center;
+    gap: 0;
+    width: 48px;
+    min-height: 47px;
+    margin: 4px auto;
+    padding: 0;
+    border-radius: 15px;
+  }
+  .app-root > .sidebar.is-collapsed .nav-item > svg { flex-basis: 20px; width: 20px; height: 20px; transform: scale(1.03); }
+  .app-root > .sidebar.is-collapsed .nav-item > .nav-item-label {
+    flex: 0 1 0px;
+    width: 0;
+    max-width: 0 !important;
+    max-height: 0;
+    margin: 0;
+    padding: 0;
+    opacity: 0;
+    transform: translateX(-9px);
+    pointer-events: none;
+  }
+  .app-root > .sidebar.is-collapsed .nav-count {
+    position: absolute;
+    top: 1px;
+    right: 0;
+    min-width: 16px;
+    width: 16px;
+    max-width: 16px;
+    height: 16px;
+    padding: 0;
+    border: 1px solid var(--surface);
+    border-radius: 999px;
+    opacity: 1;
+    transform: scale(.98);
+  }
+  .app-root > .sidebar.is-collapsed .sidebar-tip {
+    max-height: 0;
+    padding-block: 0;
+    padding-inline: 0;
+    margin-block: 0;
+    border-width: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .app-root > .sidebar.is-collapsed .sidebar-bottom {
+    align-items: center;
+    gap: 6px;
+    padding-top: 9px;
+  }
+  .app-root > .sidebar.is-collapsed .sidebar-user {
+    justify-content: center;
+    gap: 3px;
+    padding: 0 0 7px;
+  }
+  .app-root > .sidebar.is-collapsed .sidebar-user > div {
+    flex: 0 1 0px;
+    width: 0;
+    max-width: 0 !important;
+    max-height: 0;
+    opacity: 0;
+    transform: translateX(-8px);
+    pointer-events: none;
+  }
+  .app-root > .sidebar.is-collapsed .sidebar-user > .icon-button {
+    flex-basis: 0;
+    width: 0;
+    min-width: 0;
+    height: 0;
+    padding: 0;
+    border-width: 0;
+    opacity: 0;
+    transform: scale(.86);
+    pointer-events: none;
+  }
+  .app-root > .sidebar.is-collapsed .sign-out-button {
+    justify-content: center;
+    gap: 0;
+    width: 48px;
+    min-height: 43px;
+    padding: 0;
+    margin: 0 auto;
+    border-radius: 15px;
+  }
+  .app-root > .sidebar.is-collapsed .sign-out-button > span {
+    max-width: 0 !important;
+    max-height: 0;
+    opacity: 0;
+    transform: translateX(-8px);
+    pointer-events: none;
+  }
+
+  .app-root.sidebar-is-collapsed .sidebar-hover-tooltip {
+    left: calc(var(--rg-sidebar-layout-width) + 8px);
+  }
+}
+
+/* Alignment correction: the reserved stable scrollbar gutter shifted the nav
+   content left, while an older !important rule kept the icon row left-aligned.
+   Remove that asymmetric gutter and explicitly center both the button and glyph. */
+@media (min-width: 901px) {
+  .app-root > .sidebar.is-collapsed .sidebar-scroll {
+    scrollbar-gutter: auto !important;
+    scrollbar-width: none !important;
+  }
+
+  .app-root > .sidebar.is-collapsed .sidebar-scroll::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+  }
+
+  .app-root > .sidebar.is-collapsed .nav-group {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+  }
+
+  .app-root > .sidebar.is-collapsed .nav-item {
+    box-sizing: border-box !important;
+    display: flex !important;
+    justify-content: center !important;
+    align-items: center !important;
+    width: 48px !important;
+    min-width: 48px !important;
+    padding: 0 !important;
+    margin: 4px auto !important;
+    text-align: center !important;
+  }
+
+  .app-root > .sidebar.is-collapsed .nav-item > svg {
+    display: block !important;
+    flex: 0 0 20px !important;
+    width: 20px !important;
+    height: 20px !important;
+    margin: 0 auto !important;
+  }
+}
+
+@media (max-width: 900px) {
+  /* Keep the existing mobile drawer behaviour untouched. */
+  .app-root { display: block !important; grid-template-columns: none !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-root,
+  .app-root > .sidebar,
+  .app-root > .app-main,
+  .app-root > .sidebar * {
+    transition-duration: .01ms !important;
+    animation-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

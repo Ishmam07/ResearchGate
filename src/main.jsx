@@ -13,6 +13,9 @@ import './auth-workspace-experience.css';
 import './neutral-navigation-theme-motion.css';
 import './discovery-card-refinement.css';
 import './global-visual-system.css';
+import './admin-usability-polish.css';
+import './admin-sidebar-kinetic-rail.css';
+import './admin-dashboard-session-skeleton.css';
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>

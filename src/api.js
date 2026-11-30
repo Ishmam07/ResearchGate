@@ -199,6 +199,21 @@ export const researchGateApi = {
   // Authenticated researcher discovery
   searchResearchers: (params = {}) => apiRequest(`/researchers${queryString(params)}`),
 
+  // Admin-only Student/Faculty and separate Admin directories
+  getAdminUserDirectory: ({ accountType, query, accountStatus, verificationStatus, page = 0, size = 20 } = {}) => apiRequest(`/admin/users${queryString({ accountType, query, accountStatus, verificationStatus, page, size })}`),
+  getAdminUserDetails: (userId) => apiRequest(`/admin/users/${encodeURIComponent(userId)}`),
+  getAdminAdministratorDirectory: ({ query, accountStatus, page = 0, size = 20 } = {}) => apiRequest(`/admin/administrators${queryString({ query, accountStatus, page, size })}`),
+  deactivateAdminUser: (userId, confirmation, reason) => apiRequest(`/admin/users/${encodeURIComponent(userId)}/deactivation`, {
+    method: 'PUT', body: { confirmation, reason },
+  }),
+  reactivateAdminUser: (userId, confirmation, reason) => apiRequest(`/admin/users/${encodeURIComponent(userId)}/reactivation`, {
+    method: 'PUT', body: { confirmation, reason },
+  }),
+  pseudonymizeAdminUser: (userId, confirmation, reason) => apiRequest(`/admin/users/${encodeURIComponent(userId)}`, {
+    method: 'DELETE', body: { confirmation, reason },
+  }),
+  getAdminAccountLifecycleAuditHistory: (userId, { page = 0, size = 20 } = {}) => apiRequest(`/admin/users/${encodeURIComponent(userId)}/lifecycle-audit-events${queryString({ page, size })}`),
+
   // Admin-only affiliation verification
   getAdminAffiliationQueue: ({ page = 0, size = 20 } = {}) => apiRequest(`/admin/affiliation-verifications${queryString({ page, size })}`),
   getAdminVerificationDocument: (verificationRecordId) => apiBlobRequest(`/admin/affiliation-verifications/${encodeURIComponent(verificationRecordId)}/document`),

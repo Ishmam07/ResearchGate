@@ -5,6 +5,7 @@ import { researchers as peopleSeed, seedOpportunities, seedProjects, seedRequest
 import { clearCsrfToken, researchGateApi as api } from './api.js';
 import { AdminAuditBackend, AdminVerificationBackend, BackendDiscoveryPage, BackendNotificationsNotice, BackendResearcherDashboard, PrototypePageNotice, StudentAffiliationsPanel } from './BackendFeatures.jsx';
 import AdminControlCenter from './AdminControlCenter.jsx';
+import AdminAccountLifecyclePage from './AdminAccountLifecyclePage.jsx';
 import { AnimatedNumber, AnimatedProgress } from './AnimatedMetric.jsx';
 
 const strings = {
@@ -183,6 +184,243 @@ function applyThemeWithRipple(nextTheme, setTheme, event) {
   root.style.removeProperty('--rc-theme-ripple-y');
   root.style.removeProperty('--rc-theme-ripple-radius');
 }
+
+function SessionRestoreSkeleton({ isAdmin = false, theme = 'dark', collapsed = false }) {
+  const adminNav = [
+    { section: 'Administration', items: ['Overview', 'Manage users', 'Verification queue', 'Affiliation audit history'], active: 0 },
+    { section: 'Your space', items: ['Settings'], active: -1 },
+  ];
+  const researcherNav = [
+    { section: 'Workspace', items: ['Home', 'My research profile', 'Discover researchers', 'Opportunities', 'Matches'], active: 0 },
+    { section: 'Your space', items: ['Projects', 'Requests', 'Messages', 'Feedback', 'Portfolio', 'Saved', 'Notifications', 'Settings'], active: -1 },
+  ];
+  const navGroups = isAdmin ? adminNav : researcherNav;
+  const chartBars = [40, 66, 51, 78, 58, 88];
+  const linePoints = 'M 38 118 C 75 114, 85 102, 117 106 S 165 92, 198 95 S 245 72, 276 78 S 326 58, 354 62 S 405 36, 432 31';
+  const renderMetric = (key, live = false, visual = 'bars', tone = 'neutral') => (
+    <article className={`acc-kpi acc-kpi-${tone} rg-admin-skeleton-kpi ${live ? 'rg-admin-skeleton-kpi-live' : ''}`} key={key} aria-hidden="true">
+      <div className="acc-kpi-top">
+        <span className="acc-kpi-heading">
+          <span className="acc-kpi-icon rg-restore-block" />
+          <small><i className="rg-restore-block" /></small>
+        </span>
+        <span className={`acc-kpi-source ${live ? 'acc-kpi-source-live' : ''}`}><i className="rg-restore-block" /></span>
+      </div>
+      <strong><span className="acc-skeleton acc-skeleton-metric" /></strong>
+      <span className="acc-kpi-foot"><i className="rg-restore-block" /></span>
+      {visual === 'ring' ? (
+        <span className="acc-kpi-micro acc-kpi-micro-ring rg-admin-micro-skeleton"><i className="rg-restore-block" /></span>
+      ) : visual === 'line' ? (
+        <svg className="acc-kpi-micro acc-kpi-micro-line rg-admin-micro-skeleton" viewBox="0 0 76 42"><path d="M2 31 C12 29 15 15 25 19 S39 33 48 14 S63 15 74 5" /></svg>
+      ) : (
+        <span className={`acc-kpi-micro ${visual === 'single' ? 'acc-kpi-micro-single' : 'acc-kpi-micro-bars'} rg-admin-micro-skeleton`}>
+          {(visual === 'single' ? [72] : [38,64,49,82,58,94,72,88]).map((height,index)=><i className="rg-restore-block" style={{height:`${height}%`}} key={index}/>) }
+        </span>
+      )}
+    </article>
+  );
+  const renderDonutPanel = (key, live = false) => (
+    <section className="acc-panel acc-chart-panel rg-admin-skeleton-chart-panel" key={key} aria-hidden="true">
+      <div className="acc-panel-heading"><div><span className="acc-eyebrow"><i className="rg-restore-block" /></span><h2><i className="rg-restore-block" /></h2></div><span className={`acc-sample-pill ${live ? 'acc-live-pill' : ''}`}><i className="rg-restore-block" /></span></div>
+      <div className="acc-donut-layout">
+        {live ? (
+          <div className="acc-donut acc-donut-loading">
+            <span className="acc-donut-skeleton-ring" aria-hidden="true" />
+            <div className="acc-donut-hole"><span className="acc-skeleton acc-skeleton-donut-center" aria-hidden="true"/><small>Total</small></div>
+          </div>
+        ) : (
+          <div className="acc-donut rg-admin-donut-chart-skeleton" aria-hidden="true">
+            <svg className="acc-donut-svg" viewBox="0 0 220 220">
+              <circle className="acc-donut-track" cx="110" cy="110" r="78" />
+              <circle className="acc-donut-segment" cx="110" cy="110" r="78" strokeDasharray="150 490" /><circle className="acc-donut-segment" cx="110" cy="110" r="78" strokeDasharray="116 490" strokeDashoffset="-157" /><circle className="acc-donut-segment" cx="110" cy="110" r="78" strokeDasharray="94 490" strokeDashoffset="-280" /><circle className="acc-donut-segment" cx="110" cy="110" r="78" strokeDasharray="115 490" strokeDashoffset="-381" />
+            </svg>
+            <div className="acc-donut-hole"><strong className="acc-skeleton acc-skeleton-donut-center" aria-hidden="true"/><small>Total</small></div>
+          </div>
+        )}
+        {live ? (
+          <div className="acc-legend-skeleton">
+            {Array.from({ length: 3 }, (_, index) => <div className="acc-legend-skeleton-row" key={index}><i className="acc-skeleton acc-skeleton-dot" /><i className="acc-skeleton" /><i className="acc-skeleton acc-skeleton-value" /><i className="acc-skeleton acc-skeleton-percent" /></div>)}
+          </div>
+        ) : (
+          <div className="acc-legend rg-admin-legend-skeleton">
+            {Array.from({ length: 4 }, (_, index) => <div className="acc-legend-row" key={index}><span className="acc-legend-dot rg-restore-block" /><span className="rg-restore-block" /><b className="rg-restore-block" /><small className="rg-restore-block" /></div>)}
+          </div>
+        )}
+      </div>
+      <p className="acc-panel-note"><i className="rg-restore-block" /></p>
+    </section>
+  );
+  const renderBarPanel = () => (
+    <section className="acc-panel acc-chart-panel rg-admin-skeleton-chart-panel" aria-hidden="true">
+      <div className="acc-panel-heading"><div><span className="acc-eyebrow"><i className="rg-restore-block" /></span><h2><i className="rg-restore-block" /></h2></div><span className="acc-sample-pill"><i className="rg-restore-block" /></span></div>
+      <div className="acc-bar-plot rg-admin-bar-skeleton">
+        <div className="acc-bar-axis">{[0,1,2,3].map((index)=><span key={index}><i className="rg-restore-block" /></span>)}</div>
+        <div className="acc-bar-chart">
+          {chartBars.map((height, index) => <div className="acc-bar-column" key={index}><div className="acc-bar-value"><i className="rg-restore-block" /></div><div className="acc-bar-track"><i className="rg-restore-block" style={{ height: `${height}%` }} /></div><small><i className="rg-restore-block" /></small></div>)}
+        </div>
+      </div>
+      <div className="acc-chart-unit"><i className="rg-restore-block" /></div>
+      <p className="acc-panel-note"><i className="rg-restore-block" /></p>
+    </section>
+  );
+  const renderLinePanel = () => (
+    <section className="acc-panel acc-chart-panel acc-line-panel rg-admin-skeleton-chart-panel" aria-hidden="true">
+      <div className="acc-panel-heading"><div><span className="acc-eyebrow"><i className="rg-restore-block" /></span><h2><i className="rg-restore-block" /></h2></div><span className="acc-sample-pill"><i className="rg-restore-block" /></span></div>
+      <div className="acc-line-summary"><strong className="rg-restore-block" /><span className="rg-restore-block" /></div>
+      <svg className="acc-line-chart rg-admin-line-skeleton" viewBox="0 0 470 190" aria-hidden="true">
+        <defs><linearGradient id="acc-line-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#8b5cf6" stopOpacity=".30"/><stop offset="100%" stopColor="#8b5cf6" stopOpacity="0"/></linearGradient></defs>
+        {[44, 82, 120, 158].map((y) => <line key={y} className="acc-line-grid" x1="28" x2="448" y1={y} y2={y} />)}
+        <g className="acc-line-axis"><text x="2" y="47">300</text><text x="2" y="85">200</text><text x="2" y="123">100</text><text x="10" y="161">0</text></g>
+        <path className="acc-line-area" d={`${linePoints} L 432 174 L 38 174 Z`} />
+        <path d={linePoints} className="acc-line-path" />
+        {[38,117,196,275,354,432].map((x,index)=><g key={index}><circle className="acc-line-point-halo" cx={x} cy={[118,106,95,78,62,31][index]} r="7"/><circle className="acc-line-point" cx={x} cy={[118,106,95,78,62,31][index]} r="3.5"/></g>)}
+      </svg>
+      <div className="acc-line-data-row">{chartBars.map((_, index) => <div key={index}><b className="rg-restore-block" /><small className="rg-restore-block" /></div>)}</div>
+      <div className="acc-chart-unit"><i className="rg-restore-block" /></div>
+      <p className="acc-panel-note"><i className="rg-restore-block" /></p>
+    </section>
+  );
+  const renderSectionIntro = (width = 'wide', withNote = false, badgeType = 'sample') => (
+    <div className="acc-section-intro">
+      <div><span className="acc-eyebrow"><i className="rg-restore-block" /></span><h2><i className={`rg-section-title rg-restore-block ${width === 'short' ? 'is-short' : ''}`} /></h2>{withNote && <p><i className="rg-section-copy rg-restore-block" /><i className="rg-section-copy is-short rg-restore-block" /></p>}</div>
+      {badgeType === 'live' ? <span className="acc-live-badge"><i className="rg-restore-block" /><span className="rg-admin-live-label rg-restore-block" /></span> : <span className="acc-sample-note"><i className="rg-section-badge rg-restore-block" /></span>}
+    </div>
+  );
+  const renderTableRows = (rows = 5, columns = 6) => Array.from({ length: rows }, (_, row) => (
+    <tr key={row}>{Array.from({ length: columns }, (_, column) => <td key={column}><span className={`rg-table-cell rg-restore-block col-${column}`} /></td>)}</tr>
+  ));
+
+  return (
+    <div
+      className={`app-root rg-session-skeleton ${collapsed ? 'sidebar-is-collapsed' : ''}`}
+      data-variant={isAdmin ? 'admin' : 'researcher'}
+      data-theme={theme}
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+      aria-label="Restoring your secure Research Gate session"
+    >
+      <div className="sidebar-backdrop" aria-hidden="true" />
+      <aside className={`sidebar rg-restore-live-sidebar ${collapsed ? 'is-collapsed' : ''}`} aria-hidden="true">
+        <div className="sidebar-brand-row">
+          <button className="sidebar-brand" type="button" tabIndex={-1} disabled><span className="brand-mark rg-restore-block" /><span><strong className="rg-restore-block" /><small className="rg-restore-block" /></span></button>
+          <button className="sidebar-collapse-toggle rg-restore-block" type="button" tabIndex={-1} disabled><i /></button>
+        </div>
+        <div className="workspace-chip"><span className="workspace-dot" /><span className="rg-restore-block" /><i className="rg-restore-block" /></div>
+        <div className="sidebar-scroll" id="research-gate-sidebar-navigation">
+          <div className="sidebar-selection-indicator" aria-hidden="true" />
+          {navGroups.map((group, groupIndex) => (
+            <div className="nav-group" key={group.section}>
+              <div className="nav-label"><i className="rg-restore-block" /></div>
+              {group.items.map((item, index) => (
+                <button className={`nav-item ${index === group.active ? 'active' : ''}`} type="button" tabIndex={-1} disabled key={item}>
+                  <span className="rg-restore-nav-icon rg-restore-block" />
+                  <span className="nav-item-label"><i className="rg-restore-block" /></span>
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+        <div className="sidebar-bottom">
+          <div className="sidebar-user"><span className="avatar rg-restore-user-avatar rg-restore-block" /><div><b className="rg-restore-block" /><small className="rg-restore-block" /></div><button className="icon-button small rg-restore-user-settings rg-restore-block" type="button" tabIndex={-1} disabled /></div>
+          <button className="sign-out-button" type="button" tabIndex={-1} disabled><i className="rg-restore-nav-icon rg-restore-block" /><span className="rg-restore-block" /></button>
+        </div>
+      </aside>
+
+      <div className="app-main rg-restore-app-main">
+        <header className="app-topbar rg-restore-live-topbar" aria-hidden="true">
+          <button className="icon-button menu-trigger rg-restore-block" type="button" tabIndex={-1} disabled><i /></button>
+          <div className="breadcrumbs"><span className="rg-restore-block" /><i /><b className="rg-restore-block" /></div>
+          {isAdmin && <nav className="workspace-quicklinks" aria-label="Admin quick access">{['overview','verification','audit'].map((item,index)=><button type="button" tabIndex={-1} disabled className={`rg-restore-quick-link ${index===0?'active':''}`} key={item}><i className="rg-restore-block"/><span className="rg-restore-block"/></button>)}</nav>}
+          <div className="topbar-actions"><button className="language-button rg-restore-language" type="button" tabIndex={-1} disabled><i className="rg-restore-block"/><span className="rg-restore-block"/></button><button className="nav-icon-control rg-restore-theme" type="button" tabIndex={-1} disabled><i className="rg-restore-block"/></button><button className="topbar-profile" type="button" tabIndex={-1} disabled><span className="rg-restore-top-avatar rg-restore-block"/><i className="rg-restore-block"/></button></div>
+        </header>
+        <div className="demo-strip backend-connected-strip rg-restore-live-demo-strip" aria-hidden="true"><span className="demo-dot"/><strong className="rg-restore-demo-status rg-restore-block"/><span className="strip-separator">·</span><span className="rg-restore-demo-copy rg-restore-block"/><button className="rg-restore-demo-action" type="button" tabIndex={-1} disabled><i className="rg-restore-block"/><span className="rg-restore-block"/></button></div>
+
+        {isAdmin ? (
+          <main className="page-content rg-restore-page-content" aria-hidden="true">
+            <div className="acc-shell rg-admin-dashboard-skeleton">
+              <section className="acc-header">
+                <div className="acc-header-copy"><div className="acc-kicker"><span className="acc-kicker-mark rg-restore-block" /><i className="rg-admin-header-kicker-text rg-restore-block" /></div><h1><i className="rg-admin-header-title rg-restore-block" /></h1><p><i className="rg-admin-header-copy rg-restore-block" /><i className="rg-admin-header-copy is-short rg-restore-block" /></p></div>
+                <div className="acc-header-status"><span className="acc-status-live"><i className="rg-restore-block" /><b className="rg-admin-status-chip rg-restore-block" /></span><span className="acc-status-sample"><i className="rg-restore-block" /><b className="rg-admin-status-chip is-wide rg-restore-block" /></span><div className="acc-admin-chip"><span className="rg-admin-admin-avatar rg-restore-block" /><div><b className="rg-restore-block" /><small className="rg-restore-block" /></div></div></div>
+              </section>
+              <section className="acc-truth-banner"><span className="acc-truth-icon rg-restore-block" /><p><b className="rg-admin-truth-lead rg-restore-block" /><i className="rg-admin-truth-lines"><i className="rg-restore-block" /><i className="rg-restore-block" /></i></p></section>
+
+              <section className="acc-admin-quick-actions">
+                {Array.from({ length: 3 }, (_, index) => <button type="button" disabled tabIndex={-1} className="acc-admin-action-card" key={index}><span className={`acc-admin-action-icon ${['acc-action-users','acc-action-review','acc-action-audit'][index]}`}><i className="rg-restore-block" /></span><span className="acc-admin-action-copy"><b className="rg-restore-block" /><small className="rg-restore-block" /><em className="rg-restore-block" /></span><span className="acc-admin-action-arrow"><i className="rg-restore-block" /></span></button>)}
+              </section>
+
+              <section className="acc-kpi-grid acc-kpi-grid-live" aria-label="Live metrics skeleton">{[['line','pink'],['ring','green'],['line','yellow'],['ring','neutral']].map(([visual,tone], index) => renderMetric(`live-${index}`, true, visual, tone))}</section>
+              <div className="acc-secondary-analytics-body acc-all-analytics">
+              <section className="acc-kpi-grid" aria-label="Research metrics skeleton">{[['bars','lilac'],['single','green'],['bars','blue'],['bars','orange']].map(([visual,tone], index) => renderMetric(`sample-${index}`, false, visual, tone))}</section>
+
+              {renderSectionIntro('wide')}
+              <section className="acc-chart-grid">
+                {renderDonutPanel('research-lifecycle')}
+                {renderBarPanel()}
+                {renderDonutPanel('affiliation-verification', true)}
+                {renderLinePanel()}
+              </section>
+
+              {renderSectionIntro('wide', true)}
+              <section className="acc-panel acc-table-panel rg-admin-skeleton-table-panel">
+                <div className="acc-panel-heading"><div><span className="acc-eyebrow"><i className="rg-restore-block" /></span><h2><i className="rg-chart-heading rg-restore-block" /></h2></div></div>
+                <div className="acc-table-scroll"><table className="acc-table"><thead><tr>{Array.from({ length: 6 }, (_, index) => <th key={index}><i className="rg-restore-block" /></th>)}</tr></thead><tbody>{renderTableRows(5, 6)}</tbody></table></div>
+                <div className="acc-table-footnote"><i className="rg-table-footnote rg-restore-block" /></div>
+              </section>
+
+              <div className="acc-operational-grid">
+                <section className="acc-panel acc-queue-panel">
+                  <div className="acc-panel-heading"><div><span className="acc-eyebrow"><i className="rg-restore-block" /></span><h2><i className="rg-chart-heading rg-restore-block" /></h2></div><button className="acc-text-button rg-panel-action" type="button" tabIndex={-1} disabled><i className="rg-restore-block"/><span><i className="rg-restore-block"/></span></button></div>
+                  <div className="acc-queue-count-row"><div><span className="acc-skeleton acc-skeleton-queue-count" aria-hidden="true"/><span className="rg-restore-block" /></div><span className="acc-live-badge rg-admin-skeleton-live-badge"><i /></span></div>
+                  <div className="acc-queue-progress is-loading"><i /></div>
+                  <p className="acc-panel-note"><i className="rg-queue-note rg-restore-block" /></p>
+                  <div className="acc-queue-skeleton">{Array.from({ length: 3 }, (_, index) => <div className="acc-queue-skeleton-row" key={index}><i className="acc-skeleton acc-queue-skeleton-avatar" /><span className="acc-queue-skeleton-copy"><i className="acc-skeleton" /><i className="acc-skeleton" /></span><i className="acc-skeleton acc-queue-skeleton-status" /></div>)}</div>
+                  <button className="acc-primary-button rg-admin-skeleton-button" type="button" tabIndex={-1} disabled><i className="rg-restore-block"/><span className="rg-restore-block"/></button>
+                </section>
+                <section className="acc-panel acc-activity-panel">
+                  <div className="acc-panel-heading"><div><span className="acc-eyebrow"><i className="rg-restore-block" /></span><h2><i className="rg-chart-heading rg-restore-block" /></h2></div></div>
+                  <span className="acc-sample-pill acc-activity-label rg-admin-skeleton-source"><i className="rg-restore-block" /></span>
+                  <div className="acc-event-list">{Array.from({ length: 5 }, (_, index) => <div className="acc-event-row" key={index}><span className="acc-event-dot rg-admin-event-dot rg-restore-block" /><div><span className="acc-event-type rg-event-type rg-restore-block" /><b className="rg-restore-block" /><small className="rg-restore-block" /></div><time className="rg-restore-block" /></div>)}</div>
+                  <p className="acc-panel-note"><i className="rg-queue-note rg-restore-block" /></p><button className="acc-secondary-button rg-admin-skeleton-button secondary" type="button" tabIndex={-1} disabled><i className="rg-restore-block"/><span className="rg-restore-block"/></button>
+                </section>
+              </div>
+
+              {renderSectionIntro('wide', true, 'live')}
+              <section className="acc-panel acc-account-console">
+                <div className="acc-account-counts">{Array.from({ length: 3 }, (_, index) => <div key={index}><span className="rg-restore-block" /><b className="rg-restore-block" /><small className="rg-restore-block" /></div>)}</div>
+                <div className="acc-account-console-foot"><div><b className="rg-restore-block" /><p><i className="rg-restore-block" /><i className="rg-restore-block" /></p></div><button className="acc-primary-button rg-admin-skeleton-button" type="button" tabIndex={-1} disabled><i className="rg-restore-block"/><span className="rg-restore-block"/></button></div>
+              </section>
+
+              <div className="acc-lower-grid">
+                <section className="acc-panel acc-session-panel">
+                  <div className="acc-panel-heading"><div><span className="acc-eyebrow"><i className="rg-restore-block" /></span><h2><i className="rg-chart-heading rg-restore-block" /></h2></div></div>
+                  <div className="acc-session-summary"><strong className="rg-restore-block" /><div><b className="rg-restore-block" /><small className="rg-restore-block" /></div><span className="acc-sample-pill rg-admin-skeleton-source"><i className="rg-restore-block"/></span></div>
+                  <div className="acc-session-list">{Array.from({ length: 5 }, (_, index) => <div className="acc-session-row" key={index}><span className="acc-presence-dot rg-admin-presence-dot rg-restore-block" /><div className="acc-session-user"><b className="rg-restore-block" /><small className="rg-restore-block" /></div><div className="acc-session-context"><b className="rg-restore-block" /><small className="rg-restore-block" /></div></div>)}</div>
+                  <div className="acc-table-footnote"><i className="rg-table-footnote rg-restore-block" /></div>
+                </section>
+              </div>
+
+              <section className="acc-panel acc-control-notes">
+                <div className="acc-panel-heading"><div><span className="acc-eyebrow"><i className="rg-restore-block" /></span><h2><i className="rg-chart-heading rg-restore-block" /></h2></div></div>
+                <div className="acc-control-grid">{Array.from({ length: 4 }, (_, index) => <div key={index}><span className={`${index === 2 ? 'acc-control-sample' : 'acc-control-check'} rg-admin-control-icon rg-restore-block`} /><b className="rg-restore-block" /><small><i className="rg-restore-block"/><i className="rg-restore-block"/></small>{index === 2 ? <span className="acc-coming-soon rg-restore-block"/> : <button className="rg-admin-control-link" type="button" tabIndex={-1} disabled><i className="rg-restore-block"/></button>}</div>)}</div>
+              </section>
+              </div>
+            </div>
+          </main>
+        ) : (
+          <main className="page-content rg-restore-page-content" aria-hidden="true">
+            <div className="rg-restore-researcher-layout">
+              <div className="rg-restore-researcher-heading"><i className="rg-restore-block" /><i className="rg-restore-block" /><i className="rg-restore-block" /></div>
+              <div className="rg-restore-researcher-metrics">{Array.from({ length: 4 }, (_, index) => <section className="rg-restore-researcher-card" key={index}><i className="rg-restore-block" /><b className="rg-restore-block" /><small className="rg-restore-block" /></section>)}</div>
+              <div className="rg-restore-researcher-grid"><section className="rg-restore-researcher-card"><i className="rg-restore-block" /><i className="rg-restore-block" /><i className="rg-restore-block" /><i className="rg-restore-block" /></section><section className="rg-restore-researcher-card"><i className="rg-restore-block" /><i className="rg-restore-block" /><i className="rg-restore-block" /></section></div>
+            </div>
+          </main>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const [mode,setMode]=useState('public'), [page,setPage]=useState('home'), [authView,setAuthView]=useState(null);
   const [authSession,setAuthSession]=useState(()=>{try{return JSON.parse(sessionStorage.getItem('research-gate-session')||'null');}catch{return null;}});
@@ -236,6 +474,8 @@ export default function App() {
     });
   };
   const loadAdminQueue=async(pageNumber=adminQueuePage)=>{
+    const requestStartedAt=Date.now();
+    const minSkeletonVisibleMs=320;
     setAdminQueueLoading(true);setAdminQueueError('');
     try{
       const result=await api.getAdminAffiliationQueue({page:pageNumber,size:20});
@@ -247,7 +487,11 @@ export default function App() {
       setAdminQueueError(error?.message||'Could not load the Admin verification queue.');
       if(error?.status===401||error?.status===403)notify(error.message||'Admin authorization is required.');
       throw error;
-    }finally{setAdminQueueLoading(false);}
+    }finally{
+      const remaining=Math.max(0,minSkeletonVisibleMs-(Date.now()-requestStartedAt));
+      if(remaining>0)await new Promise(resolve=>window.setTimeout(resolve,remaining));
+      setAdminQueueLoading(false);
+    }
   };
   const loadMyAffiliations=async()=>{
     setAffiliationsLoading(true);
@@ -335,7 +579,7 @@ export default function App() {
     catch(error){notify(error?.message||'Could not save availability.');throw error;}
     finally{setProfileSaving(false);}
   };
-  const navigate=(next)=>{const protectedPages=['dashboard','profile','matches','projects','requests','messages','feedback','portfolio','saved','notifications','settings','admin-overview','admin-verification','admin-audit'];if(mode==='public'&&protectedPages.includes(next)){setAuthView('login');return;}if(mode==='admin'&&backendUser&&!['admin-overview','admin-verification','admin-audit','settings'].includes(next))return;if(String(next).startsWith('admin-')&&(!backendUser||!authSession?.roles?.includes('ADMIN')))return;if(next==='admin-verification'&&backendUser&&isAdmin)loadAdminQueue(adminQueuePage).catch(()=>{});setPage(next);setMobileNavOpen(false);window.scrollTo?.({top:0,behavior:'smooth'});};
+  const navigate=(next)=>{const protectedPages=['dashboard','profile','matches','projects','requests','messages','feedback','portfolio','saved','notifications','settings','admin-overview','admin-users','admin-verification','admin-audit'];if(mode==='public'&&protectedPages.includes(next)){setAuthView('login');return;}if(mode==='admin'&&backendUser&&!['admin-overview','admin-users','admin-verification','admin-audit','settings'].includes(next))return;if(String(next).startsWith('admin-')&&(!backendUser||!authSession?.roles?.includes('ADMIN')))return;if(next==='admin-verification'&&backendUser&&isAdmin)loadAdminQueue(adminQueuePage).catch(()=>{});setPage(next);setMobileNavOpen(false);window.scrollTo?.({top:0,behavior:'smooth'});};
   const handleGuideNavigation=(next)=>{const activeStep=guideState?.role===mode?getGuideSteps(mode,lang)[guideState.index]:null;const isExpectedGuideClick=guideState?.role===mode&&guideState.phase==='navigate'&&activeStep?.page===next;navigate(next);if(isExpectedGuideClick)setGuideState(prev=>prev?{...prev,phase:'explain'}:prev);};
   const toggleSaved=(id)=>setSavedIds(prev=>prev.includes(id)?prev.filter(x=>x!==id):[...prev,id]);
   const sendRequest=(r)=>{if(mode==='public'){setAuthView('login');return;}setRequestRows(prev=>[{id:`q-${Date.now()}`,name:r.name,initials:r.initials,color:r.color,title:`Collaborate with ${r.name}`,detail:`${r.department} · ${r.interests[0]}`,message:'I would like to discuss a possible research collaboration.',status:'Pending',direction:'outgoing'},...prev]);setAuditRows(prev=>[{id:`au-${Date.now()}`,action:'Collaboration request created',actor:currentUser.name,target:r.name,time:'Just now',status:'Success'},...prev]);notify(t('requestSent'));};
@@ -352,12 +596,12 @@ export default function App() {
   const guideSteps=getGuideSteps(mode,lang);
   const guideTargetPage=guideState?.role===mode&&guideState.phase==='navigate'?guideSteps[guideState.index]?.page:null;
   const showResearcher=(item)=>setModal({type:'researcher-detail',data:item}), showOpportunity=(item)=>setModal({type:'opportunity-detail',data:item});
-  const navGroups=isAdmin?[{label:t('administration'),items:[{id:'admin-overview',label:t('overview'),icon:'home'},{id:'admin-verification',label:t('verification'),icon:'shield',count:adminQueue.totalElements||null},{id:'admin-audit',label:lang==='bn'?'Affiliation audit history':'Affiliation audit history',icon:'clipboard'}]},{label:t('yourSpace'),items:[{id:'settings',label:t('settings'),icon:'settings'}]}]:[{label:t('workspace'),items:[{id:'dashboard',label:t('home'),icon:'home'},...(backendUser?[{id:'profile',label:lang==='bn'?'আমার গবেষক প্রোফাইল':'My research profile',icon:'user'}]:[]),{id:'discover',label:t('discover'),icon:'search'},{id:'opportunities',label:t('opportunities'),icon:'book'},{id:'matches',label:t('matches'),icon:'sparkles',count:'3'}]},{label:t('yourSpace'),items:[{id:'projects',label:t('projects'),icon:'folder'},{id:'requests',label:t('requests'),icon:'users',count:requestRows.filter(r=>r.status==='Pending'&&r.direction==='incoming').length||null},{id:'messages',label:t('messages'),icon:'message',count:messages.filter(m=>m.unread).length||null},{id:'feedback',label:t('feedback'),icon:'star',count:feedbackRows.filter(f=>f.status!=='Submitted').length||null},{id:'portfolio',label:t('portfolio'),icon:'file'},{id:'saved',label:t('saved'),icon:'bookmark'}]},{label:t('yourSpace'),items:[{id:'notifications',label:t('notifications'),icon:'bell',count:backendUser?null:(unread||null)},{id:'settings',label:t('settings'),icon:'settings'}]}];
-  const titles={dashboard:t('dashboard'),profile:lang==='bn'?'আমার গবেষক প্রোফাইল':'My research profile',discover:t('discoverTitle'),opportunities:t('oppTitle'),matches:t('matchesTitle'),projects:t('projectsTitle'),requests:t('requestsTitle'),messages:t('messagesTitle'),feedback:t('feedbackTitle'),portfolio:t('portfolioTitle'),saved:t('savedTitle'),notifications:t('notificationsTitle'),settings:t('settingsTitle'),'admin-overview':t('adminTitle'),'admin-verification':t('verification'),'admin-audit':lang==='bn'?'Affiliation audit history':'Affiliation audit history'};
-  if(sessionRestoring)return <div className="rg-session-restoring"><span className="rg-session-spinner"/><b>Restoring your Research Gate session…</b><small>Checking your secure account session.</small></div>;
+  const navGroups=isAdmin?[{label:t('administration'),items:[{id:'admin-overview',label:t('overview'),icon:'home'},{id:'admin-users',label:t('users'),icon:'users'},{id:'admin-verification',label:t('verification'),icon:'shield',count:adminQueue.totalElements||null},{id:'admin-audit',label:lang==='bn'?'Affiliation audit history':'Affiliation audit history',icon:'clipboard'}]},{label:t('yourSpace'),items:[{id:'settings',label:t('settings'),icon:'settings'}]}]:[{label:t('workspace'),items:[{id:'dashboard',label:t('home'),icon:'home'},...(backendUser?[{id:'profile',label:lang==='bn'?'আমার গবেষক প্রোফাইল':'My research profile',icon:'user'}]:[]),{id:'discover',label:t('discover'),icon:'search'},{id:'opportunities',label:t('opportunities'),icon:'book'},{id:'matches',label:t('matches'),icon:'sparkles',count:'3'}]},{label:t('yourSpace'),items:[{id:'projects',label:t('projects'),icon:'folder'},{id:'requests',label:t('requests'),icon:'users',count:requestRows.filter(r=>r.status==='Pending'&&r.direction==='incoming').length||null},{id:'messages',label:t('messages'),icon:'message',count:messages.filter(m=>m.unread).length||null},{id:'feedback',label:t('feedback'),icon:'star',count:feedbackRows.filter(f=>f.status!=='Submitted').length||null},{id:'portfolio',label:t('portfolio'),icon:'file'},{id:'saved',label:t('saved'),icon:'bookmark'}]},{label:t('yourSpace'),items:[{id:'notifications',label:t('notifications'),icon:'bell',count:backendUser?null:(unread||null)},{id:'settings',label:t('settings'),icon:'settings'}]}];
+  const titles={dashboard:t('dashboard'),profile:lang==='bn'?'আমার গবেষক প্রোফাইল':'My research profile',discover:t('discoverTitle'),opportunities:t('oppTitle'),matches:t('matchesTitle'),projects:t('projectsTitle'),requests:t('requestsTitle'),messages:t('messagesTitle'),feedback:t('feedbackTitle'),portfolio:t('portfolioTitle'),saved:t('savedTitle'),notifications:t('notificationsTitle'),settings:t('settingsTitle'),'admin-overview':t('adminTitle'),'admin-users':t('users'),'admin-verification':t('verification'),'admin-audit':lang==='bn'?'Affiliation audit history':'Affiliation audit history'};
+  if(sessionRestoring)return <SessionRestoreSkeleton isAdmin={authSession?.roles?.includes('ADMIN')} theme={theme} collapsed={sidebarCollapsed}/>;
   if(authView)return <AuthScreen type={authView} t={t} lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} setAuthView={setAuthView} onAuthenticated={handleBackendAuthenticated} onDemoAccess={roleNavigate} notify={notify}/>;
   if(mode==='public')return <div className="site-root public-root" data-guide-page={page}><PublicTopbar t={t} lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} page={page} guideTargetPage={guideTargetPage} onSignIn={()=>setAuthView('login')} onSignUp={()=>setAuthView('signup')} onNavigate={handleGuideNavigation}/>{page==='home'?<LandingPage t={t} lang={lang} onNavigate={handleGuideNavigation} onSignUp={()=>setAuthView('signup')} onSignIn={()=>setAuthView('login')} opportunities={opportunities} onShowOpportunity={showOpportunity}/>:page==='discover'?<DiscoverPage t={t} mode={mode} lang={lang} query={query} setQuery={setQuery} people={filteredPeople} researcherFilter={researcherFilter} setResearcherFilter={setResearcherFilter} roleFilter={roleFilter} setRoleFilter={setRoleFilter} savedSearches={savedSearches} setSavedSearches={setSavedSearches} notify={notify} onShow={showResearcher} onConnect={sendRequest} savedIds={savedIds} toggleSaved={toggleSaved}/>:<OpportunitiesPage t={t} mode={mode} lang={lang} query={query} setQuery={setQuery} items={filteredOpps} filter={oppFilter} setFilter={setOppFilter} onShow={showOpportunity} onApply={applyToOpportunity} appliedIds={appliedIds} onCreate={()=>setAuthView('login')} savedIds={savedIds} toggleSaved={toggleSaved}/>}<SiteFooter t={t}/><GuideBot role="public" lang={lang} page={page} guideState={guideState} setGuideState={setGuideState} onNavigate={handleGuideNavigation} onDismiss={dismissGuide}/><Modal modal={modal} setModal={setModal} t={t} lang={lang} mode={mode} onConnect={sendRequest} onApply={applyToOpportunity} appliedIds={appliedIds} savedIds={savedIds} toggleSaved={toggleSaved} createOpportunity={createOpportunity} createProject={createProject} submitFeedback={submitFeedback} notify={notify}/><Toast message={toast}/></div>;
-  return <div className={`app-root ${compactMode?'compact-mode':''} ${sidebarCollapsed?'sidebar-is-collapsed':''}`}><Sidebar t={t} mode={mode} user={currentUser} groups={navGroups} page={page} guideTargetPage={guideTargetPage} navigate={handleGuideNavigation} mobileOpen={mobileNavOpen} closeMobile={()=>setMobileNavOpen(false)} onSignOut={handleSignOut} collapsed={sidebarCollapsed} onToggleCollapsed={()=>setSidebarCollapsed(v=>!v)}/><div className="app-main"><AppTopbar t={t} lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} mode={mode} activePage={page} title={titles[page]||page} query={query} setQuery={setQuery} navigate={handleGuideNavigation} user={currentUser} backendUser={backendUser} unread={backendUser?0:unread} openMobile={()=>setMobileNavOpen(true)}/><div className={`demo-strip ${backendUser?'backend-connected-strip':''}`}><span className="demo-dot"/><strong>{backendUser?(isAdmin?'Admin backend session':'Backend connected'):'Faculty demo workspace'}</strong><span className="strip-separator">·</span><span>{backendUser?(isAdmin?'Admin login, verification queue, private ID-card access, approve/reject decisions and per-case audit history are live backend features.': 'Signup/login/logout, email OTP, password reset, profile, weekly availability, profile visibility, affiliations, ID-card upload/resubmission and researcher discovery use the backend. Collaboration modules without APIs remain clearly marked prototypes.'):'This faculty role is a local preview with sample data; it is not a real faculty account.'}</span><button onClick={()=>setModal({type:'prototype-info'})}>{t('showDetails')} <Icon name="arrow-up-right" size={13}/></button></div><main className="page-content" key={page} data-guide-page={page}>
+  return <div className={`app-root ${compactMode?'compact-mode':''} ${sidebarCollapsed?'sidebar-is-collapsed':''}`}><Sidebar t={t} mode={mode} user={currentUser} groups={navGroups} page={page} guideTargetPage={guideTargetPage} navigate={handleGuideNavigation} mobileOpen={mobileNavOpen} closeMobile={()=>setMobileNavOpen(false)} onSignOut={handleSignOut} collapsed={sidebarCollapsed} onToggleCollapsed={()=>setSidebarCollapsed(v=>!v)}/><div className="app-main"><AppTopbar t={t} lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} mode={mode} activePage={page} title={titles[page]||page} query={query} setQuery={setQuery} navigate={handleGuideNavigation} user={currentUser} backendUser={backendUser} unread={backendUser?0:unread} openMobile={()=>setMobileNavOpen(true)}/><div className={`demo-strip ${backendUser?'backend-connected-strip':''}`}><span className="demo-dot"/><strong>{backendUser?(isAdmin?'Admin backend session':'Backend connected'):'Faculty demo workspace'}</strong><span className="strip-separator">·</span><span>{backendUser?(isAdmin?'Admin login, searchable Student/Faculty directories, account deactivation/reactivation/pseudonymization, lifecycle audit history, affiliation queue, private ID-card access, approve/reject decisions and per-case audit history use protected backend APIs.': 'Signup/login/logout, email OTP, password reset, profile, weekly availability, profile visibility, affiliations, ID-card upload/resubmission and researcher discovery use the backend. Collaboration modules without APIs remain clearly marked prototypes.'):'This faculty role is a local preview with sample data; it is not a real faculty account.'}</span><button onClick={()=>setModal({type:'prototype-info'})}>{t('showDetails')} <Icon name="arrow-up-right" size={13}/></button></div><main className="page-content" key={page} data-guide-page={page}>
     {page==='profile'&&<><ResearcherProfilePage profile={researchProfile} availability={availability} initialDisplayName={profileDraftName} profileMissing={profileMissing} saving={profileSaving} onSaveProfile={saveResearchProfile} onSaveAvailability={saveResearchAvailability} lang={lang}/><StudentAffiliationsPanel affiliations={affiliations} loading={affiliationsLoading} onRefresh={loadMyAffiliations} language={lang}/></>}
     {page==='dashboard'&&(backendUser?<BackendResearcherDashboard profile={researchProfile} affiliations={affiliations} availability={availability} onNavigate={navigate} language={lang}/>:<DashboardPage t={t} lang={lang} user={currentUser} mode={mode} navigate={navigate} opportunities={opportunities} projects={projects} onShowResearcher={showResearcher} onShowOpportunity={showOpportunity} onConnect={sendRequest} onApply={applyToOpportunity} savedIds={savedIds} toggleSaved={toggleSaved} activities={activities} requestRows={requestRows}/>)}
     {page==='discover'&& (backendUser?<BackendDiscoveryPage language={lang}/>:<DiscoverPage t={t} mode={mode} lang={lang} query={query} setQuery={setQuery} people={filteredPeople} researcherFilter={researcherFilter} setResearcherFilter={setResearcherFilter} roleFilter={roleFilter} setRoleFilter={setRoleFilter} savedSearches={savedSearches} setSavedSearches={setSavedSearches} notify={notify} onShow={showResearcher} onConnect={sendRequest} savedIds={savedIds} toggleSaved={toggleSaved}/>)}
@@ -372,6 +616,7 @@ export default function App() {
     {page==='notifications'&&(backendUser?<BackendNotificationsNotice language={lang} isAdmin={isAdmin}/>:<NotificationsPage t={t} rows={notifications} setRows={setNotifications} navigate={navigate}/>) }
     {page==='settings'&&<SettingsPage t={t} lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} profileVisible={profileVisible} setProfileVisible={setProfileVisible} backendUser={backendUser} isAdmin={isAdmin} profileVisibility={researchProfile?.profileVisibility} affiliationVerified={affiliations.some((item)=>item.current&&item.verificationStatus==='VERIFIED')} onUpdateProfileVisibility={saveProfileVisibility} emailAlerts={emailAlerts} setEmailAlerts={setEmailAlerts} matchAlerts={matchAlerts} setMatchAlerts={setMatchAlerts} projectReminders={projectReminders} setProjectReminders={setProjectReminders} compactMode={compactMode} setCompactMode={setCompactMode} notify={notify}/>}
     {page==='admin-overview'&&<AdminControlCenter queue={adminQueue} loading={adminQueueLoading} error={adminQueueError} onNavigate={navigate} adminUsername={authSession?.username} language={lang}/>}
+    {page==='admin-users'&&<AdminAccountLifecyclePage language={lang}/>}
     {page==='admin-verification'&&<AdminVerificationBackend queue={adminQueue} loading={adminQueueLoading} error={adminQueueError} page={adminQueuePage} onPage={(nextPage)=>loadAdminQueue(nextPage).catch(()=>{})} onRefresh={()=>loadAdminQueue(adminQueuePage).catch(()=>{})} onDecision={submitAdminDecision} onKnownCase={rememberAdminCase} language={lang}/>}
     {page==='admin-audit'&&<AdminAuditBackend cases={adminKnownCases} language={lang} onNavigate={navigate}/>}
     <footer className="page-footer"><span>Research Gate · DIU <i>· Prototype v1.0</i></span><span><Icon name="shield" size={13}/> Private by default · Built for research collaboration</span></footer>
@@ -604,12 +849,12 @@ function Sidebar({t,mode,user,groups,page,guideTargetPage,navigate,mobileOpen,cl
         <span className="brand-mark"><Icon name="network" size={20}/></span>
         <span><strong>Research Gate</strong><small>DIU RESEARCH COLLABORATION NETWORK</small></span>
       </button>
-      <button className="sidebar-collapse-toggle" onClick={onToggleCollapsed} aria-label={collapsed?'Expand sidebar':'Collapse sidebar'} title={collapsed?'Expand sidebar':'Collapse sidebar'}>
-        <Icon name={collapsed?'arrow-right':'arrow-left'} size={16}/>
+      <button className="sidebar-collapse-toggle" onClick={onToggleCollapsed} aria-label={collapsed?'Expand sidebar':'Collapse sidebar'} aria-expanded={!collapsed} aria-controls="research-gate-sidebar-navigation" title={collapsed?'Expand sidebar':'Collapse sidebar'}>
+        <Icon name="arrow-left" size={16}/>
       </button>
     </div>
     <div className="workspace-chip" title={mode==='admin'?'Operations console':'Research workspace'}><span className="workspace-dot"/><span>{mode==='admin'?'Operations console':'Research workspace'}</span><Icon name="chevron-down" size={13}/></div>
-    <div className="sidebar-scroll" ref={scrollRef}><div className="sidebar-selection-indicator" aria-hidden="true" style={selectionStyle}/>{groups.map((g,idx)=><div className="nav-group" key={g.label+idx}><div className="nav-label">{g.label}</div>{g.items.map(item=><button key={item.id} ref={page===item.id?activeNavRef:null} className={`nav-item ${page===item.id?'active':''} ${guideTargetPage===item.id?'guide-nav-highlight':''}`} data-guide-nav={item.id} aria-label={item.label} aria-current={page===item.id?'page':undefined} onMouseEnter={event=>showTooltip(event,item.label)} onMouseLeave={()=>setHoverTooltip(null)} onFocus={event=>showTooltip(event,item.label)} onBlur={()=>setHoverTooltip(null)} onClick={()=>{navigate(item.id);closeMobile();}}><Icon name={item.icon} size={18}/><span className="nav-item-label">{item.label}</span>{item.count&&<span className="nav-count">{item.count}</span>}</button>)}</div>)}{mode!=='admin'&&<div className="sidebar-tip"><div className="tip-icon"><Icon name="sparkles"/></div><b>Make your profile work harder</b><p>Add skills and availability for more useful research matches.</p><button onClick={()=>navigate('portfolio')}>Improve profile <Icon name="arrow-right" size={14}/></button></div>}</div>
+    <div className="sidebar-scroll" id="research-gate-sidebar-navigation" ref={scrollRef}><div className="sidebar-selection-indicator" aria-hidden="true" style={selectionStyle}/>{groups.map((g,idx)=><div className="nav-group" key={g.label+idx}><div className="nav-label">{g.label}</div>{g.items.map(item=><button key={item.id} ref={page===item.id?activeNavRef:null} className={`nav-item ${page===item.id?'active':''} ${guideTargetPage===item.id?'guide-nav-highlight':''}`} data-guide-nav={item.id} aria-label={item.label} aria-current={page===item.id?'page':undefined} onMouseEnter={event=>showTooltip(event,item.label)} onMouseLeave={()=>setHoverTooltip(null)} onFocus={event=>showTooltip(event,item.label)} onBlur={()=>setHoverTooltip(null)} onClick={()=>{navigate(item.id);closeMobile();}}><Icon name={item.icon} size={18}/><span className="nav-item-label">{item.label}</span>{item.count&&<span className="nav-count">{item.count}</span>}</button>)}</div>)}{mode!=='admin'&&<div className="sidebar-tip"><div className="tip-icon"><Icon name="sparkles"/></div><b>Make your profile work harder</b><p>Add skills and availability for more useful research matches.</p><button onClick={()=>navigate('portfolio')}>Improve profile <Icon name="arrow-right" size={14}/></button></div>}</div>
     <div className="sidebar-bottom"><div className="sidebar-user"><Avatar initials={user.initials} color={user.color} size="md" verified={mode==='faculty'}/><div><b>{user.name}</b><small>{user.role}</small></div><button className="icon-button small" onClick={()=>navigate('settings')} aria-label="Settings" title="Settings"><Icon name="settings" size={16}/></button></div><button className="sign-out-button" onClick={onSignOut} title={t('signOut')}><Icon name="logout" size={16}/><span>{t('signOut')}</span></button></div>
   </aside>{collapsed&&!mobileOpen&&hoverTooltip&&<div className="sidebar-hover-tooltip" style={{top:hoverTooltip.top}} role="tooltip">{hoverTooltip.label}</div>}</>;
 }

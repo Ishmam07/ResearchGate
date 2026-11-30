@@ -616,7 +616,6 @@
   & .rg-auth-card, & .auth-card { border-radius: 24px; }
   & .rg-auth-input, & .rg-auth-select-wrap { border-radius: 12px; transition: border-color .25s, box-shadow .25s; }
   & .rg-auth-input:focus-within, & .rg-auth-select-wrap:focus-within { border-color: var(--brand); box-shadow: 0 0 0 4px var(--brand-soft); }
-  & .rg-session-spinner { border-top-color: var(--brand); }
 }
 
 

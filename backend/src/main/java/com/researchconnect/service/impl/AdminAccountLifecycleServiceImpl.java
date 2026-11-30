@@ -457,6 +457,13 @@ public class AdminAccountLifecycleServiceImpl
                 pseudonymUsername
         );
         pseudonymizationRepository.redactVerificationDecisionReasons(targetUserId);
+        pseudonymizationRepository.redactOpportunityApplicationContent(targetUserId);
+        pseudonymizationRepository.redactOpportunityInvitationContent(targetUserId);
+        pseudonymizationRepository.redactCollaborationEmailOutbox(
+                targetUserId,
+                pseudonymEmail,
+                pseudonymUsername
+        );
         pseudonymizationRepository.expirePendingVerificationRecords(targetUserId);
         pseudonymizationRepository.redactAffiliationVerificationAuditEvents(
                 targetUserId,
