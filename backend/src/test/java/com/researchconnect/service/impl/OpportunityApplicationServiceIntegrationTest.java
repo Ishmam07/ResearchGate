@@ -1,0 +1,794 @@
+package com.researchconnect.service.impl;
+
+import com.researchconnect.dto.OpportunityApplicationRequest;
+import com.researchconnect.dto.OpportunityApplicationResponse;
+import com.researchconnect.dto.OpportunityApplicationStatusRequest;
+import com.researchconnect.entity.Affiliation;
+import com.researchconnect.entity.OpportunityRole;
+import com.researchconnect.entity.ResearchOpportunity;
+import com.researchconnect.entity.ResearcherProfile;
+import com.researchconnect.entity.Role;
+import com.researchconnect.entity.User;
+import com.researchconnect.entity.UserRole;
+import com.researchconnect.entity.UserRoleId;
+import com.researchconnect.entity.VerificationRecord;
+import com.researchconnect.enums.AccountStatus;
+import com.researchconnect.enums.AffiliationType;
+import com.researchconnect.enums.AffiliationVerificationStatus;
+import com.researchconnect.enums.CollaborationEmailEventType;
+import com.researchconnect.enums.NotificationDeliveryStatus;
+import com.researchconnect.enums.OpportunityApplicationStatus;
+import com.researchconnect.enums.OpportunityConfidentialityLevel;
+import com.researchconnect.enums.OpportunityProjectStage;
+import com.researchconnect.enums.OpportunityStatus;
+import com.researchconnect.enums.OpportunityVisibility;
+import com.researchconnect.enums.ProfileVisibility;
+import com.researchconnect.enums.VerificationClaimType;
+import com.researchconnect.enums.VerificationStatus;
+import com.researchconnect.repository.CollaborationEmailOutboxRepository;
+import com.researchconnect.repository.OpportunityApplicationRepository;
+import com.researchconnect.repository.OpportunityRoleRepository;
+import com.researchconnect.repository.ResearchOpportunityRepository;
+import com.researchconnect.service.OpportunityApplicationService;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.Instant;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+@SpringBootTest
+@ActiveProfiles("test")
+@Transactional
+class OpportunityApplicationServiceIntegrationTest {
+
+    private static final String DIU_CODE = "DIU";
+    private static final String ADMIN_ID_CARD_REVIEW = "ADMIN_ID_CARD_REVIEW";
+
+    @PersistenceContext
+    private EntityManager entityManager;
+
+    @Autowired
+    private OpportunityApplicationService applicationService;
+
+    @Autowired
+    private OpportunityApplicationRepository applicationRepository;
+
+    @Autowired
+    private CollaborationEmailOutboxRepository collaborationEmailOutboxRepository;
+
+    @Autowired
+    private OpportunityRoleRepository roleRepository;
+
+    @Autowired
+    private ResearchOpportunityRepository opportunityRepository;
+
+    @BeforeEach
+    void verifyTestDatabase() {
+
+        String databaseName = (String) entityManager
+                .createNativeQuery("SELECT current_database()")
+                .getSingleResult();
+
+        assertEquals(
+                "researchconnect_test",
+                databaseName,
+                "Integration tests must never run against the development database."
+        );
+    }
+
+    @Test
+    void verifiedStudentCanApplyAndBothSidesCanReadTheirApplication() {
+
+        Fixture fixture = createFixture(2);
+
+        OpportunityApplicationResponse submitted =
+                applicationService.applyToOpportunity(
+                        fixture.applicant().getId(),
+                        fixture.opportunity().getId(),
+                        applicationRequest(fixture.applicantAffiliation(), fixture.role())
+                );
+
+        assertNotNull(submitted.id());
+        assertEquals(OpportunityApplicationStatus.SUBMITTED, submitted.status());
+        assertEquals("applicant-", submitted.applicantUsername().substring(0, 10));
+        assertEquals("Computer Science and Engineering", submitted.applicantDepartment());
+
+        OpportunityApplicationResponse applicantView =
+                applicationService.getMyApplication(
+                        fixture.applicant().getId(),
+                        submitted.id()
+                );
+
+        assertEquals(submitted.id(), applicantView.id());
+
+        var applicantPage = applicationService.getMyApplications(
+                fixture.applicant().getId(),
+                OpportunityApplicationStatus.SUBMITTED,
+                0,
+                20
+        );
+        assertEquals(1, applicantPage.totalElements());
+        assertEquals(submitted.id(), applicantPage.content().get(0).id());
+
+        var creatorPage = applicationService.getOpportunityApplications(
+                fixture.creator().getId(),
+                fixture.opportunity().getId(),
+                OpportunityApplicationStatus.SUBMITTED,
+                0,
+                20
+        );
+
+        assertEquals(1, creatorPage.totalElements());
+        assertEquals(submitted.id(), creatorPage.content().get(0).id());
+    }
+
+    @Test
+    void normalizedApplicationStatementMustStillMeetMinimumLength() {
+
+        Fixture fixture = createFixture(2);
+
+        OpportunityApplicationRequest request =
+                new OpportunityApplicationRequest(
+                        fixture.applicantAffiliation().getId(),
+                        fixture.role().getId(),
+                        "                              "
+                );
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> applicationService.applyToOpportunity(
+                        fixture.applicant().getId(),
+                        fixture.opportunity().getId(),
+                        request
+                )
+        );
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+        assertEquals(0, applicationRepository.count());
+    }
+
+
+    @Test
+    void duplicateApplicationForSameOpportunityIsRejected() {
+
+        Fixture fixture = createFixture(2);
+        OpportunityApplicationRequest request =
+                applicationRequest(fixture.applicantAffiliation(), fixture.role());
+
+        applicationService.applyToOpportunity(
+                fixture.applicant().getId(),
+                fixture.opportunity().getId(),
+                request
+        );
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> applicationService.applyToOpportunity(
+                        fixture.applicant().getId(),
+                        fixture.opportunity().getId(),
+                        request
+                )
+        );
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+        assertEquals(1, applicationRepository.count());
+    }
+
+    @Test
+    void applicantCanWithdrawBeforeDecisionButCannotReapply() {
+
+        Fixture fixture = createFixture(2);
+
+        OpportunityApplicationResponse submitted =
+                applicationService.applyToOpportunity(
+                        fixture.applicant().getId(),
+                        fixture.opportunity().getId(),
+                        applicationRequest(fixture.applicantAffiliation(), fixture.role())
+                );
+
+        OpportunityApplicationResponse withdrawn =
+                applicationService.withdrawApplication(
+                        fixture.applicant().getId(),
+                        submitted.id()
+                );
+
+        assertEquals(OpportunityApplicationStatus.WITHDRAWN, withdrawn.status());
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> applicationService.applyToOpportunity(
+                        fixture.applicant().getId(),
+                        fixture.opportunity().getId(),
+                        applicationRequest(fixture.applicantAffiliation(), fixture.role())
+                )
+        );
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+    }
+
+    @Test
+    void acceptingApplicationConsumesRoleCapacityAndFillsOpportunity() {
+
+        Fixture fixture = createFixture(1);
+
+        OpportunityApplicationResponse submitted =
+                applicationService.applyToOpportunity(
+                        fixture.applicant().getId(),
+                        fixture.opportunity().getId(),
+                        applicationRequest(fixture.applicantAffiliation(), fixture.role())
+                );
+
+        OpportunityApplicationStatusRequest acceptRequest =
+                new OpportunityApplicationStatusRequest(
+                        OpportunityApplicationStatus.ACCEPTED,
+                        "Selected for the research role."
+                );
+
+        OpportunityApplicationResponse accepted =
+                applicationService.updateApplicationStatus(
+                        fixture.creator().getId(),
+                        fixture.opportunity().getId(),
+                        submitted.id(),
+                        acceptRequest
+                );
+
+        assertEquals(OpportunityApplicationStatus.ACCEPTED, accepted.status());
+        assertEquals("Selected for the research role.", accepted.decisionNote());
+        assertNotNull(accepted.reviewedAt());
+
+        OpportunityRole updatedRole =
+                roleRepository.findById(fixture.role().getId()).orElseThrow();
+
+        ResearchOpportunity updatedOpportunity =
+                opportunityRepository.findById(fixture.opportunity().getId())
+                        .orElseThrow();
+
+        assertEquals(1, updatedRole.getFilledOpenings());
+        assertEquals(OpportunityStatus.FILLED, updatedOpportunity.getStatus());
+
+        // Retrying the same accepted transition is idempotent and must not
+        // increment the capacity counter a second time.
+        applicationService.updateApplicationStatus(
+                fixture.creator().getId(),
+                fixture.opportunity().getId(),
+                submitted.id(),
+                acceptRequest
+        );
+
+        assertEquals(
+                1,
+                roleRepository.findById(fixture.role().getId())
+                        .orElseThrow()
+                        .getFilledOpenings()
+        );
+    }
+
+    @Test
+    void aRoleCannotAcceptMoreApplicantsThanItsConfiguredCapacity() {
+
+        Fixture fixture = createFixture(1);
+
+        OpportunityApplicationResponse firstApplication =
+                applicationService.applyToOpportunity(
+                        fixture.applicant().getId(),
+                        fixture.opportunity().getId(),
+                        applicationRequest(fixture.applicantAffiliation(), fixture.role())
+                );
+
+        User secondApplicant = createResearcher(
+                "second-applicant-" + UUID.randomUUID().toString().substring(0, 8),
+                "STUDENT",
+                AccountStatus.ACTIVE
+        );
+        Affiliation secondAffiliation = createVerifiedAffiliation(
+                secondApplicant,
+                AffiliationType.STUDENT,
+                fixture.admin()
+        );
+
+        OpportunityApplicationResponse secondApplication =
+                applicationService.applyToOpportunity(
+                        secondApplicant.getId(),
+                        fixture.opportunity().getId(),
+                        applicationRequest(secondAffiliation, fixture.role())
+                );
+
+        applicationService.updateApplicationStatus(
+                fixture.creator().getId(),
+                fixture.opportunity().getId(),
+                firstApplication.id(),
+                new OpportunityApplicationStatusRequest(
+                        OpportunityApplicationStatus.ACCEPTED,
+                        null
+                )
+        );
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> applicationService.updateApplicationStatus(
+                        fixture.creator().getId(),
+                        fixture.opportunity().getId(),
+                        secondApplication.id(),
+                        new OpportunityApplicationStatusRequest(
+                                OpportunityApplicationStatus.ACCEPTED,
+                                null
+                        )
+                )
+        );
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+        assertEquals(
+                1,
+                roleRepository.findById(fixture.role().getId())
+                        .orElseThrow()
+                        .getFilledOpenings()
+        );
+        assertEquals(
+                OpportunityApplicationStatus.SUBMITTED,
+                applicationRepository.findById(secondApplication.id())
+                        .orElseThrow()
+                        .getStatus()
+        );
+    }
+
+    @Test
+    void creatorCanMoveSubmittedApplicationToReviewAndRejectIt() {
+
+        Fixture fixture = createFixture(2);
+
+        OpportunityApplicationResponse submitted =
+                applicationService.applyToOpportunity(
+                        fixture.applicant().getId(),
+                        fixture.opportunity().getId(),
+                        applicationRequest(fixture.applicantAffiliation(), fixture.role())
+                );
+
+        OpportunityApplicationResponse underReview =
+                applicationService.updateApplicationStatus(
+                        fixture.creator().getId(),
+                        fixture.opportunity().getId(),
+                        submitted.id(),
+                        new OpportunityApplicationStatusRequest(
+                                OpportunityApplicationStatus.UNDER_REVIEW,
+                                "Reviewing the applicant's research experience."
+                        )
+                );
+
+        assertEquals(OpportunityApplicationStatus.UNDER_REVIEW, underReview.status());
+        assertNotNull(underReview.reviewedAt());
+
+        OpportunityApplicationResponse rejected =
+                applicationService.updateApplicationStatus(
+                        fixture.creator().getId(),
+                        fixture.opportunity().getId(),
+                        submitted.id(),
+                        new OpportunityApplicationStatusRequest(
+                                OpportunityApplicationStatus.REJECTED,
+                                "The current openings require a different skill set."
+                        )
+                );
+
+        assertEquals(OpportunityApplicationStatus.REJECTED, rejected.status());
+        assertEquals(
+                "The current openings require a different skill set.",
+                rejected.decisionNote()
+        );
+
+        assertEquals(
+                1,
+                collaborationEmailOutboxRepository.countByEventTypeAndDeliveryStatus(
+                        CollaborationEmailEventType.APPLICATION_RECEIVED,
+                        NotificationDeliveryStatus.PENDING
+                )
+        );
+        assertEquals(
+                2,
+                collaborationEmailOutboxRepository.countByEventTypeAndDeliveryStatus(
+                        CollaborationEmailEventType.APPLICATION_STATUS_CHANGED,
+                        NotificationDeliveryStatus.PENDING
+                )
+        );
+    }
+
+    @Test
+    void creatorCannotApplyToOwnOpportunity() {
+
+        Fixture fixture = createFixture(2);
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> applicationService.applyToOpportunity(
+                        fixture.creator().getId(),
+                        fixture.opportunity().getId(),
+                        applicationRequest(
+                                fixture.creatorAffiliation(),
+                                fixture.role()
+                        )
+                )
+        );
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+    }
+
+    @Test
+    void pendingApplicantAffiliationCannotSubmitApplication() {
+
+        Fixture fixture = createFixture(2);
+        User pendingApplicant = createResearcher(
+                "pending-applicant-" + UUID.randomUUID().toString().substring(0, 8),
+                "STUDENT",
+                AccountStatus.ACTIVE
+        );
+        Affiliation pendingAffiliation = createPendingAffiliation(pendingApplicant);
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> applicationService.applyToOpportunity(
+                        pendingApplicant.getId(),
+                        fixture.opportunity().getId(),
+                        applicationRequest(pendingAffiliation, fixture.role())
+                )
+        );
+    }
+
+    @Test
+    void applicantWhoAcquiresAdminRoleCannotBeAccepted() {
+
+        Fixture fixture = createFixture(1);
+        OpportunityApplicationResponse submitted =
+                applicationService.applyToOpportunity(
+                        fixture.applicant().getId(),
+                        fixture.opportunity().getId(),
+                        applicationRequest(fixture.applicantAffiliation(), fixture.role())
+                );
+
+        // A user may have a role change between submitting and being selected.
+        grantRole(fixture.applicant(), "ADMIN");
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> applicationService.updateApplicationStatus(
+                        fixture.creator().getId(),
+                        fixture.opportunity().getId(),
+                        submitted.id(),
+                        new OpportunityApplicationStatusRequest(
+                                OpportunityApplicationStatus.ACCEPTED,
+                                null
+                        )
+                )
+        );
+
+        assertEquals(
+                0,
+                roleRepository.findById(fixture.role().getId())
+                        .orElseThrow()
+                        .getFilledOpenings()
+        );
+        assertEquals(
+                OpportunityApplicationStatus.SUBMITTED,
+                applicationRepository.findById(submitted.id())
+                        .orElseThrow()
+                        .getStatus()
+        );
+    }
+
+
+    @Test
+    void acceptedApplicationCannotBeWithdrawn() {
+
+        Fixture fixture = createFixture(1);
+
+        OpportunityApplicationResponse submitted =
+                applicationService.applyToOpportunity(
+                        fixture.applicant().getId(),
+                        fixture.opportunity().getId(),
+                        applicationRequest(fixture.applicantAffiliation(), fixture.role())
+                );
+
+        applicationService.updateApplicationStatus(
+                fixture.creator().getId(),
+                fixture.opportunity().getId(),
+                submitted.id(),
+                new OpportunityApplicationStatusRequest(
+                        OpportunityApplicationStatus.ACCEPTED,
+                        null
+                )
+        );
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> applicationService.withdrawApplication(
+                        fixture.applicant().getId(),
+                        submitted.id()
+                )
+        );
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+    }
+
+    @Test
+    void nonOwnerCannotReadOrReviewOpportunityApplications() {
+
+        Fixture fixture = createFixture(2);
+        User anotherResearcher = createResearcher(
+                "another-creator-" + UUID.randomUUID().toString().substring(0, 8),
+                "STUDENT",
+                AccountStatus.ACTIVE
+        );
+        Affiliation anotherAffiliation = createVerifiedAffiliation(
+                anotherResearcher,
+                AffiliationType.STUDENT
+        );
+
+        assertThrows(
+                ResponseStatusException.class,
+                () -> applicationService.getOpportunityApplications(
+                        anotherResearcher.getId(),
+                        fixture.opportunity().getId(),
+                        null,
+                        0,
+                        20
+                )
+        );
+
+        // Keep the extra verified affiliation fixture meaningful for the
+        // same ownership model used by opportunity creation.
+        assertNotNull(anotherAffiliation.getId());
+
+        OpportunityApplicationResponse submitted =
+                applicationService.applyToOpportunity(
+                        fixture.applicant().getId(),
+                        fixture.opportunity().getId(),
+                        applicationRequest(
+                                fixture.applicantAffiliation(),
+                                fixture.role()
+                        )
+                );
+
+        assertThrows(
+                ResponseStatusException.class,
+                () -> applicationService.getOpportunityApplication(
+                        anotherResearcher.getId(),
+                        fixture.opportunity().getId(),
+                        submitted.id()
+                )
+        );
+
+        assertThrows(
+                ResponseStatusException.class,
+                () -> applicationService.updateApplicationStatus(
+                        anotherResearcher.getId(),
+                        fixture.opportunity().getId(),
+                        submitted.id(),
+                        new OpportunityApplicationStatusRequest(
+                                OpportunityApplicationStatus.REJECTED,
+                                "Unauthorized review must not change this application."
+                        )
+                )
+        );
+
+        assertEquals(
+                OpportunityApplicationStatus.SUBMITTED,
+                applicationRepository.findById(submitted.id())
+                        .orElseThrow()
+                        .getStatus()
+        );
+    }
+
+    private Fixture createFixture(int openings) {
+
+        User admin = createAdmin("admin-" + UUID.randomUUID().toString().substring(0, 8));
+
+        User creator = createResearcher(
+                "creator-" + UUID.randomUUID().toString().substring(0, 8),
+                "STUDENT",
+                AccountStatus.ACTIVE
+        );
+
+        User applicant = createResearcher(
+                "applicant-" + UUID.randomUUID().toString().substring(0, 8),
+                "STUDENT",
+                AccountStatus.ACTIVE
+        );
+
+        Affiliation creatorAffiliation = createVerifiedAffiliation(
+                creator,
+                AffiliationType.STUDENT,
+                admin
+        );
+
+        Affiliation applicantAffiliation = createVerifiedAffiliation(
+                applicant,
+                AffiliationType.STUDENT,
+                admin
+        );
+
+        ResearcherProfile profile = new ResearcherProfile();
+        profile.setUser(applicant);
+        profile.setDisplayName("Applicant Profile");
+        profile.setBiography("This profile is used for application integration tests.");
+        profile.setProfileVisibility(ProfileVisibility.PRIVATE);
+        entityManager.persist(profile);
+
+        ResearchOpportunity opportunity = new ResearchOpportunity();
+        opportunity.setCreator(creator);
+        opportunity.setCreatorAffiliation(creatorAffiliation);
+        opportunity.setTitle("Research Opportunity for Integration Testing");
+        opportunity.setSummary(
+                "A sufficiently detailed summary of this research opportunity for testing."
+        );
+        opportunity.setResearchArea("Computer Science");
+        opportunity.setProjectStage(OpportunityProjectStage.PLANNING);
+        opportunity.setConfidentialityLevel(
+                OpportunityConfidentialityLevel.STANDARD
+        );
+        opportunity.setVisibility(OpportunityVisibility.CAMPUS);
+        opportunity.setStatus(OpportunityStatus.OPEN);
+        opportunity.setPublishedAt(Instant.now());
+        opportunity.setApplicationDeadlineAt(Instant.now().plusSeconds(86_400));
+        entityManager.persist(opportunity);
+        entityManager.flush();
+
+        OpportunityRole role = new OpportunityRole();
+        role.setOpportunity(opportunity);
+        role.setRoleName("Research Assistant");
+        role.setOpeningsTotal(openings);
+        role.setFilledOpenings(0);
+        role.setDisplayOrder(0);
+        entityManager.persist(role);
+        entityManager.flush();
+
+        return new Fixture(
+                admin,
+                creator,
+                applicant,
+                creatorAffiliation,
+                applicantAffiliation,
+                opportunity,
+                role
+        );
+    }
+
+    private User createAdmin(String username) {
+        User admin = createUser(username, AccountStatus.ACTIVE);
+        grantRole(admin, "ADMIN");
+        return admin;
+    }
+
+    private User createResearcher(
+            String username,
+            String roleCode,
+            AccountStatus status
+    ) {
+        User user = createUser(username, status);
+        grantRole(user, roleCode);
+        return user;
+    }
+
+    private User createUser(String username, AccountStatus status) {
+
+        User user = new User();
+        user.setUsername(username);
+        user.setEmail(username + "@opportunity-application.test");
+        user.setPasswordHash("integration-test-password-hash");
+        user.setAccountStatus(status);
+        user.setEmailVerifiedAt(Instant.now());
+
+        entityManager.persist(user);
+        entityManager.flush();
+        return user;
+    }
+
+    private void grantRole(User user, String roleCode) {
+
+        Role role = entityManager.find(Role.class, roleCode);
+        assertNotNull(role, "Role must exist from the V1 migration.");
+
+        UserRole userRole = new UserRole();
+        userRole.setId(new UserRoleId(user.getId(), roleCode));
+        userRole.setUser(user);
+        userRole.setRole(role);
+        entityManager.persist(userRole);
+    }
+
+    private Affiliation createVerifiedAffiliation(
+            User user,
+            AffiliationType affiliationType
+    ) {
+        User admin = createAdmin(
+                "reviewer-" + UUID.randomUUID().toString().substring(0, 8)
+        );
+        return createVerifiedAffiliation(user, affiliationType, admin);
+    }
+
+    private Affiliation createVerifiedAffiliation(
+            User user,
+            AffiliationType affiliationType,
+            User adminReviewer
+    ) {
+
+        Affiliation affiliation = new Affiliation();
+        affiliation.setUser(user);
+        affiliation.setInstitutionCode(DIU_CODE);
+        affiliation.setInstitutionName("Daffodil International University");
+        affiliation.setDepartmentName("Computer Science and Engineering");
+        affiliation.setProgramName("BSc in CSE");
+        affiliation.setAffiliationType(affiliationType);
+        affiliation.setVerificationStatus(AffiliationVerificationStatus.VERIFIED);
+        affiliation.setCurrent(true);
+        affiliation.setVerifiedAt(Instant.now());
+        affiliation.setVerifiedBy(adminReviewer);
+        affiliation.setSubmittedAt(Instant.now());
+        entityManager.persist(affiliation);
+        entityManager.flush();
+
+        VerificationRecord verificationRecord = new VerificationRecord();
+        verificationRecord.setUser(user);
+        verificationRecord.setAffiliation(affiliation);
+        verificationRecord.setClaimType(
+                affiliationType == AffiliationType.STUDENT
+                        ? VerificationClaimType.STUDENT_AFFILIATION
+                        : VerificationClaimType.FACULTY_AFFILIATION
+        );
+        verificationRecord.setVerificationMethod(ADMIN_ID_CARD_REVIEW);
+        verificationRecord.setStatus(VerificationStatus.VERIFIED);
+        verificationRecord.setReviewer(adminReviewer);
+        verificationRecord.setReviewedAt(Instant.now());
+        entityManager.persist(verificationRecord);
+
+        return affiliation;
+    }
+
+    private Affiliation createPendingAffiliation(User user) {
+
+        Affiliation affiliation = new Affiliation();
+        affiliation.setUser(user);
+        affiliation.setInstitutionCode(DIU_CODE);
+        affiliation.setInstitutionName("Daffodil International University");
+        affiliation.setDepartmentName("Computer Science and Engineering");
+        affiliation.setProgramName("BSc in CSE");
+        affiliation.setAffiliationType(AffiliationType.STUDENT);
+        affiliation.setVerificationStatus(AffiliationVerificationStatus.PENDING);
+        affiliation.setCurrent(true);
+        affiliation.setSubmittedAt(Instant.now());
+        entityManager.persist(affiliation);
+        entityManager.flush();
+        return affiliation;
+    }
+
+    private OpportunityApplicationRequest applicationRequest(
+            Affiliation affiliation,
+            OpportunityRole role
+    ) {
+        return new OpportunityApplicationRequest(
+                affiliation.getId(),
+                role.getId(),
+                "I am interested in this research project and can contribute the required skills."
+        );
+    }
+
+    private record Fixture(
+            User admin,
+            User creator,
+            User applicant,
+            Affiliation creatorAffiliation,
+            Affiliation applicantAffiliation,
+            ResearchOpportunity opportunity,
+            OpportunityRole role
+    ) {
+    }
+}

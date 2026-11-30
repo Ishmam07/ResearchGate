@@ -1,6 +1,7 @@
 package com.researchconnect.service.impl;
 
 import com.researchconnect.enums.AffiliationType;
+import com.researchconnect.enums.CollaborationEmailEventType;
 import com.researchconnect.enums.VerificationStatus;
 import com.researchconnect.service.NotificationEmailService;
 import org.springframework.beans.factory.ObjectProvider;
@@ -11,6 +12,8 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.util.Locale;
+import java.util.UUID;
 
 @Service
 public class NotificationEmailServiceImpl implements NotificationEmailService {
@@ -18,12 +21,232 @@ public class NotificationEmailServiceImpl implements NotificationEmailService {
     private final ObjectProvider<JavaMailSender> mailSenderProvider;
     private final String fromAddress;
 
+    @Value("${researchgate.frontend.base-url:}")
+    private String frontendBaseUrl = "";
+
     public NotificationEmailServiceImpl(
             ObjectProvider<JavaMailSender> mailSenderProvider,
             @Value("${researchgate.mail.from:}") String fromAddress
     ) {
         this.mailSenderProvider = mailSenderProvider;
         this.fromAddress = fromAddress;
+    }
+
+    @Override
+    public void sendCollaborationEventEmail(
+            CollaborationEmailEventType eventType,
+            String recipientEmail,
+            String recipientUsername,
+            String actorUsername,
+            String opportunityTitle,
+            String opportunityRoleName,
+            String eventStatus,
+            UUID opportunityId,
+            UUID applicationId,
+            UUID invitationId
+    ) {
+        validateCollaborationParameters(
+                eventType,
+                recipientEmail,
+                recipientUsername,
+                actorUsername,
+                opportunityTitle,
+                opportunityRoleName,
+                eventStatus,
+                opportunityId,
+                applicationId,
+                invitationId
+        );
+
+        JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
+        if (mailSender == null || fromAddress == null || fromAddress.isBlank()) {
+            throw new IllegalStateException("SMTP mail delivery is not configured.");
+        }
+
+        String subject;
+        String body;
+        String actionPath;
+
+        switch (eventType) {
+            case APPLICATION_RECEIVED -> {
+                subject = "ResearchGate - New application received";
+                body = "Hello " + recipientUsername + ",\n\n"
+                        + actorUsername + " has applied to your research opportunity.\n\n"
+                        + "Opportunity: " + opportunityTitle + "\n"
+                        + "Requested role: " + opportunityRoleName + "\n"
+                        + "Application ID: " + applicationId + "\n\n"
+                        + "Sign in to ResearchGate to review the application.\n";
+                actionPath = "/opportunities/" + opportunityId + "/applications";
+            }
+            case APPLICATION_STATUS_CHANGED -> {
+                requireEventStatus(eventStatus, "application status");
+                String statusLabel = readableStatus(eventStatus);
+                subject = "ResearchGate - Your application status changed to " + statusLabel;
+                body = "Hello " + recipientUsername + ",\n\n"
+                        + "The opportunity creator " + actorUsername
+                        + " updated your application.\n\n"
+                        + "Opportunity: " + opportunityTitle + "\n"
+                        + "Role: " + opportunityRoleName + "\n"
+                        + "New application status: " + statusLabel + "\n"
+                        + "Application ID: " + applicationId + "\n\n"
+                        + "Sign in to ResearchGate to view the application details.\n";
+                actionPath = "/my-applications/" + applicationId;
+            }
+            case APPLICATION_WITHDRAWN -> {
+                subject = "ResearchGate - An opportunity application was withdrawn";
+                body = "Hello " + recipientUsername + ",\n\n"
+                        + actorUsername + " withdrew an application to your opportunity.\n\n"
+                        + "Opportunity: " + opportunityTitle + "\n"
+                        + "Role: " + opportunityRoleName + "\n"
+                        + "Application ID: " + applicationId + "\n\n"
+                        + "Sign in to ResearchGate to review your applications.\n";
+                actionPath = "/opportunities/" + opportunityId + "/applications";
+            }
+            case OPPORTUNITY_INVITATION_RECEIVED -> {
+                subject = "ResearchGate - You have been invited to a research opportunity";
+                body = "Hello " + recipientUsername + ",\n\n"
+                        + actorUsername + " invited you to join a research team.\n\n"
+                        + "Opportunity: " + opportunityTitle + "\n"
+                        + "Invited role: " + opportunityRoleName + "\n"
+                        + "Invitation ID: " + invitationId + "\n\n"
+                        + "Sign in to ResearchGate to review the full opportunity details and accept or reject the invitation.\n";
+                actionPath = "/invitations/" + invitationId;
+            }
+            case OPPORTUNITY_INVITATION_DECIDED -> {
+                requireEventStatus(eventStatus, "invitation decision");
+                String decision = readableStatus(eventStatus);
+                subject = "ResearchGate - Your research invitation was " + decision.toLowerCase(Locale.ROOT);
+                body = "Hello " + recipientUsername + ",\n\n"
+                        + actorUsername + " responded to your research opportunity invitation.\n\n"
+                        + "Opportunity: " + opportunityTitle + "\n"
+                        + "Role: " + opportunityRoleName + "\n"
+                        + "Invitation decision: " + decision + "\n"
+                        + "Invitation ID: " + invitationId + "\n\n"
+                        + "Sign in to ResearchGate to view the invitation.\n";
+                actionPath = "/opportunities/" + opportunityId + "/invitations";
+            }
+            case OPPORTUNITY_INVITATION_CANCELLED -> {
+                subject = "ResearchGate - A research opportunity invitation was cancelled";
+                body = "Hello " + recipientUsername + ",\n\n"
+                        + actorUsername + " cancelled the invitation to join a research team.\n\n"
+                        + "Opportunity: " + opportunityTitle + "\n"
+                        + "Role: " + opportunityRoleName + "\n"
+                        + "Invitation ID: " + invitationId + "\n\n"
+                        + "Sign in to ResearchGate to view your invitation history.\n";
+                actionPath = "/invitations/" + invitationId;
+            }
+            default -> throw new IllegalArgumentException("Unsupported collaboration email event.");
+        }
+
+        String actionUrl = buildFrontendUrl(actionPath);
+        if (!actionUrl.isBlank()) {
+            body += "\nOpen ResearchGate: " + actionUrl + "\n";
+        }
+
+        body += "\nThis is an automated notification. Please do not reply to this email.\n\nResearchGate Team";
+
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(fromAddress.trim());
+        message.setTo(recipientEmail.trim());
+        message.setSubject(subject);
+        message.setText(body);
+
+        try {
+            mailSender.send(message);
+        } catch (MailException exception) {
+            throw new IllegalStateException(
+                    "Collaboration notification delivery failed.",
+                    exception
+            );
+        }
+    }
+
+    private void validateCollaborationParameters(
+            CollaborationEmailEventType eventType,
+            String recipientEmail,
+            String recipientUsername,
+            String actorUsername,
+            String opportunityTitle,
+            String opportunityRoleName,
+            String eventStatus,
+            UUID opportunityId,
+            UUID applicationId,
+            UUID invitationId
+    ) {
+        if (eventType == null
+                || recipientEmail == null || recipientEmail.isBlank()
+                || recipientUsername == null || recipientUsername.isBlank()
+                || actorUsername == null || actorUsername.isBlank()
+                || opportunityTitle == null || opportunityTitle.isBlank()
+                || opportunityRoleName == null || opportunityRoleName.isBlank()
+                || opportunityId == null) {
+            throw new IllegalArgumentException("Invalid collaboration notification data.");
+        }
+
+        boolean applicationEvent = switch (eventType) {
+            case APPLICATION_RECEIVED, APPLICATION_STATUS_CHANGED, APPLICATION_WITHDRAWN -> true;
+            case OPPORTUNITY_INVITATION_RECEIVED, OPPORTUNITY_INVITATION_DECIDED,
+                 OPPORTUNITY_INVITATION_CANCELLED -> false;
+        };
+        if (applicationEvent != (applicationId != null)
+                || applicationEvent == (invitationId != null)) {
+            throw new IllegalArgumentException("The notification reference does not match its event type.");
+        }
+
+        switch (eventType) {
+            case APPLICATION_RECEIVED, OPPORTUNITY_INVITATION_RECEIVED -> {
+                if (eventStatus != null) {
+                    throw new IllegalArgumentException("A received event cannot have a decision status.");
+                }
+            }
+            case APPLICATION_STATUS_CHANGED -> {
+                if (eventStatus == null
+                        || !java.util.Set.of("UNDER_REVIEW", "ACCEPTED", "REJECTED").contains(eventStatus)) {
+                    throw new IllegalArgumentException("Unsupported application status notification.");
+                }
+            }
+            case APPLICATION_WITHDRAWN -> {
+                if (!"WITHDRAWN".equals(eventStatus)) {
+                    throw new IllegalArgumentException("An application withdrawal must use WITHDRAWN status.");
+                }
+            }
+            case OPPORTUNITY_INVITATION_DECIDED -> {
+                if (eventStatus == null
+                        || !java.util.Set.of("ACCEPTED", "REJECTED").contains(eventStatus)) {
+                    throw new IllegalArgumentException("Unsupported invitation decision notification.");
+                }
+            }
+            case OPPORTUNITY_INVITATION_CANCELLED -> {
+                if (!"CANCELLED".equals(eventStatus)) {
+                    throw new IllegalArgumentException("An invitation cancellation must use CANCELLED status.");
+                }
+            }
+        }
+    }
+
+    private void requireEventStatus(String eventStatus, String label) {
+        if (eventStatus == null || eventStatus.isBlank()) {
+            throw new IllegalArgumentException("A " + label + " is required.");
+        }
+    }
+
+    private String readableStatus(String value) {
+        return value.trim().replace('_', ' ');
+    }
+
+    private String buildFrontendUrl(String path) {
+        if (frontendBaseUrl == null || frontendBaseUrl.isBlank()) {
+            return "";
+        }
+
+        String base = frontendBaseUrl.trim();
+        while (base.endsWith("/")) {
+            base = base.substring(0, base.length() - 1);
+        }
+        if (!(base.startsWith("https://") || base.startsWith("http://"))) {
+            return "";
+        }
+        return base + path;
     }
 
     @Override

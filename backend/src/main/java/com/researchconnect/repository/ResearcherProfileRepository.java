@@ -12,7 +12,8 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -319,5 +320,13 @@ public interface ResearcherProfileRepository
             String focusName,
 
             Pageable pageable
+    );
+
+    // Bulk-load creator profiles and their user accounts.
+// Used to respect each creator's profile visibility in discovery.
+
+    @EntityGraph(attributePaths = "user")
+    List<ResearcherProfile> findAllByUserIdIn(
+            Collection<UUID> userIds
     );
 }
