@@ -201,6 +201,7 @@ export const researchGateApi = {
 
   // Admin-only Student/Faculty and separate Admin directories
   getAdminUserDirectory: ({ accountType, query, accountStatus, verificationStatus, page = 0, size = 20 } = {}) => apiRequest(`/admin/users${queryString({ accountType, query, accountStatus, verificationStatus, page, size })}`),
+  getAdminMonitoringOverview: () => apiRequest(`/admin/monitoring/overview`),
   getAdminUserDetails: (userId) => apiRequest(`/admin/users/${encodeURIComponent(userId)}`),
   getAdminAdministratorDirectory: ({ query, accountStatus, page = 0, size = 20 } = {}) => apiRequest(`/admin/administrators${queryString({ query, accountStatus, page, size })}`),
   deactivateAdminUser: (userId, confirmation, reason) => apiRequest(`/admin/users/${encodeURIComponent(userId)}/deactivation`, {
