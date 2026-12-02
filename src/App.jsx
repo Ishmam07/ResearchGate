@@ -6,6 +6,10 @@ import { clearCsrfToken, researchGateApi as api } from './api.js';
 import { AdminAuditBackend, AdminVerificationBackend, BackendDiscoveryPage, BackendNotificationsNotice, BackendResearcherDashboard, PrototypePageNotice, StudentAffiliationsPanel } from './BackendFeatures.jsx';
 import AdminControlCenter from './AdminControlCenter.jsx';
 import AdminAccountLifecyclePage from './AdminAccountLifecyclePage.jsx';
+import FeatureOrbit from './FeatureOrbit.jsx';
+import HeroMotion from './HeroMotion.jsx';
+import Hero3D from './Hero3D.jsx';
+import Manifesto3D from './Manifesto3D.jsx';
 import { AnimatedNumber, AnimatedProgress } from './AnimatedMetric.jsx';
 
 const strings = {
@@ -704,6 +708,7 @@ function LandingPage({t,lang='en',onNavigate,onSignUp,onSignIn,opportunities,onS
 
   return <main className="rc-landing">
     <section className="rc-hero" aria-labelledby="rc-hero-title">
+      <HeroMotion/>
       <div className="rc-hero-atmosphere" aria-hidden="true">
         <span className="rc-aurora rc-aurora-left"/>
         <span className="rc-aurora rc-aurora-center"/>
@@ -730,33 +735,7 @@ function LandingPage({t,lang='en',onNavigate,onSignUp,onSignIn,opportunities,onS
           </div>
         </div>
 
-        <div className="rg-hero-visual rc-entrance rc-delay-3" aria-label={lang==='bn'?'গবেষণা সহযোগিতার নেটওয়ার্কের চিত্র':'Illustration of a connected research network'}>
-          <div className="rg-visual-header">
-            <span className="rg-visual-label">RESEARCH NETWORK</span>
-            <span className="rg-live-indicator"><i/> CONNECTED DISCIPLINES</span>
-          </div>
-          <div className="rg-network-stage">
-            <svg className="rg-network-lines" viewBox="0 0 520 360" preserveAspectRatio="none" aria-hidden="true">
-              <path d="M260 180 L106 82 L407 78 L102 280 L415 282 L260 180"/>
-              <path d="M106 82 L415 282 M407 78 L102 280"/>
-            </svg>
-            <div className="rg-network-hub">
-              <span className="rg-hub-icon"><Icon name="network" size={25}/></span>
-              <strong>Research Gate</strong>
-              <small>IDEAS INTO COLLABORATION</small>
-            </div>
-            <div className="rg-network-node rg-node-ai"><span>01</span><b>AI &amp; ML</b><small>Intelligent systems</small></div>
-            <div className="rg-network-node rg-node-bio"><span>02</span><b>Biomedical</b><small>Health research</small></div>
-            <div className="rg-network-node rg-node-data"><span>03</span><b>Data Science</b><small>Evidence &amp; methods</small></div>
-            <div className="rg-network-node rg-node-human"><span>04</span><b>Human-Centred</b><small>People &amp; society</small></div>
-            <span className="rg-orbit rg-orbit-one"/><span className="rg-orbit rg-orbit-two"/>
-          </div>
-          <div className="rg-visual-footer">
-            <div><small>START WITH</small><b>A research question</b></div>
-            <span className="rg-footer-arrow"><Icon name="arrow-right" size={17}/></span>
-            <div><small>BUILD WITH</small><b>Complementary skills</b></div>
-          </div>
-        </div>
+        <Hero3D onNavigate={onNavigate}/>
 
         <ResearchDomainMarquee/>
       </div>
@@ -775,15 +754,7 @@ function LandingPage({t,lang='en',onNavigate,onSignUp,onSignIn,opportunities,onS
           <button onClick={()=>onNavigate('opportunities')}>{lang==='bn'?'গবেষণার সুযোগ':'Browse opportunities'} <Icon name="arrow-up-right" size={16}/></button>
         </div>
       </div>
-      <div className="rc-manifesto-visual" aria-label="A connected research network illustration">
-        <div className="rc-network-orbit rc-network-orbit-a"/><div className="rc-network-orbit rc-network-orbit-b"/><div className="rc-network-orbit rc-network-orbit-c"/>
-        <div className="rc-network-core"><Icon name="network" size={26}/><b>Research<br/>Gate</b><small>DIU NETWORK</small></div>
-        <span className="rc-network-node rc-node-a"><b>AI</b><small>Machine learning</small></span>
-        <span className="rc-network-node rc-node-b"><b>HCI</b><small>Human-centered design</small></span>
-        <span className="rc-network-node rc-node-c"><b>BIO</b><small>Biomedical research</small></span>
-        <span className="rc-network-node rc-node-d"><b>DS</b><small>Data science</small></span>
-        <span className="rc-network-connection rc-connection-a"/><span className="rc-network-connection rc-connection-b"/><span className="rc-network-connection rc-connection-c"/>
-      </div>
+      <Manifesto3D/>
     </section>
 
     <section className="rc-stats-band rc-reveal" aria-label="Research Gate principles">
@@ -792,6 +763,8 @@ function LandingPage({t,lang='en',onNavigate,onSignUp,onSignIn,opportunities,onS
       <div><strong>One network</strong><span>Across departments</span></div>
       <div><strong>Evidence-led</strong><span>Trust over popularity</span></div>
     </section>
+
+    <FeatureOrbit lang={lang} Icon={Icon} onNavigate={onNavigate} onSignUp={onSignUp}/>
 
     <section className="home-section rc-home-section rc-reveal" id="how-it-works">
       <div className="section-heading">

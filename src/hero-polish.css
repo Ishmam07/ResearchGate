@@ -1,0 +1,53 @@
+/* Hero polish — calmer, cleaner, smoother. Solid colours only (no gradient fills).
+   Removes grain/aurora/watermark clutter, flattens surfaces, adds slow ambient motion + pointer parallax. */
+
+.rc-landing .rc-hero { background: #0b0c0e !important; padding-bottom: clamp(92px, 12vh, 120px); }
+.rc-landing .rc-hero-atmosphere,
+.rc-landing .rc-hero-edge-mark { display: none !important; }
+.rc-landing .rc-hero-content { align-items: center; }
+
+/* title: solid two-tone, no sheen animation */
+.rc-landing .rc-hero-title span { background: none !important; -webkit-text-fill-color: currentColor; color: #a7a49c !important; animation: none !important; }
+.rc-landing .rc-hero-copy { translate: calc(var(--mx, 0) * -5px) calc(var(--my, 0) * -4px); }
+
+/* the network card: flat, quiet surface */
+.rc-landing .rg-hero-visual { background: #111214 !important; border-color: rgba(255,255,255,.09) !important; border-radius: 28px; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; box-shadow: none !important; }
+.rc-landing .rg-hero-visual::before { display: none !important; }
+.rc-landing .rg-network-stage { background: #0e0f11 !important; border-color: rgba(255,255,255,.06) !important; }
+.rc-landing .rg-network-hub { background: #1a1b1e !important; backdrop-filter: none; -webkit-backdrop-filter: none; border-color: rgba(244,240,232,.2); translate: calc(var(--mx, 0) * 6px) calc(var(--my, 0) * 5px); }
+.rc-landing .rg-network-node { background: #17181a !important; backdrop-filter: none; -webkit-backdrop-filter: none; animation: hp-float 7s ease-in-out infinite; translate: calc(var(--mx, 0) * 14px) calc(var(--my, 0) * 10px); transition: border-color .3s ease; }
+.rc-landing .rg-network-node:hover { border-color: rgba(244,240,232,.34); }
+.rc-landing .rg-node-bio { animation-delay: -1.7s; } .rc-landing .rg-node-data { animation-delay: -3.4s; } .rc-landing .rg-node-human { animation-delay: -5s; }
+.rc-landing .rg-orbit { translate: calc(var(--mx, 0) * -8px) calc(var(--my, 0) * -6px); }
+.rc-landing .rg-orbit-one { border-color: rgba(232,227,216,.1); }
+@keyframes hp-float { 50% { transform: translateY(-5px); } }
+
+/* connection lines: only the clean route, flowing slowly */
+.rc-landing .rg-network-lines path:nth-child(2) { display: none; }
+.rc-landing .rg-network-lines { stroke: rgba(225,221,212,.2); stroke-dasharray: 3 9; stroke-linecap: round; animation-duration: 16s; }
+
+/* hub ripple */
+.rc-landing .rg-network-hub::after { content: ''; position: absolute; inset: -1px; border-radius: inherit; border: 1px solid rgba(244,240,232,.32); pointer-events: none; animation: hp-ripple 4s ease-out infinite; }
+@keyframes hp-ripple { from { transform: scale(1); opacity: .7; } to { transform: scale(1.6); opacity: 0; } }
+
+/* live dot gets a calm pulse */
+.rc-landing .rg-live-indicator i { animation: hp-dot 2.4s ease-in-out infinite; }
+@keyframes hp-dot { 50% { opacity: .3; } }
+
+/* domain rail: quiet chips, no tiny unreadable labels (labels stay as tooltips) */
+.rc-landing .rc-marquee-fade { display: none; }
+.rc-landing .rc-domain-marquee { -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
+.rc-landing .rc-domain-item small { display: none; }
+.rc-landing .rc-domain-item { width: auto; }
+.rc-landing .rc-domain-orb { width: 52px; height: 40px; border-radius: 12px; background: #141517; border: 1px solid rgba(255,255,255,.08); color: #cdc9c0; font-size: 11px; letter-spacing: .06em; backdrop-filter: none; box-shadow: none; }
+.rc-landing .rc-marquee-group { gap: 14px; padding: 0 7px; }
+
+/* scroll cue: one thin dripping line, centred */
+.rc-landing .rc-scroll-cue { left: 50%; right: auto; bottom: 26px; transform: translateX(-50%); flex-direction: column; gap: 10px; align-items: center; }
+.rc-landing .rc-scroll-cue i { font-size: 0; width: 1px; height: 30px; background: rgba(255,255,255,.16); position: relative; overflow: hidden; animation: none; }
+.rc-landing .rc-scroll-cue i::after { content: ''; position: absolute; left: 0; top: 0; width: 1px; height: 12px; background: #f0ece4; animation: hp-drip 1.8s ease-in-out infinite; }
+@keyframes hp-drip { from { transform: translateY(-12px); } to { transform: translateY(30px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .rc-landing .rg-network-node, .rc-landing .rg-network-hub::after, .rc-landing .rg-live-indicator i, .rc-landing .rc-scroll-cue i::after { animation: none !important; }
+}
