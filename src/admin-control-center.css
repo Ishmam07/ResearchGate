@@ -158,3 +158,15 @@
   animation-timing-function: cubic-bezier(.22,1,.36,1) !important;
   animation-delay: 0ms !important;
 }
+
+/* Live directory summary and lifecycle entry point */
+.acc-live-pill{color:#167a5b!important;border-color:rgba(22,122,91,.26)!important;background:rgba(22,122,91,.07)!important}
+.acc-account-console{display:grid;gap:20px}
+.acc-account-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.acc-account-counts>div{display:grid;gap:7px;padding:16px;border:1px solid var(--acc-border,rgba(148,163,184,.22));border-radius:12px;background:var(--acc-surface-soft,rgba(148,163,184,.045))}
+.acc-account-counts span{color:var(--acc-muted,#7a8495);font-size:.76rem;font-weight:750}
+.acc-account-counts b{font-size:1.7rem;letter-spacing:-.04em;line-height:1.1}
+.acc-account-counts small{font-size:.7rem;color:var(--acc-muted,#7a8495)}
+.acc-account-console-foot{display:flex;justify-content:space-between;align-items:center;gap:20px;border-top:1px solid var(--acc-border,rgba(148,163,184,.22));padding-top:18px}
+.acc-account-console-foot>div{max-width:740px}.acc-account-console-foot>div>b{font-size:.95rem}.acc-account-console-foot p{color:var(--acc-muted,#7a8495);font-size:.8rem;line-height:1.6;margin:7px 0 0}
+@media(max-width:640px){.acc-account-counts{grid-template-columns:1fr}.acc-account-console-foot{display:grid;align-items:stretch}.acc-account-console-foot .acc-primary-button{width:100%}}

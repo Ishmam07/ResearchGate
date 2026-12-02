@@ -65,6 +65,10 @@ class AdminAccountLifecyclePseudonymizationIntegrationTest {
     private UUID adminId;
     private UUID targetId;
     private UUID affiliationId;
+    private UUID adminAffiliationId;
+    private UUID applicationOpportunityId;
+    private UUID applicationRoleId;
+    private UUID applicationId;
     private UUID verificationRecordId;
     private UUID pendingVerificationRecordId;
     private UUID documentId;
@@ -192,6 +196,30 @@ class AdminAccountLifecyclePseudonymizationIntegrationTest {
             );
         }
 
+        if (applicationId != null) {
+            jdbcTemplate.update(
+                    "DELETE FROM opportunity_applications WHERE id = ?",
+                    applicationId
+            );
+        }
+        if (applicationRoleId != null) {
+            jdbcTemplate.update(
+                    "DELETE FROM opportunity_roles WHERE id = ?",
+                    applicationRoleId
+            );
+        }
+        if (applicationOpportunityId != null) {
+            jdbcTemplate.update(
+                    "DELETE FROM research_opportunities WHERE id = ?",
+                    applicationOpportunityId
+            );
+        }
+        if (adminAffiliationId != null) {
+            jdbcTemplate.update(
+                    "DELETE FROM affiliations WHERE id = ?",
+                    adminAffiliationId
+            );
+        }
         if (affiliationId != null) {
             jdbcTemplate.update(
                     "DELETE FROM affiliations WHERE id = ?",
@@ -423,6 +451,20 @@ class AdminAccountLifecyclePseudonymizationIntegrationTest {
                 targetId
         ));
 
+        Map<String, Object> application = jdbcTemplate.queryForMap(
+                "SELECT application_statement, status, decision_note FROM opportunity_applications WHERE id = ?",
+                applicationId
+        );
+        assertEquals(
+                "Application content redacted after account pseudonymization.",
+                application.get("application_statement")
+        );
+        assertEquals("REJECTED", application.get("status"));
+        assertEquals(
+                "Decision note redacted after account pseudonymization.",
+                application.get("decision_note")
+        );
+
         // Role and verification rows are deliberately retained.
         assertEquals(1L, count("user_roles", "user_id", targetId));
         assertEquals(2L, count("verification_records", "user_id", targetId));
@@ -615,6 +657,20 @@ class AdminAccountLifecyclePseudonymizationIntegrationTest {
         ));
 
         assertEquals(1L, count("account_lifecycle_audit_events", "target_user_id", targetId));
+
+        Map<String, Object> application = jdbcTemplate.queryForMap(
+                "SELECT application_statement, status, decision_note FROM opportunity_applications WHERE id = ?",
+                applicationId
+        );
+        assertEquals(
+                "This private statement includes the former researcher identity.",
+                application.get("application_statement")
+        );
+        assertEquals("REJECTED", application.get("status"));
+        assertEquals(
+                "Review note references Mst. Example Student for pseudonymization.",
+                application.get("decision_note")
+        );
     }
 
     private UUID createUser(
@@ -745,6 +801,8 @@ class AdminAccountLifecyclePseudonymizationIntegrationTest {
                 Timestamp.from(submittedAt)
         );
 
+        createOpportunityApplicationHistory();
+
         pendingVerificationRecordId = pendingVerificationRecordId == null
                 ? UUID.randomUUID()
                 : pendingVerificationRecordId;
@@ -852,6 +910,98 @@ class AdminAccountLifecyclePseudonymizationIntegrationTest {
                 Timestamp.from(reviewedAt.plusSeconds(2))
         );
     }
+
+    private void createOpportunityApplicationHistory() {
+
+        Instant createdAt = Instant.now().minusSeconds(1800);
+        adminAffiliationId = UUID.randomUUID();
+        applicationOpportunityId = UUID.randomUUID();
+        applicationRoleId = UUID.randomUUID();
+        applicationId = UUID.randomUUID();
+
+        // This affiliation is a minimal retained owner reference for the
+        // database-level pseudonymization fixture; this test does not call
+        // opportunity APIs or assert eligibility for this Admin-owned row.
+        jdbcTemplate.update(
+                """
+                INSERT INTO affiliations (
+                    id, user_id, institution_code, institution_name,
+                    affiliation_type, verification_status, is_current,
+                    submitted_at, version, created_at, updated_at
+                )
+                VALUES (?, ?, 'DIU', 'Daffodil International University',
+                        'FACULTY', 'PENDING', TRUE, ?, 0, ?, ?)
+                """,
+                adminAffiliationId,
+                adminId,
+                Timestamp.from(createdAt),
+                Timestamp.from(createdAt),
+                Timestamp.from(createdAt)
+        );
+
+        jdbcTemplate.update(
+                """
+                INSERT INTO research_opportunities (
+                    id, creator_user_id, creator_affiliation_id, title,
+                    summary, research_area, project_stage,
+                    application_deadline_at, status, published_at,
+                    version, created_at, updated_at
+                )
+                VALUES (?, ?, ?, 'Pseudonymization Test Opportunity',
+                        'This application fixture tests content retention policy.',
+                        'Computer Science', 'PLANNING', ?, 'OPEN', ?, 0, ?, ?)
+                """,
+                applicationOpportunityId,
+                adminId,
+                adminAffiliationId,
+                Timestamp.from(createdAt.plusSeconds(86_400)),
+                Timestamp.from(createdAt),
+                Timestamp.from(createdAt),
+                Timestamp.from(createdAt)
+        );
+
+        jdbcTemplate.update(
+                """
+                INSERT INTO opportunity_roles (
+                    id, opportunity_id, role_name, openings_total,
+                    filled_openings, display_order, version, created_at, updated_at
+                )
+                VALUES (?, ?, 'Application Review Test Role', 1, 0, 0, 0, ?, ?)
+                """,
+                applicationRoleId,
+                applicationOpportunityId,
+                Timestamp.from(createdAt),
+                Timestamp.from(createdAt)
+        );
+
+        jdbcTemplate.update(
+                """
+                INSERT INTO opportunity_applications (
+                    id, opportunity_id, opportunity_role_id,
+                    applicant_user_id, applicant_affiliation_id,
+                    application_statement, status, submitted_at,
+                    reviewed_at, reviewed_by_user_id, decision_note,
+                    version, created_at, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?,
+                        'This private statement includes the former researcher identity.',
+                        'REJECTED', ?, ?, ?,
+                        'Review note references Mst. Example Student for pseudonymization.',
+                        0, ?, ?)
+                """,
+                applicationId,
+                applicationOpportunityId,
+                applicationRoleId,
+                targetId,
+                affiliationId,
+                Timestamp.from(createdAt),
+                Timestamp.from(createdAt.plusSeconds(300)),
+                adminId,
+                Timestamp.from(createdAt),
+                Timestamp.from(createdAt)
+        );
+    }
+
 
     private void createEmailAuthenticationArtifacts() {
 

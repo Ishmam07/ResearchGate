@@ -1,6 +1,7 @@
 
 package com.researchconnect.exceptions;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -244,6 +245,29 @@ public class GlobalExceptionHandler {
                 .badRequest()
                 .body(problem);
     }
+
+    // ==========================================
+    // DATABASE CONFLICTS
+    // ==========================================
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ProblemDetail> handleDataIntegrityViolation(
+            DataIntegrityViolationException exception
+    ) {
+
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT,
+                "The request conflicts with an existing or protected record."
+        );
+
+        problem.setTitle("Resource Conflict");
+        problem.setProperty("code", "DATA_INTEGRITY_CONFLICT");
+
+        return ResponseEntity
+                .status(HttpStatus.CONFLICT)
+                .body(problem);
+    }
+
 
     // ==========================================
 // ACCESS DENIED EXCEPTIONS

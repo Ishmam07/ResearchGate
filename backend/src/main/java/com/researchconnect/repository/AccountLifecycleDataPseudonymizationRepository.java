@@ -192,6 +192,118 @@ public class AccountLifecycleDataPseudonymizationRepository {
         );
     }
 
+    /**
+     * Redacts application prose written by a researcher being pseudonymized,
+     * and decision notes that may contain applicant details or were authored
+     * by that researcher. The application status and relationship history stay.
+     */
+    public void redactOpportunityApplicationContent(UUID targetUserId) {
+
+        jdbcTemplate.update(
+                """
+                UPDATE opportunity_applications
+                SET application_statement = CASE
+                        WHEN applicant_user_id = ?
+                            THEN 'Application content redacted after account pseudonymization.'
+                        ELSE application_statement
+                    END,
+                    decision_note = CASE
+                        WHEN (applicant_user_id = ? OR reviewed_by_user_id = ?)
+                             AND decision_note IS NOT NULL
+                            THEN 'Decision note redacted after account pseudonymization.'
+                        ELSE decision_note
+                    END
+                WHERE applicant_user_id = ?
+                   OR reviewed_by_user_id = ?
+                """,
+                targetUserId,
+                targetUserId,
+                targetUserId,
+                targetUserId,
+                targetUserId
+        );
+    }
+
+
+    /**
+     * Removes invitation free text authored by or addressed to the target.
+     * Pending invitations are cancelled when either participant is removed.
+     */
+    public void redactOpportunityInvitationContent(UUID targetUserId) {
+        jdbcTemplate.update(
+                """
+                UPDATE opportunity_invitations
+                SET invitation_message = CASE
+                        WHEN invitation_message IS NOT NULL
+                            THEN 'Invitation message redacted after account pseudonymization.'
+                        ELSE NULL
+                    END,
+                    status = CASE
+                        WHEN status = 'PENDING' THEN 'CANCELLED'
+                        ELSE status
+                    END,
+                    responded_at = CASE
+                        WHEN status = 'PENDING' THEN CURRENT_TIMESTAMP
+                        ELSE responded_at
+                    END,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE inviter_user_id = ?
+                   OR invitee_user_id = ?
+                """,
+                targetUserId,
+                targetUserId
+        );
+    }
+
+    /**
+     * Removes identity and opportunity-title snapshots from collaboration
+     * email records involving the target. Undelivered messages are made DEAD.
+     */
+    public void redactCollaborationEmailOutbox(
+            UUID targetUserId,
+            String pseudonymEmail,
+            String pseudonymUsername
+    ) {
+        jdbcTemplate.update(
+                """
+                UPDATE collaboration_email_outbox
+                SET recipient_email = CASE
+                        WHEN recipient_user_id = ? THEN ?
+                        ELSE recipient_email
+                    END,
+                    recipient_username = CASE
+                        WHEN recipient_user_id = ? THEN ?
+                        ELSE recipient_username
+                    END,
+                    actor_username = CASE
+                        WHEN actor_user_id = ? THEN ?
+                        ELSE actor_username
+                    END,
+                    opportunity_title = 'Opportunity notification content redacted after account pseudonymization.',
+                    delivery_status = CASE
+                        WHEN delivery_status = 'PENDING' THEN 'DEAD'
+                        ELSE delivery_status
+                    END,
+                    last_error = CASE
+                        WHEN delivery_status = 'PENDING' THEN ?
+                        ELSE last_error
+                    END,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE recipient_user_id = ?
+                   OR actor_user_id = ?
+                """,
+                targetUserId,
+                pseudonymEmail,
+                targetUserId,
+                pseudonymUsername,
+                targetUserId,
+                pseudonymUsername,
+                PENDING_NOTIFICATION_CANCELLED_REASON,
+                targetUserId,
+                targetUserId
+        );
+    }
+
     /** Closes unreviewed verification requests for an account being removed. */
     public void expirePendingVerificationRecords(UUID targetUserId) {
         jdbcTemplate.update(

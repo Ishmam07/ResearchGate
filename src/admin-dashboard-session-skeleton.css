@@ -1,0 +1,836 @@
+/* A structural loading twin of the real Research Gate application shell and AdminControlCenter. */
+.rg-session-skeleton {
+  min-height: 100vh !important;
+  padding: 0 !important;
+  overflow: visible !important;
+  color: var(--text) !important;
+  background: var(--bg) !important;
+  isolation: isolate;
+}
+.rg-session-skeleton .rg-restore-block,
+.rg-session-skeleton .nav-label > i,
+.rg-session-skeleton .nav-item-label > i {
+  display: block;
+  min-width: 0;
+  background: linear-gradient(105deg, var(--restore-shimmer-a, rgba(255,255,255,.045)) 18%, var(--restore-shimmer-b, rgba(255,255,255,.13)) 42%, var(--restore-shimmer-a, rgba(255,255,255,.045)) 66%);
+  background-size: 230% 100%;
+  animation: rg-admin-structure-shimmer 1.55s ease-in-out infinite;
+}
+.rg-session-skeleton[data-theme='light'] .rg-restore-block,
+.rg-session-skeleton[data-theme='light'] .nav-label > i,
+.rg-session-skeleton[data-theme='light'] .nav-item-label > i {
+  background: linear-gradient(105deg, rgba(30,35,40,.045) 18%, rgba(30,35,40,.12) 42%, rgba(30,35,40,.045) 66%);
+  background-size: 230% 100%;
+}
+@keyframes rg-admin-structure-shimmer { 0% { background-position: 110% 0; } 100% { background-position: -110% 0; } }
+
+/* Real app chrome: sidebar, floating topbar, connected strip, and page container. */
+.rg-session-skeleton > .rg-restore-live-sidebar { color: var(--text); }
+.rg-session-skeleton .sidebar-brand .brand-mark { background: var(--surface-2) !important; color: transparent; border: 1px solid var(--line); }
+.rg-session-skeleton .sidebar-brand > span:last-child { flex: 1 1 auto; min-width: 0; }
+.rg-session-skeleton .sidebar-brand strong { display: block; width: 94px; height: 9px; border-radius: 99px; background: var(--surface-3); color: transparent; }
+.rg-session-skeleton .sidebar-brand small { display: block; width: 118px; height: 5px; margin-top: 5px; border-radius: 99px; background: var(--surface-2); color: transparent; }
+.rg-session-skeleton .sidebar-collapse-toggle { border: 1px solid var(--line) !important; background: var(--surface-2) !important; }
+.rg-session-skeleton .sidebar-collapse-toggle i { width: 10px; height: 2px; border-radius: 99px; background: var(--surface-3); }
+.rg-session-skeleton .workspace-chip { border-color: var(--line) !important; background: var(--surface-2) !important; }
+.rg-session-skeleton .workspace-chip > span:nth-child(2) { width: 112px; height: 8px; border-radius: 99px; color: transparent; }
+.rg-session-skeleton .workspace-chip > i { width: 8px; height: 8px; border-radius: 3px; }
+.rg-session-skeleton .nav-label { min-height: 22px; color: transparent; }
+.rg-session-skeleton .nav-label > i { width: 88px; height: 7px; border-radius: 99px; }
+.rg-session-skeleton .nav-item { pointer-events: none; }
+.rg-session-skeleton .nav-item.active { background: var(--surface-2) !important; }
+.rg-session-skeleton .rg-restore-nav-icon { display: block; flex: 0 0 18px; width: 18px; height: 18px; border-radius: 6px; }
+.rg-session-skeleton .nav-item-label { display: block; flex: 1 1 auto; min-width: 0; }
+.rg-session-skeleton .nav-item-label > i { width: 75%; height: 8px; border-radius: 99px; }
+.rg-session-skeleton .nav-item:nth-of-type(3) .nav-item-label > i { width: 92%; }
+.rg-session-skeleton .sidebar-user { min-width: 0; }
+.rg-session-skeleton .rg-restore-user-avatar { display: block; flex: 0 0 36px; width: 36px; height: 36px; border-radius: 50%; }
+.rg-session-skeleton .sidebar-user > div { display: grid; flex: 1 1 auto; gap: 5px; min-width: 0; }
+.rg-session-skeleton .sidebar-user b { width: 90px; height: 8px; border-radius: 99px; color: transparent; }
+.rg-session-skeleton .sidebar-user small { width: 112px; height: 6px; border-radius: 99px; color: transparent; }
+.rg-session-skeleton .rg-restore-user-settings { display: block; flex: 0 0 28px; width: 28px; height: 28px; border-radius: 9px; }
+.rg-session-skeleton .sign-out-button { pointer-events: none; }
+.rg-session-skeleton .sign-out-button > i { flex-basis: 17px; }
+.rg-session-skeleton .sign-out-button > span { width: 65px; height: 8px; border-radius: 99px; color: transparent; }
+
+.rg-session-skeleton .app-topbar { min-width: 0; }
+.rg-session-skeleton .breadcrumbs { display: flex; align-items: center; gap: 9px; }
+.rg-session-skeleton .breadcrumbs > span { display: block; width: 37px; height: 8px; border-radius: 99px; }
+.rg-session-skeleton .breadcrumbs > i { display: block; width: 7px; height: 7px; border-right: 1px solid var(--muted-2); border-top: 1px solid var(--muted-2); transform: rotate(45deg); opacity: .45; }
+.rg-session-skeleton .breadcrumbs > b { display: block; width: 112px; height: 9px; border-radius: 99px; }
+.rg-session-skeleton .workspace-quicklinks { gap: 4px; }
+.rg-session-skeleton .rg-restore-quick-link { display: block; flex: 0 0 auto; width: 76px; height: 30px; border-radius: 999px; }
+.rg-session-skeleton .rg-restore-quick-link:nth-child(2) { width: 105px; }
+.rg-session-skeleton .rg-restore-quick-link:nth-child(3) { width: 112px; }
+.rg-session-skeleton .rg-restore-quick-link.is-active { border: 1px solid var(--line-strong); background-color: var(--surface) !important; }
+.rg-session-skeleton .topbar-actions { display: flex; align-items: center; gap: 8px; }
+.rg-session-skeleton .rg-restore-language { display: block; width: 58px; height: 30px; border-radius: 9px; }
+.rg-session-skeleton .rg-restore-theme { display: block; width: 32px; height: 32px; border-radius: 50%; }
+.rg-session-skeleton .rg-restore-top-avatar { display: block; width: 36px; height: 36px; border-radius: 50%; }
+.rg-session-skeleton .rg-restore-live-demo-strip { min-height: 36px; pointer-events: none; }
+.rg-session-skeleton .rg-restore-demo-copy { width: min(62%, 680px); height: 7px; border-radius: 99px; }
+.rg-session-skeleton .rg-restore-demo-action { width: 72px; height: 8px; margin-left: auto; border-radius: 99px; }
+.rg-session-skeleton .rg-restore-page-content { max-width: 1540px; }
+
+/* AdminControlCenter: reuse the production component's actual section and grid classes. */
+.rg-admin-dashboard-skeleton { gap: 19px; }
+.rg-admin-dashboard-skeleton .rg-restore-block { background: linear-gradient(105deg, var(--surface-2) 18%, var(--surface-3) 42%, var(--surface-2) 66%); background-size: 230% 100%; }
+.rg-admin-dashboard-skeleton .acc-header { min-height: 142px; }
+.rg-admin-header-kicker { display: flex; align-items: center; gap: 9px; margin-bottom: 12px; }
+.rg-admin-header-kicker i:first-child { width: 27px; height: 27px; border-radius: 9px; }
+.rg-admin-header-kicker i:last-child { width: 138px; height: 7px; border-radius: 99px; }
+.rg-admin-header-title { width: min(360px, 58%); height: 27px; margin-bottom: 11px; border-radius: 8px; }
+.rg-admin-header-copy { width: min(650px, 88%); height: 8px; margin-bottom: 7px; border-radius: 99px; }
+.rg-admin-header-copy.is-short { width: min(470px, 66%); }
+.rg-admin-dashboard-skeleton .acc-header-status { align-content: start; }
+.rg-admin-status-chip { display: block; width: 156px; height: 25px; border-radius: 999px; }
+.rg-admin-status-chip.is-wide { width: 184px; }
+.rg-admin-dashboard-skeleton .acc-admin-chip { display: flex; align-items: center; gap: 9px; }
+.rg-admin-admin-avatar { display: block; width: 34px; height: 34px; border-radius: 11px; }
+.rg-admin-dashboard-skeleton .acc-admin-chip > div { display: grid; gap: 5px; }
+.rg-admin-dashboard-skeleton .acc-admin-chip b { width: 92px; height: 8px; border-radius: 99px; }
+.rg-admin-dashboard-skeleton .acc-admin-chip small { width: 105px; height: 6px; border-radius: 99px; }
+.rg-admin-dashboard-skeleton .acc-truth-banner { min-height: 58px; align-items: flex-start; }
+.rg-admin-truth-icon { width: 20px; height: 20px; flex: 0 0 20px; border-radius: 50%; }
+.rg-admin-truth-lines { display: grid; flex: 1; gap: 6px; padding-top: 2px; }
+.rg-admin-truth-lines i { width: 98%; height: 7px; border-radius: 99px; }
+.rg-admin-truth-lines i:nth-child(2) { width: 91%; }
+.rg-admin-truth-lines i:nth-child(3) { width: 67%; }
+
+.rg-admin-dashboard-skeleton .acc-admin-action-card { cursor: default; pointer-events: none; }
+.rg-admin-dashboard-skeleton .acc-admin-action-icon { border: 1px solid var(--line); }
+.rg-admin-dashboard-skeleton .acc-admin-action-copy b { display: block; width: 125px; height: 9px; border-radius: 99px; }
+.rg-admin-dashboard-skeleton .acc-admin-action-copy small { display: block; width: min(100%, 230px); height: 7px; border-radius: 99px; }
+.rg-admin-dashboard-skeleton .acc-admin-action-copy em { display: block; width: 116px; height: 6px; border-radius: 99px; }
+.rg-admin-dashboard-skeleton .acc-admin-action-arrow { width: 12px; height: 12px; border-radius: 3px; }
+
+.rg-admin-skeleton-kpi { min-height: 106px !important; }
+.rg-admin-skeleton-kpi .acc-kpi-icon { color: transparent; }
+.rg-admin-skeleton-kpi .acc-kpi-source { display: block; width: 42px; height: 16px; padding: 0; border-radius: 5px; }
+.rg-admin-skeleton-kpi .acc-kpi-source i { display: block; width: 25px; height: 4px; margin: 5px auto; border-radius: 99px; background: var(--surface-3); }
+.rg-admin-skeleton-kpi .acc-kpi-label { width: 112px; max-width: 65%; height: 7px; border-radius: 99px; }
+.rg-admin-skeleton-kpi .rg-kpi-number { width: 54px; height: 24px; border-radius: 7px; }
+.rg-admin-skeleton-kpi .acc-kpi-foot { width: 66%; height: 6px; border-radius: 99px; }
+.rg-admin-skeleton-kpi .rg-admin-kpi-micro { position: absolute; right: 15px; bottom: 15px; width: 48px; height: 31px; border-radius: 8px; opacity: .88; }
+.rg-admin-skeleton-kpi:nth-child(2) .rg-admin-kpi-micro,
+.rg-admin-skeleton-kpi:nth-child(4) .rg-admin-kpi-micro { width: 31px; height: 31px; border-radius: 50%; }
+
+.rg-admin-skeleton-section-intro .acc-eyebrow { width: 112px; height: 6px; border-radius: 99px; }
+.rg-admin-skeleton-section-intro .rg-section-title { display: block; width: 204px; height: 16px; border-radius: 7px; }
+.rg-admin-skeleton-section-intro .rg-section-title.is-short { width: 164px; }
+.rg-admin-skeleton-section-intro .rg-section-copy { display: block; width: min(600px, 75vw); height: 7px; margin-top: 7px; border-radius: 99px; }
+.rg-admin-skeleton-section-intro .rg-section-badge { display: block; width: 178px; height: 24px; border-radius: 999px; }
+
+.rg-admin-skeleton-chart-panel { min-height: 282px; }
+.rg-admin-skeleton-chart-panel .acc-panel-heading .acc-eyebrow { width: 88px; height: 6px; border-radius: 99px; }
+.rg-admin-skeleton-chart-panel .rg-chart-heading { display: block; width: 148px; height: 11px; margin-top: 7px; border-radius: 6px; }
+.rg-admin-skeleton-chart-panel .rg-admin-skeleton-source { width: 49px; height: 20px; border-radius: 5px; }
+.rg-admin-skeleton-chart-panel .rg-admin-donut-skeleton { overflow: visible; }
+.rg-admin-skeleton-chart-panel .rg-admin-donut-skeleton::after { display: none; }
+.rg-admin-skeleton-chart-panel .rg-admin-donut-ring { position: absolute; inset: 0; display: block; border: 22px solid var(--surface-2); border-top-color: var(--surface-3); border-right-color: var(--surface-3); border-radius: 50%; background: transparent !important; }
+.rg-admin-skeleton-chart-panel .acc-donut-hole { z-index: 1; display: grid; place-items: center; width: 61%; height: 61%; border-radius: 50%; background: var(--surface) !important; }
+.rg-admin-skeleton-chart-panel .acc-donut-hole i { width: 44px; height: 18px; border-radius: 6px; }
+.rg-admin-skeleton-chart-panel .acc-donut-hole small { width: 24px; height: 6px; margin-top: 5px; border-radius: 99px; color: transparent; background: var(--surface-2); }
+.rg-admin-skeleton-chart-panel .acc-legend-skeleton { gap: 14px; }
+.rg-admin-skeleton-chart-panel .acc-legend-skeleton-row { grid-template-columns: 8px minmax(0,1fr) 28px 24px; }
+.rg-admin-skeleton-chart-panel .acc-legend-skeleton-row .acc-skeleton { background: linear-gradient(105deg,var(--surface-2) 18%,var(--surface-3) 42%,var(--surface-2) 66%); background-size: 230% 100%; animation: rg-admin-structure-shimmer 1.55s ease-in-out infinite; }
+.rg-admin-skeleton-chart-panel .rg-chart-note { display: block; width: min(84%, 360px); height: 6px; margin-top: 8px; border-radius: 99px; }
+.rg-admin-bar-skeleton .acc-bar-axis i { display: block; width: 17px; height: 5px; border-radius: 99px; }
+.rg-admin-bar-skeleton .acc-bar-column { align-items: stretch; }
+.rg-admin-bar-skeleton .acc-bar-value { display: block; width: 19px; height: 5px; margin-inline: auto; border-radius: 99px; }
+.rg-admin-bar-skeleton .acc-bar-track i { display: block; width: min(68%,30px); border-radius: 7px 7px 2px 2px; }
+.rg-admin-bar-skeleton .acc-bar-column small { display: block; width: 22px; height: 5px; margin: 5px auto 0; border-radius: 99px; }
+.rg-admin-bar-skeleton + .rg-chart-unit { display: block; width: 180px; height: 6px; margin-top: 8px; border-radius: 99px; }
+.rg-admin-line-skeleton { overflow: visible; }
+.rg-admin-line-stroke { fill: none; stroke: var(--surface-3); stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; }
+.rg-admin-line-dot { fill: var(--surface-3); }
+.rg-admin-skeleton-chart-panel .acc-line-summary strong { display: block; width: 52px; height: 22px; border-radius: 7px; }
+.rg-admin-skeleton-chart-panel .acc-line-summary span { display: block; width: 130px; height: 6px; border-radius: 99px; }
+.rg-admin-skeleton-chart-panel .acc-line-data-row b { display: block; width: 23px; height: 6px; border-radius: 99px; }
+.rg-admin-skeleton-chart-panel .acc-line-data-row small { display: block; width: 19px; height: 5px; border-radius: 99px; }
+
+.rg-admin-skeleton-table-panel .acc-table th i { display: block; width: 66%; height: 6px; border-radius: 99px; }
+.rg-admin-skeleton-table-panel .acc-table td { padding-block: 13px; }
+.rg-admin-skeleton-table-panel .rg-table-cell { display: block; width: 82px; height: 7px; border-radius: 99px; }
+.rg-admin-skeleton-table-panel .rg-table-cell.col-0 { width: 74px; }
+.rg-admin-skeleton-table-panel .rg-table-cell.col-1 { width: min(190px,100%); }
+.rg-admin-skeleton-table-panel .rg-table-cell.col-2 { width: 94px; }
+.rg-admin-skeleton-table-panel .rg-table-cell.col-3 { width: 90px; }
+.rg-admin-skeleton-table-panel .rg-table-cell.col-4 { width: 54px; }
+.rg-admin-skeleton-table-panel .rg-table-cell.col-5 { width: 49px; }
+.rg-admin-skeleton-table-panel .rg-table-footnote { display: block; width: 330px; max-width: 80%; height: 6px; border-radius: 99px; }
+
+.rg-admin-dashboard-skeleton .rg-panel-action { width: 112px; height: 7px; border-radius: 99px; }
+.rg-admin-dashboard-skeleton .acc-queue-count-row strong { display: block; width: 46px; height: 26px; border-radius: 7px; }
+.rg-admin-dashboard-skeleton .acc-queue-count-row span:not(.acc-live-badge) { display: block; width: 82px; height: 6px; margin-top: 5px; border-radius: 99px; color: transparent; }
+.rg-admin-dashboard-skeleton .rg-admin-skeleton-live-badge { width: 66px; height: 21px; }
+.rg-admin-dashboard-skeleton .rg-queue-note { display: block; width: 94%; height: 6px; margin-top: 10px; border-radius: 99px; }
+.rg-admin-dashboard-skeleton .rg-admin-skeleton-button { display: block; width: 100%; height: 37px; margin-top: 14px; border-radius: 10px; }
+.rg-admin-dashboard-skeleton .rg-admin-skeleton-button.secondary { height: 36px; }
+.rg-admin-dashboard-skeleton .rg-admin-event-dot { display: block; width: 8px; height: 8px; margin-top: 4px; border-radius: 50%; }
+.rg-admin-dashboard-skeleton .acc-event-row > div { display: grid; gap: 5px; }
+.rg-admin-dashboard-skeleton .rg-event-type { display: block; width: 52px; height: 5px; border-radius: 99px; }
+.rg-admin-dashboard-skeleton .acc-event-row b { display: block; width: min(210px,100%); height: 7px; border-radius: 99px; }
+.rg-admin-dashboard-skeleton .acc-event-row small { display: block; width: 94px; height: 6px; border-radius: 99px; }
+.rg-admin-dashboard-skeleton .acc-event-row time { display: block; width: 42px; height: 6px; border-radius: 99px; }
+
+.rg-admin-dashboard-skeleton .acc-account-counts > div > span { display: block; width: 58px; height: 7px; border-radius: 99px; }
+.rg-admin-dashboard-skeleton .acc-account-counts > div > b { display: block; width: 44px; height: 23px; border-radius: 6px; }
+.rg-admin-dashboard-skeleton .acc-account-counts > div > small { display: block; width: 95px; height: 6px; border-radius: 99px; }
+.rg-admin-dashboard-skeleton .acc-account-console-foot > div > b { display: block; width: 144px; height: 8px; border-radius: 99px; }
+.rg-admin-dashboard-skeleton .acc-account-console-foot p { display: grid; gap: 6px; margin-top: 9px; }
+.rg-admin-dashboard-skeleton .acc-account-console-foot p i { display: block; width: min(680px,100%); height: 6px; border-radius: 99px; }
+.rg-admin-dashboard-skeleton .acc-account-console-foot p i:last-child { width: 70%; }
+.rg-admin-dashboard-skeleton .acc-account-console-foot .rg-admin-skeleton-button { flex: 0 0 190px; }
+
+.rg-admin-dashboard-skeleton .acc-session-summary > strong { display: block; width: 45px; height: 27px; border-radius: 7px; }
+.rg-admin-dashboard-skeleton .acc-session-summary > div { display: grid; gap: 5px; }
+.rg-admin-dashboard-skeleton .acc-session-summary > div > b { display: block; width: 78px; height: 7px; border-radius: 99px; }
+.rg-admin-dashboard-skeleton .acc-session-summary > div > small { display: block; width: 130px; height: 6px; border-radius: 99px; }
+.rg-admin-dashboard-skeleton .acc-session-summary > .rg-admin-skeleton-source { width: 48px; height: 18px; }
+.rg-admin-dashboard-skeleton .rg-admin-presence-dot { display: block; width: 7px; height: 7px; border-radius: 50%; }
+.rg-admin-dashboard-skeleton .acc-session-row b { display: block; width: min(105px,100%); height: 6px; border-radius: 99px; }
+.rg-admin-dashboard-skeleton .acc-session-row small { display: block; width: min(130px,100%); height: 5px; border-radius: 99px; }
+.rg-admin-dashboard-skeleton .rg-table-footnote { display: block; width: min(440px,90%); height: 6px; margin-top: 11px; border-radius: 99px; }
+
+.rg-admin-dashboard-skeleton .acc-control-grid > div { min-height: 138px; }
+.rg-admin-dashboard-skeleton .rg-admin-control-icon { display: block; width: 24px; height: 24px; border-radius: 8px; }
+.rg-admin-dashboard-skeleton .acc-control-grid b { display: block; width: 130px; max-width: 100%; height: 7px; border-radius: 99px; }
+.rg-admin-dashboard-skeleton .acc-control-grid small { display: block; width: 95%; height: 6px; border-radius: 99px; }
+.rg-admin-dashboard-skeleton .acc-control-grid small:last-of-type { width: 72%; }
+.rg-admin-dashboard-skeleton .rg-admin-control-link { display: block; width: 108px; height: 6px; border-radius: 99px; }
+.rg-admin-dashboard-skeleton .page-footer { min-height: 42px; }
+.rg-admin-dashboard-skeleton .page-footer > span { display: block; width: 180px; height: 6px; border-radius: 99px; }
+.rg-admin-dashboard-skeleton .page-footer > span:last-child { width: 245px; }
+
+/* Non-Admin workspace placeholder is kept separate; Admin's hierarchy is the exact priority. */
+.rg-restore-researcher-layout { display: grid; gap: 20px; }
+.rg-restore-researcher-heading { display: grid; gap: 10px; padding: 10px 0; }
+.rg-restore-researcher-heading i:first-child { width: 100px; height: 7px; border-radius: 99px; }
+.rg-restore-researcher-heading i:nth-child(2) { width: 280px; max-width: 70%; height: 25px; border-radius: 8px; }
+.rg-restore-researcher-heading i:last-child { width: 430px; max-width: 90%; height: 7px; border-radius: 99px; }
+.rg-restore-researcher-metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; }
+.rg-restore-researcher-grid { display: grid; grid-template-columns: 1.2fr .8fr; gap: 12px; }
+.rg-restore-researcher-card { display: grid; align-content: start; gap: 12px; min-height: 130px; padding: 18px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
+.rg-restore-researcher-card i,.rg-restore-researcher-card b,.rg-restore-researcher-card small { display: block; width: 70%; height: 8px; border-radius: 99px; }
+.rg-restore-researcher-card i:nth-child(2) { width: 48%; height: 23px; }
+.rg-restore-researcher-card i:nth-child(3) { width: 60%; }
+
+@media (max-width: 1200px) {
+  .rg-admin-dashboard-skeleton .acc-control-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 900px) {
+  .rg-session-skeleton > .rg-restore-live-sidebar { display: none !important; }
+  .rg-session-skeleton > .rg-restore-app-main { margin-left: 0 !important; }
+  .rg-session-skeleton .app-topbar { margin: 8px 12px 0; }
+  .rg-session-skeleton .demo-strip { margin: 8px 12px 0; }
+  .rg-session-skeleton .page-content { padding: 18px 16px 20px; }
+  .rg-session-skeleton .acc-header { flex-direction: column; }
+  .rg-session-skeleton .acc-header-status { justify-items: start; width: 100%; grid-template-columns: repeat(2,max-content); }
+}
+@media (max-width: 760px) {
+  .rg-session-skeleton .workspace-quicklinks { display: none; }
+  .rg-session-skeleton .rg-restore-demo-copy { width: 72%; }
+  .rg-session-skeleton .rg-restore-demo-action { display: none; }
+  .rg-session-skeleton .acc-chart-grid,
+  .rg-session-skeleton .acc-operational-grid,
+  .rg-session-skeleton .acc-lower-grid { grid-template-columns: 1fr; }
+  .rg-session-skeleton .acc-kpi-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .rg-session-skeleton .rg-restore-researcher-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .rg-session-skeleton .rg-restore-researcher-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .rg-session-skeleton .acc-admin-quick-actions { grid-template-columns: 1fr; }
+  .rg-session-skeleton .acc-control-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .rg-session-skeleton .acc-header-status { grid-template-columns: 1fr; }
+  .rg-session-skeleton .rg-admin-dashboard-skeleton .acc-kpi { min-height: 112px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rg-session-skeleton .rg-restore-block,
+  .rg-session-skeleton .nav-label > i,
+  .rg-session-skeleton .nav-item-label > i { animation: none !important; }
+}
+
+/* Final pixel-structure alignment with AdminControlCenter's real child wrappers. */
+.rg-admin-dashboard-skeleton .acc-kicker-mark { display: grid; place-items: center; background: var(--surface-2); }
+.rg-admin-dashboard-skeleton .rg-admin-header-kicker-text { display: block; width: 154px; height: 7px; border-radius: 99px; }
+.rg-admin-dashboard-skeleton .acc-header h1 { width: min(390px, 62%); margin: 0; }
+.rg-admin-dashboard-skeleton .rg-admin-header-title { display: block; width: 100%; height: 29px; border-radius: 8px; }
+.rg-admin-dashboard-skeleton .acc-header p { display: grid; gap: 7px; }
+.rg-admin-dashboard-skeleton .rg-admin-header-copy { display: block; height: 7px; border-radius: 99px; }
+.rg-admin-dashboard-skeleton .rg-admin-header-copy.is-short { width: 72%; }
+.rg-admin-dashboard-skeleton .acc-status-live i,
+.rg-admin-dashboard-skeleton .acc-status-sample i { width: 7px; height: 7px; flex: 0 0 7px; background: var(--surface-3); box-shadow: none; }
+.rg-admin-dashboard-skeleton .acc-status-live b,
+.rg-admin-dashboard-skeleton .acc-status-sample b { display: block; height: 7px; border-radius: 99px; }
+.rg-admin-dashboard-skeleton .acc-status-live b { width: 118px; }
+.rg-admin-dashboard-skeleton .acc-status-sample b { width: 144px; }
+.rg-admin-dashboard-skeleton .rg-admin-admin-avatar { display: grid; place-items: center; }
+.rg-admin-dashboard-skeleton .rg-admin-truth-lead { display: inline-block; width: 118px; height: 7px; margin-right: 8px; border-radius: 99px; vertical-align: middle; }
+.rg-admin-dashboard-skeleton .rg-admin-truth-lines { display: inline-grid; vertical-align: middle; width: min(78%,780px); gap: 5px; }
+.rg-admin-dashboard-skeleton .rg-admin-truth-lines > i { display: block; width: 100%; height: 6px; border-radius: 99px; }
+.rg-admin-dashboard-skeleton .rg-admin-truth-lines > i:last-child { width: 72%; }
+.rg-admin-dashboard-skeleton .acc-admin-action-icon { display: grid; place-items: center; }
+.rg-admin-dashboard-skeleton .acc-admin-action-icon > i { display: block; width: 14px; height: 14px; border-radius: 4px; }
+.rg-admin-dashboard-skeleton .acc-admin-action-arrow > i { display: block; width: 10px; height: 10px; border-radius: 3px; }
+.rg-admin-skeleton-kpi .acc-kpi-heading { min-width: 0; }
+.rg-admin-skeleton-kpi .acc-kpi-icon { display: block; flex: 0 0 30px; width: 30px; height: 30px; border: 0; }
+.rg-admin-skeleton-kpi .acc-kpi-heading small { display: block; width: 112px; max-width: 100%; }
+.rg-admin-skeleton-kpi .acc-kpi-heading small i { display: block; width: 100%; height: 7px; border-radius: 99px; }
+.rg-admin-skeleton-kpi .acc-kpi-source { display: flex; align-items: center; justify-content: center; width: 42px; height: 16px; padding: 3px 5px; }
+.rg-admin-skeleton-kpi .acc-kpi-source i { display: block; width: 26px; height: 4px; border-radius: 99px; }
+.rg-admin-skeleton-kpi .acc-kpi > strong,
+.rg-admin-skeleton-kpi > strong { display: block; }
+.rg-admin-skeleton-kpi .acc-kpi-foot i,
+.rg-admin-skeleton-kpi > .acc-kpi-foot i { display: block; width: 78%; height: 6px; border-radius: 99px; }
+.rg-admin-skeleton-kpi .acc-kpi-micro.rg-admin-micro-skeleton { background: transparent; }
+.rg-admin-skeleton-kpi .acc-kpi-micro-line path { stroke: var(--surface-3); stroke-width: 4; stroke-dasharray: none; stroke-dashoffset: 0; animation: none; }
+.rg-admin-skeleton-kpi .acc-kpi-micro-ring i { border-color: var(--surface-3); background: transparent; animation: none; }
+.rg-admin-dashboard-skeleton .acc-donut-loading::after { display: none; }
+.rg-admin-dashboard-skeleton .acc-donut-hole { align-content: center; }
+.rg-admin-dashboard-skeleton .acc-panel-note > i { display: block; width: min(86%,420px); height: 6px; border-radius: 99px; }
+.rg-admin-dashboard-skeleton .acc-chart-unit > i { display: block; width: 170px; height: 6px; border-radius: 99px; }
+.rg-admin-dashboard-skeleton .acc-donut-hole .acc-skeleton { height: 19px; }
+.rg-admin-dashboard-skeleton .acc-table-panel .acc-table-footnote > i { width: min(450px,90%); }
+.rg-admin-dashboard-skeleton .acc-event-row .acc-event-dot { background: var(--surface-3); box-shadow: none; }
+.rg-admin-dashboard-skeleton .acc-session-panel .acc-panel-heading .acc-eyebrow i { display: block; width: 84px; height: 6px; border-radius: 99px; }
+.rg-admin-dashboard-skeleton .acc-session-panel .rg-chart-heading { display: block; width: 150px; height: 10px; margin-top: 7px; border-radius: 6px; }
+.rg-admin-dashboard-skeleton .acc-control-grid > div > small { display: grid; width: 100%; gap: 5px; flex: 1; }
+.rg-admin-dashboard-skeleton .acc-control-grid > div > small i { display: block; width: 96%; height: 6px; border-radius: 99px; }
+.rg-admin-dashboard-skeleton .acc-control-grid > div > small i:last-child { width: 70%; }
+.rg-admin-dashboard-skeleton .acc-control-grid > div > span:first-child { flex: 0 0 24px; }
+.rg-admin-dashboard-skeleton .acc-control-grid > div > span:last-child { display: block; width: 108px; max-width: 100%; height: 6px; border-radius: 99px; }
+.rg-admin-dashboard-skeleton .acc-control-grid > div:nth-child(3) > span:last-child { width: 132px; height: 17px; border-radius: 5px; }
+.rg-admin-dashboard-skeleton .acc-control-grid > div:nth-child(3) > span:first-child { width: 24px; height: 24px; }
+.rg-admin-dashboard-skeleton .rg-admin-control-icon { display: grid; place-items: center; }
+.rg-session-skeleton .sidebar-selection-indicator { opacity: 1; width: calc(100% - 2px); height: 44px; transform: translate3d(0, 28px, 0); }
+.rg-session-skeleton .nav-item.active { background: transparent !important; border-color: transparent !important; }
+.rg-session-skeleton .nav-item:disabled,
+.rg-session-skeleton .sidebar button:disabled { opacity: 1 !important; cursor: default; }
+.rg-session-skeleton .nav-item .rg-restore-nav-icon { width: 18px; height: 18px; }
+.rg-session-skeleton .sidebar.is-collapsed .sidebar-selection-indicator { width: 48px !important; height: 47px !important; transform: translate3d(calc((100% - 48px) / 2), 4px, 0) !important; }
+.rg-session-skeleton .sidebar.is-collapsed .nav-item { justify-content: center; }
+.rg-session-skeleton .sidebar.is-collapsed .rg-restore-nav-icon { flex: 0 0 20px; width: 20px; height: 20px; }
+@media (prefers-reduced-motion: reduce) {
+  .rg-session-skeleton .acc-skeleton,
+  .rg-session-skeleton .acc-legend-skeleton-row .acc-skeleton { animation: none !important; }
+}
+
+/* Exact AdminControlCenter content skeleton refinements. */
+.rg-admin-dashboard-skeleton .acc-section-intro .acc-eyebrow > i {
+  display: block;
+  width: 112px;
+  height: 6px;
+  border-radius: 99px;
+}
+.rg-admin-dashboard-skeleton .acc-section-intro h2 .rg-section-title {
+  display: block;
+  width: 225px;
+  max-width: 72vw;
+  height: 17px;
+  border-radius: 7px;
+}
+.rg-admin-dashboard-skeleton .acc-section-intro p {
+  display: grid;
+  gap: 6px;
+  max-width: 760px;
+}
+.rg-admin-dashboard-skeleton .acc-section-intro p .rg-section-copy {
+  display: block;
+  width: min(720px, 82vw);
+  height: 6px;
+  border-radius: 99px;
+}
+.rg-admin-dashboard-skeleton .acc-section-intro p .rg-section-copy.is-short {
+  width: min(520px, 64vw);
+}
+.rg-admin-dashboard-skeleton .acc-section-intro .acc-sample-note .rg-section-badge {
+  display: block;
+  width: 178px;
+  height: 6px;
+  border-radius: 99px;
+}
+.rg-admin-dashboard-skeleton .acc-section-intro .acc-live-badge {
+  min-width: 72px;
+  height: 23px;
+  color: transparent;
+}
+.rg-admin-dashboard-skeleton .acc-section-intro .acc-live-badge i {
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--surface-3);
+  box-shadow: none;
+}
+.rg-admin-dashboard-skeleton .acc-section-intro .acc-live-badge b {
+  display: block;
+  width: 34px;
+  height: 5px;
+  border-radius: 99px;
+}
+
+/* The first donut is available immediately from sample data in the real dashboard,
+   so preserve its SVG + legend DOM instead of pretending it is an API-loading donut. */
+.rg-admin-dashboard-skeleton .rg-admin-donut-chart-skeleton .acc-donut-svg {
+  transform: rotate(-90deg);
+}
+.rg-admin-dashboard-skeleton .rg-admin-donut-chart-skeleton .acc-donut-track {
+  fill: none;
+  stroke: var(--surface-2);
+  stroke-width: 27;
+}
+.rg-admin-dashboard-skeleton .rg-admin-donut-neutral-segments circle {
+  fill: none;
+  stroke: var(--surface-3);
+  stroke-width: 27;
+  stroke-linecap: round;
+  opacity: .82;
+}
+.rg-admin-dashboard-skeleton .rg-admin-donut-chart-skeleton .acc-donut-hole {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 5px;
+  width: 61%;
+  height: 61%;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.rg-admin-dashboard-skeleton .rg-admin-donut-chart-skeleton .acc-donut-hole .acc-skeleton-donut-center {
+  display: block;
+  width: 48px;
+  height: 19px;
+  border-radius: 6px;
+}
+.rg-admin-dashboard-skeleton .rg-admin-donut-chart-skeleton .acc-donut-hole small {
+  color: transparent;
+  width: 26px;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--surface-2);
+}
+.rg-admin-dashboard-skeleton .rg-admin-legend-skeleton .acc-legend-row {
+  grid-template-columns: 8px minmax(0,1fr) auto;
+  align-items: center;
+  gap: 7px;
+}
+.rg-admin-dashboard-skeleton .rg-admin-legend-skeleton .acc-legend-row > span:nth-child(2) {
+  display: block;
+  width: 82%;
+  height: 6px;
+  border-radius: 99px;
+}
+.rg-admin-dashboard-skeleton .rg-admin-legend-skeleton .acc-legend-row > b {
+  display: block;
+  width: 22px;
+  height: 6px;
+  border-radius: 99px;
+}
+.rg-admin-dashboard-skeleton .rg-admin-legend-skeleton .acc-legend-row > small {
+  display: block;
+  width: 25px;
+  height: 5px;
+  border-radius: 99px;
+  grid-column: 2 / 4;
+  margin-top: -4px;
+}
+.rg-admin-dashboard-skeleton .rg-admin-legend-skeleton .acc-legend-dot {
+  background: var(--surface-3) !important;
+}
+
+.rg-admin-dashboard-skeleton .rg-admin-line-skeleton .acc-line-area {
+  fill: url(#rg-session-line-fill);
+  opacity: .9;
+  animation: none !important;
+}
+.rg-admin-dashboard-skeleton .rg-admin-line-skeleton .acc-line-path {
+  fill: none;
+  stroke: var(--surface-3);
+  stroke-width: 5;
+  stroke-dasharray: none;
+  stroke-dashoffset: 0;
+  filter: none;
+  animation: none !important;
+}
+.rg-admin-dashboard-skeleton .rg-admin-line-skeleton .acc-line-point-halo,
+.rg-admin-dashboard-skeleton .rg-admin-line-skeleton .acc-line-point {
+  opacity: 1;
+  fill: var(--surface-3);
+  stroke: var(--surface);
+  animation: none !important;
+}
+.rg-admin-dashboard-skeleton .rg-admin-line-skeleton .acc-line-point-halo {
+  opacity: .25;
+  stroke: none;
+}
+.rg-admin-dashboard-skeleton .rg-admin-line-skeleton .acc-line-axis {
+  fill: var(--muted-2);
+  opacity: .42;
+}
+
+.rg-admin-dashboard-skeleton .acc-queue-count-row .acc-live-badge i {
+  background: var(--surface-3);
+  box-shadow: none;
+}
+.rg-admin-dashboard-skeleton .acc-activity-label .rg-restore-block {
+  display: block;
+  width: 84px;
+  height: 5px;
+  border-radius: 99px;
+}
+.rg-admin-dashboard-skeleton .acc-session-panel .acc-session-row .acc-presence-dot {
+  width: 7px;
+  height: 7px;
+  margin: 0;
+  border-radius: 50%;
+  background: var(--surface-3);
+  box-shadow: none;
+}
+.rg-admin-dashboard-skeleton .acc-control-grid > div > small {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  flex: 1;
+}
+.rg-admin-dashboard-skeleton .acc-control-grid > div > small > i {
+  display: block;
+  width: 96%;
+  height: 6px;
+  border-radius: 99px;
+}
+.rg-admin-dashboard-skeleton .acc-control-grid > div > small > i:last-child {
+  width: 72%;
+}
+.rg-admin-dashboard-skeleton .acc-control-grid > div > button.rg-admin-control-link {
+  width: 108px;
+  height: 6px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: var(--surface-3);
+  color: transparent;
+  border-radius: 99px;
+  opacity: 1;
+}
+.rg-admin-dashboard-skeleton .acc-control-grid > div > .acc-coming-soon {
+  width: 132px;
+  height: 17px;
+  padding: 0;
+  color: transparent;
+  border-radius: 5px;
+  background: var(--surface-2);
+}
+
+/* Keep the app topbar and connected strip in the same child layout as AppTopbar. */
+.rg-session-skeleton .app-topbar > .menu-trigger {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  border: 0;
+  background: transparent;
+}
+.rg-session-skeleton .menu-trigger > i {
+  display: block;
+  width: 15px;
+  height: 12px;
+  border-top: 2px solid var(--surface-3);
+  border-bottom: 2px solid var(--surface-3);
+  position: relative;
+}
+.rg-session-skeleton .menu-trigger > i::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 0;
+  width: 100%;
+  border-top: 2px solid var(--surface-3);
+}
+.rg-session-skeleton .workspace-quicklinks button.rg-restore-quick-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  height: 33px;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  opacity: 1;
+}
+.rg-session-skeleton .workspace-quicklinks button.rg-restore-quick-link:nth-child(1) { width: 76px; }
+.rg-session-skeleton .workspace-quicklinks button.rg-restore-quick-link:nth-child(2) { width: 105px; }
+.rg-session-skeleton .workspace-quicklinks button.rg-restore-quick-link:nth-child(3) { width: 112px; }
+.rg-session-skeleton .workspace-quicklinks button.rg-restore-quick-link.active {
+  border-color: var(--line-strong);
+  background: var(--surface);
+}
+.rg-session-skeleton .workspace-quicklinks button.rg-restore-quick-link > i {
+  display: block;
+  width: 13px;
+  height: 13px;
+  flex: 0 0 13px;
+  border-radius: 4px;
+}
+.rg-session-skeleton .workspace-quicklinks button.rg-restore-quick-link > span {
+  display: block;
+  width: 37px;
+  height: 5px;
+  border-radius: 99px;
+}
+.rg-session-skeleton .workspace-quicklinks button:nth-child(2) > span { width: 55px; }
+.rg-session-skeleton .workspace-quicklinks button:nth-child(3) > span { width: 62px; }
+.rg-session-skeleton .topbar-actions > .language-button.rg-restore-language {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 58px;
+  min-height: 32px;
+  padding: 0 7px;
+  opacity: 1;
+}
+.rg-session-skeleton .rg-restore-language > i {
+  display: block;
+  width: 13px;
+  height: 13px;
+  flex: 0 0 13px;
+  border-radius: 50%;
+}
+.rg-session-skeleton .rg-restore-language > span {
+  display: block;
+  width: 25px;
+  height: 5px;
+  border-radius: 99px;
+}
+.rg-session-skeleton .topbar-actions > .nav-icon-control.rg-restore-theme {
+  display: grid;
+  place-items: center;
+  width: 33px;
+  height: 33px;
+  opacity: 1;
+}
+.rg-session-skeleton .rg-restore-theme > i {
+  display: block;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+}
+.rg-session-skeleton .topbar-actions > .topbar-profile {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  opacity: 1;
+}
+.rg-session-skeleton .topbar-profile > .rg-restore-top-avatar {
+  display: block;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  border-radius: 50%;
+}
+.rg-session-skeleton .topbar-profile > i {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+.rg-session-skeleton .rg-restore-demo-status {
+  display: block;
+  width: 132px;
+  height: 6px;
+  border-radius: 99px;
+}
+.rg-session-skeleton .rg-restore-live-demo-strip .strip-separator {
+  color: transparent;
+  font-size: 0;
+}
+.rg-session-skeleton .rg-restore-demo-copy {
+  width: min(62%,680px);
+  height: 6px;
+  border-radius: 99px;
+}
+.rg-session-skeleton .rg-restore-demo-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 72px;
+  height: 20px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  opacity: 1;
+}
+.rg-session-skeleton .rg-restore-demo-action > i {
+  display: block;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+.rg-session-skeleton .rg-restore-demo-action > span {
+  display: block;
+  width: 46px;
+  height: 5px;
+  border-radius: 99px;
+}
+.rg-session-skeleton .app-topbar button:disabled,
+.rg-session-skeleton .demo-strip button:disabled { opacity: 1; cursor: default; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rg-admin-dashboard-skeleton .rg-admin-line-skeleton .acc-line-area,
+  .rg-admin-dashboard-skeleton .rg-admin-line-skeleton .acc-line-path,
+  .rg-admin-dashboard-skeleton .rg-admin-line-skeleton .acc-line-point,
+  .rg-admin-dashboard-skeleton .rg-admin-line-skeleton .acc-line-point-halo { animation: none !important; }
+}
+
+/* Make every section-heading placeholder occupy the same line box as the real h2/eyebrow. */
+.rg-admin-dashboard-skeleton .acc-panel-heading .acc-eyebrow > i {
+  display: block;
+  width: 88px;
+  height: 6px;
+  border-radius: 99px;
+}
+.rg-admin-dashboard-skeleton .acc-panel-heading h2 .rg-chart-heading {
+  display: block;
+  width: 148px;
+  max-width: 68vw;
+  height: 11px;
+  margin-top: 7px;
+  border-radius: 6px;
+}
+.rg-admin-dashboard-skeleton .acc-panel-heading .acc-text-button.rg-panel-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: auto;
+  height: 22px;
+  min-height: 22px;
+  padding: 0;
+  opacity: 1;
+}
+.rg-admin-dashboard-skeleton .acc-panel-heading .acc-text-button.rg-panel-action > i {
+  display: block;
+  width: 104px;
+  height: 6px;
+  border-radius: 99px;
+}
+.rg-admin-dashboard-skeleton .acc-panel-heading .acc-text-button.rg-panel-action > span {
+  display: grid;
+  place-items: center;
+  width: 9px;
+  height: 9px;
+}
+.rg-admin-dashboard-skeleton .acc-panel-heading .acc-text-button.rg-panel-action > span > i {
+  display: block;
+  width: 7px;
+  height: 7px;
+  border-top: 1px solid var(--surface-3);
+  border-right: 1px solid var(--surface-3);
+  transform: rotate(45deg);
+}
+.rg-admin-dashboard-skeleton .acc-queue-count-row .acc-skeleton-queue-count {
+  display: block;
+  width: 46px;
+  height: 26px;
+  border-radius: 7px;
+}
+.rg-admin-dashboard-skeleton .acc-session-summary .rg-admin-skeleton-source > i {
+  display: block;
+  width: 30px;
+  height: 5px;
+  border-radius: 99px;
+}
+.rg-admin-dashboard-skeleton .acc-primary-button.rg-admin-skeleton-button,
+.rg-admin-dashboard-skeleton .acc-secondary-button.rg-admin-skeleton-button {
+  justify-content: space-between;
+  min-height: 37px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  opacity: 1;
+}
+.rg-admin-dashboard-skeleton .acc-primary-button.rg-admin-skeleton-button > i,
+.rg-admin-dashboard-skeleton .acc-secondary-button.rg-admin-skeleton-button > i {
+  display: block;
+  width: 142px;
+  max-width: 75%;
+  height: 6px;
+  border-radius: 99px;
+}
+.rg-admin-dashboard-skeleton .acc-primary-button.rg-admin-skeleton-button > span,
+.rg-admin-dashboard-skeleton .acc-secondary-button.rg-admin-skeleton-button > span {
+  display: block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+}
+.rg-admin-dashboard-skeleton .acc-secondary-button.rg-admin-skeleton-button {
+  background: var(--surface-2);
+}
+.rg-admin-dashboard-skeleton .acc-activity-panel .rg-admin-skeleton-source > i {
+  display: block;
+  width: 84px;
+  height: 5px;
+  border-radius: 99px;
+}
+.rg-admin-dashboard-skeleton .acc-account-console-foot .acc-primary-button > i {
+  width: 150px;
+}
+.rg-admin-dashboard-skeleton .acc-account-console-foot .acc-primary-button > span {
+  width: 9px;
+}
+.rg-admin-dashboard-skeleton .acc-control-grid .rg-admin-control-link > i {
+  display: block;
+  width: 108px;
+  height: 6px;
+  border-radius: 99px;
+}
+.rg-admin-dashboard-skeleton .acc-control-grid .rg-admin-control-link:disabled { opacity: 1; }
+
+/* The real AdminControlCenter has no page-footer child; the session twin ends at control notes. */
+.rg-admin-dashboard-skeleton > .page-footer { display: none !important; }
+.rg-admin-dashboard-skeleton .rg-admin-donut-chart-skeleton .acc-donut-segment {
+  fill: none;
+  stroke: var(--surface-3);
+  stroke-width: 27;
+  stroke-linecap: round;
+  animation: none !important;
+}
+.rg-admin-dashboard-skeleton .rg-admin-line-skeleton .acc-line-area {
+  fill: url(#acc-line-fill);
+  opacity: .9;
+  animation: none !important;
+}
+.rg-admin-dashboard-skeleton .rg-admin-line-skeleton .acc-line-path {
+  fill: none;
+  stroke: var(--surface-3);
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: none;
+  stroke-dashoffset: 0;
+  filter: none;
+  animation: none !important;
+}
+.rg-admin-dashboard-skeleton .rg-admin-line-skeleton .acc-line-point-halo,
+.rg-admin-dashboard-skeleton .rg-admin-line-skeleton .acc-line-point {
+  opacity: 1;
+  fill: var(--surface-3);
+  stroke: var(--surface);
+  animation: none !important;
+}
+.rg-admin-dashboard-skeleton .rg-admin-line-skeleton .acc-line-point-halo {
+  opacity: .25;
+  stroke: none;
+}
+.rg-admin-dashboard-skeleton .acc-section-intro .rg-admin-live-label {
+  display: block;
+  width: 34px;
+  height: 5px;
+  border-radius: 99px;
+}
