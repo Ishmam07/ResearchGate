@@ -1,0 +1,12 @@
+/* "Not hidden behind a directory" — full-block 3D card wall behind the copy. */
+.rc-landing .rc-manifesto { perspective: 1400px; }
+.m3-layer { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.m3-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.rc-landing .rc-watermark { z-index: 0; }
+.rc-landing .rc-manifesto-copy { transform-style: preserve-3d; transform-origin: 0 50%; will-change: transform;
+  transform: rotateY(calc(var(--mx, 0) * 3deg)) rotateX(calc(var(--my, 0) * -2deg)); }
+.rc-landing .rc-manifesto-copy h2 { translate: 0 0 40px; }
+.rc-landing .rc-manifesto-copy > p { translate: 0 0 18px; }
+.rc-landing .rc-manifesto-actions { translate: 0 0 28px; }
+@media (max-width: 980px) { .rc-landing .rc-manifesto-copy { transform: none; } .rc-landing .rc-manifesto-copy h2, .rc-landing .rc-manifesto-copy > p, .rc-landing .rc-manifesto-actions { translate: none; } }
+@media (prefers-reduced-motion: reduce) { .rc-landing .rc-manifesto-copy { transform: none; } .rc-landing .rc-manifesto-copy h2, .rc-landing .rc-manifesto-copy > p, .rc-landing .rc-manifesto-actions { translate: none; } }

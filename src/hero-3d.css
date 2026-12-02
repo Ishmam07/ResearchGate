@@ -1,0 +1,41 @@
+/* 3D hero — full-width WebGL layer behind the content, CSS-3D on the copy and domain rail. Solid colours only. */
+.rc-landing .rc-hero { position: relative; overflow: hidden; }
+.rg3-layer { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.rg3-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.rc-landing .rc-hero-content { position: relative; z-index: 2; pointer-events: none; perspective: 1400px; }
+.rc-landing .rc-hero-content > * { pointer-events: auto; }
+.rc-landing .rc-hero-content > .rg3-slot { pointer-events: none; }
+
+/* empty grid slot that tells the scene where to centre itself */
+.rc-landing .rg3-slot { position: relative; height: clamp(440px, 38vw, 570px); width: 100%; }
+
+/* left copy: gentle 3D tilt from the pointer (--mx/--my from HeroMotion), recedes as the page scrolls (--sp) */
+.rc-landing .rc-hero-copy { transform-style: preserve-3d; translate: none; transform-origin: 0 50%; will-change: transform;
+  transform: rotateY(calc(var(--mx, 0) * 4deg)) rotateX(calc(var(--my, 0) * -3deg)) translate3d(0, calc(var(--sp, 0) * -30px), calc(var(--sp, 0) * -180px)); }
+.rc-landing .rc-hero-title { translate: 0 0 48px; }
+.rc-landing .rc-hero-description { translate: 0 0 20px; }
+.rc-landing .rc-hero-actions { translate: 0 0 34px; }
+
+/* domain rail: sits on a tilted plane, chips lift off it on hover */
+.rc-landing .rc-domain-marquee { transform: perspective(900px) rotateX(22deg); transform-origin: 50% 100%; }
+.rc-landing .rc-domain-orb { transition: translate .35s cubic-bezier(.2,.7,.2,1), border-color .3s ease, color .3s ease; }
+.rc-landing .rc-domain-orb:hover { translate: 0 -5px; border-color: rgba(244,240,232,.4); color: #f4f0e8; }
+
+.rg3-hub { position: absolute; left: 0; top: 0; pointer-events: none; display: grid; justify-items: center; gap: 3px; text-align: center; will-change: transform; }
+.rg3-hub strong { color: #f4f0e8; font-size: 12px; font-weight: 600; }
+.rg3-hub small { color: #8d8a83; font-size: 6.5px; letter-spacing: .14em; }
+.rg3-tag { position: absolute; left: 0; top: 0; will-change: transform; pointer-events: auto; cursor: pointer; width: 142px; display: grid; grid-template-columns: 24px 1fr; column-gap: 8px; align-items: center; text-align: left; font: inherit; padding: 9px 10px; border-radius: 12px; background: #17181a; border: 1px solid rgba(255,255,255,.09); transition: border-color .3s ease, background-color .3s ease; }
+.rg3-tag.is-on, .rg3-tag:focus-visible { border-color: rgba(244,240,232,.45); background: #1e1f22; outline: none; }
+.rg3-tag span { grid-row: span 2; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 8px; background: #222326; color: #cdc9c0; font-size: 9px; font-weight: 700; }
+.rg3-tag b { color: #f4f0e8; font-size: 11px; line-height: 1.2; }
+.rg3-tag small { color: #8d8a83; font-size: 9px; line-height: 1.2; }
+.rg3-meta { position: absolute; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center; color: #8d8a83; font-size: 8px; letter-spacing: .12em; }
+.rg3-meta-top { top: 0; } .rg3-meta-top i { display: inline-block; width: 5px; height: 5px; margin-right: 6px; border-radius: 50%; background: #f4f0e8; animation: rg3-dot 2.4s ease-in-out infinite; }
+.rg3-meta-bot { bottom: 0; justify-content: center; gap: 22px; }
+.rg3-meta-bot small { display: block; font-size: 7px; } .rg3-meta-bot b { color: #f4f0e8; font-size: 11px; letter-spacing: 0; font-weight: 600; } .rg3-meta-bot em { font-style: normal; color: #cdc9c0; }
+@keyframes rg3-dot { 50% { opacity: .3; } }
+.rg3-fallback { position: absolute; inset: 40px 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-content: center; pointer-events: auto; }
+.rg3-fallback .rg3-tag { position: static; width: auto; }
+@media (max-width: 980px) { .rc-landing .rg3-slot { height: 400px; } .rc-landing .rc-hero-copy { transform: none; } .rc-landing .rc-hero-title, .rc-landing .rc-hero-description, .rc-landing .rc-hero-actions { translate: none; } }
+@media (max-width: 640px) { .rc-landing .rg3-slot { height: 340px; } .rg3-tag { width: 108px; padding: 7px; grid-template-columns: 20px 1fr; } .rg3-tag span { width: 20px; height: 20px; } .rg3-tag small { display: none; } .rc-landing .rc-domain-marquee { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .rg3-meta-top i { animation: none; } .rc-landing .rc-hero-copy, .rc-landing .rc-domain-marquee { transform: none; } .rc-landing .rc-hero-title, .rc-landing .rc-hero-description, .rc-landing .rc-hero-actions { translate: none; } }

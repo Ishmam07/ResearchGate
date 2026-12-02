@@ -16,6 +16,10 @@ import './global-visual-system.css';
 import './admin-usability-polish.css';
 import './admin-sidebar-kinetic-rail.css';
 import './admin-dashboard-session-skeleton.css';
+import './feature-orbit.css';
+import './hero-polish.css';
+import './hero-3d.css';
+import './manifesto-3d.css';
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>
