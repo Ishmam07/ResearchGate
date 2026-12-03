@@ -1,0 +1,98 @@
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@300..800&family=Geist+Mono:wght@400..600&display=swap');
+
+/* Admin pages other than the overview (verification queue, audit history) + sidebar motion.
+   Same standard as the overview: 14–16px body text, generous spacing, one card style. */
+
+.rc-admin-backend-page {
+  --rc-font-body: 'Geist', 'Noto Sans Bengali', system-ui, sans-serif;
+  --rc-font-display: 'Geist', 'Noto Sans Bengali', system-ui, sans-serif;
+  --mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --ease: cubic-bezier(.22, 1, .36, 1);
+  --soft: color-mix(in srgb, var(--text) 6%, transparent);
+  display: grid; gap: 26px; width: 100%; max-width: 1180px; margin: 0 auto; padding: 4px 0 56px;
+  font-size: 15px; line-height: 1.55; font-feature-settings: 'ss01' on, 'cv11' on, 'tnum' on;
+}
+html[lang='bn'] .rc-admin-backend-page { font-feature-settings: normal; }
+.rc-admin-backend-page h1, .rc-admin-backend-page h2, .rc-admin-backend-page h3, .rc-admin-backend-page p { margin: 0; }
+
+@keyframes adm2-in { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+.rc-admin-backend-page > * { animation: adm2-in .7s var(--ease) backwards; }
+.rc-admin-backend-page > :nth-child(2) { animation-delay: 60ms; } .rc-admin-backend-page > :nth-child(3) { animation-delay: 120ms; }
+.rc-admin-backend-page > :nth-child(4) { animation-delay: 180ms; } .rc-admin-backend-page > :nth-child(n+5) { animation-delay: 240ms; }
+
+/* heading */
+.rc-admin-backend-page .rc-feature-page-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 32px; padding: 8px 0 4px; }
+.rc-admin-backend-page .rc-feature-eyebrow { font: 500 11.5px/1.2 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted-2); }
+.rc-admin-backend-page .rc-feature-page-heading h1 { margin: 14px 0 12px; font-size: clamp(30px, 3.4vw, 44px); font-weight: 600; letter-spacing: -.05em; line-height: 1.05; }
+.rc-admin-backend-page .rc-feature-page-heading p { max-width: 64ch; font-size: 16px; line-height: 1.65; color: var(--muted); }
+.rc-admin-backend-page .rc-feature-live-indicator { display: inline-flex; align-items: center; gap: 10px; height: 36px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; font-weight: 500; white-space: nowrap; }
+
+/* identity + stats */
+.rc-admin-backend-page .rc-admin-identity { display: flex; align-items: center; gap: 16px; padding: 18px 22px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); }
+.rc-admin-backend-page .rc-admin-identity-avatar { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; font-size: 14px; font-weight: 600; }
+.rc-admin-backend-page .rc-admin-identity b { display: block; font-size: 15.5px; font-weight: 600; }
+.rc-admin-backend-page .rc-admin-identity small { font-size: 13px; color: var(--muted); }
+.rc-admin-backend-page .rc-admin-identity .rc-feature-status { margin-left: auto; }
+.rc-admin-backend-page .rc-admin-metric-grid, .rc-admin-backend-page .rc-admin-queue-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px; }
+.rc-admin-backend-page .rc-admin-metric-grid > article, .rc-admin-backend-page .rc-admin-queue-summary > div { display: grid; gap: 10px; align-content: start; padding: 24px 26px; border: 1px solid var(--line); border-radius: 22px; background: var(--surface); }
+.rc-admin-backend-page .rc-admin-metric-grid span, .rc-admin-backend-page .rc-admin-queue-summary span { font-size: 14px; font-weight: 500; color: var(--muted); }
+.rc-admin-backend-page .rc-admin-metric-grid b, .rc-admin-backend-page .rc-admin-queue-summary b { font-size: 42px; font-weight: 600; letter-spacing: -.05em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.rc-admin-backend-page .rc-admin-metric-grid small { font-size: 13px; line-height: 1.5; color: var(--muted); }
+
+/* verification cards */
+.rc-admin-backend-page .rc-admin-verification-list { display: grid; gap: 20px; }
+.rc-admin-backend-page .rc-admin-verification-card { display: grid; gap: 24px; padding: 28px; border: 1px solid var(--line); border-radius: 24px; background: var(--surface); box-shadow: none; }
+.rc-admin-backend-page .rc-admin-verification-top { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.rc-admin-backend-page .rc-admin-person { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.rc-admin-backend-page .rc-admin-recent-avatar { display: grid; place-items: center; flex: none; width: 48px; height: 48px; border-radius: 15px; font-size: 17px; font-weight: 600; background: var(--soft); }
+.rc-admin-backend-page .rc-admin-person h2 { font-size: 19px; font-weight: 600; letter-spacing: -.02em; }
+.rc-admin-backend-page .rc-admin-person p { margin-top: 2px; overflow: hidden; text-overflow: ellipsis; font-size: 14px; color: var(--muted); }
+.rc-admin-backend-page .rc-admin-verification-details { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 28px; padding: 22px 0; border-block: 1px solid var(--line); }
+.rc-admin-backend-page .rc-admin-verification-details > div { display: grid; gap: 6px; min-width: 0; }
+.rc-admin-backend-page .rc-admin-verification-details small { font: 500 11.5px/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted-2); }
+.rc-admin-backend-page .rc-admin-verification-details b { font-size: 15px; font-weight: 500; line-height: 1.45; overflow-wrap: anywhere; }
+.rc-admin-backend-page .rc-admin-record-id { font-family: var(--mono) !important; font-size: 12.5px !important; letter-spacing: 0; color: var(--muted); }
+.rc-admin-backend-page .rc-admin-verification-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+
+/* status + buttons */
+.rc-admin-backend-page .rc-feature-status { display: inline-flex; align-items: center; height: 30px; padding: 0 14px; border-radius: 999px; font: 600 12px/1 var(--mono); letter-spacing: .06em; white-space: nowrap; }
+.rc-admin-backend-page .rc-feature-button { min-height: 46px; padding: 0 22px; border-radius: 14px; font-size: 14.5px; font-weight: 500; cursor: pointer; transition: transform .35s var(--ease), background-color .3s ease, border-color .3s ease, opacity .3s ease; }
+.rc-admin-backend-page .rc-feature-button:hover:not(:disabled) { transform: translateY(-1px); }
+.rc-admin-backend-page .rc-feature-button:active:not(:disabled) { transform: scale(.975); }
+.rc-admin-backend-page .rc-feature-alert { padding: 16px 20px; border-radius: 16px; font-size: 14px; line-height: 1.6; }
+
+/* audit */
+.rc-admin-backend-page .rc-admin-audit-row { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 24px; align-items: start; padding: 22px 26px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); }
+.rc-admin-backend-page .rc-admin-audit-row b { font-size: 15.5px; font-weight: 600; }
+.rc-admin-backend-page .rc-admin-audit-row p { margin: 6px 0; font-size: 14.5px; line-height: 1.65; color: var(--muted); }
+.rc-admin-backend-page .rc-admin-audit-row small { font: 500 12.5px var(--mono); color: var(--muted-2); }
+
+/* hover + entrance for cards and rows */
+.rc-admin-backend-page .rc-admin-verification-card, .rc-admin-backend-page .rc-admin-audit-row, .rc-admin-backend-page .rc-admin-recent-row { animation: adm2-in .6s var(--ease) backwards; transition: transform .5s var(--ease), border-color .35s ease, box-shadow .5s var(--ease), background-color .3s ease; }
+.rc-admin-backend-page .rc-admin-verification-card:nth-child(2), .rc-admin-backend-page .rc-admin-audit-row:nth-child(2) { animation-delay: 80ms; }
+.rc-admin-backend-page .rc-admin-verification-card:nth-child(n+3), .rc-admin-backend-page .rc-admin-audit-row:nth-child(n+3) { animation-delay: 160ms; }
+.rc-admin-backend-page .rc-admin-verification-card:hover, .rc-admin-backend-page .rc-admin-audit-row:hover { transform: translateY(-3px); border-color: var(--line-strong); box-shadow: 0 18px 40px -24px rgba(0, 0, 0, .5); }
+.rc-admin-backend-page .rc-admin-metric-grid > article, .rc-admin-backend-page .rc-admin-queue-summary > div { transition: transform .5s var(--ease), border-color .35s ease; }
+.rc-admin-backend-page .rc-admin-metric-grid > article:hover, .rc-admin-backend-page .rc-admin-queue-summary > div:hover { transform: translateY(-3px); border-color: var(--line-strong); }
+.rc-admin-backend-page :focus-visible { outline: 2px solid var(--text); outline-offset: 3px; border-radius: 12px; }
+
+@media (max-width: 900px) {
+  .rc-admin-backend-page .rc-feature-page-heading { flex-direction: column; align-items: flex-start; }
+  .rc-admin-backend-page .rc-admin-verification-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rc-admin-backend-page .rc-admin-audit-row { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+}
+@media (max-width: 560px) {
+  .rc-admin-backend-page .rc-admin-verification-details { grid-template-columns: minmax(0, 1fr); }
+  .rc-admin-backend-page .rc-admin-verification-card { padding: 22px; }
+}
+
+/* sidebar: softer motion */
+.sidebar .sidebar-selection-indicator { transition: transform .6s var(--ease, cubic-bezier(.22, 1, .36, 1)), height .45s var(--ease, cubic-bezier(.22, 1, .36, 1)), opacity .3s ease !important; }
+.sidebar .nav-item { transition: color .3s ease, background-color .3s ease, transform .45s cubic-bezier(.22, 1, .36, 1); }
+.sidebar .nav-item:hover { transform: translateX(3px); }
+.sidebar .nav-item svg { transition: transform .45s cubic-bezier(.22, 1, .36, 1); }
+.sidebar .nav-item:hover svg { transform: scale(1.12); }
+
+@media (prefers-reduced-motion: reduce) {
+  .rc-admin-backend-page *, .sidebar * { animation-duration: .001ms !important; animation-delay: 0ms !important; transition-duration: .001ms !important; transition-delay: 0ms !important; }
+}
