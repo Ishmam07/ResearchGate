@@ -134,6 +134,96 @@ class OpportunityApplicationServiceIntegrationTest {
 
         assertEquals(1, creatorPage.totalElements());
         assertEquals(submitted.id(), creatorPage.content().get(0).id());
+
+        var receivedInbox = applicationService.getReceivedApplications(
+                fixture.creator().getId(),
+                OpportunityApplicationStatus.SUBMITTED,
+                0,
+                20
+        );
+
+        assertEquals(1, receivedInbox.totalElements());
+        assertEquals(submitted.id(), receivedInbox.content().get(0).id());
+        assertEquals("applicant-", receivedInbox.content().get(0)
+                .applicantUsername().substring(0, 10));
+    }
+
+
+    @Test
+    void receivedApplicationInboxAggregatesOnlyTheAuthenticatedCreatorsOpportunities() {
+
+        Fixture fixture = createFixture(2);
+
+        OpportunityApplicationResponse firstApplication =
+                applicationService.applyToOpportunity(
+                        fixture.applicant().getId(),
+                        fixture.opportunity().getId(),
+                        applicationRequest(fixture.applicantAffiliation(), fixture.role())
+                );
+
+        ResearchOpportunity secondOpportunity = new ResearchOpportunity();
+        secondOpportunity.setCreator(fixture.creator());
+        secondOpportunity.setCreatorAffiliation(fixture.creatorAffiliation());
+        secondOpportunity.setTitle("Second Owner Opportunity for Inbox Testing");
+        secondOpportunity.setSummary(
+                "A separate recruitment campaign used to verify the aggregate inbox."
+        );
+        secondOpportunity.setResearchArea("Computer Science");
+        secondOpportunity.setProjectStage(OpportunityProjectStage.ANALYSIS);
+        secondOpportunity.setConfidentialityLevel(
+                OpportunityConfidentialityLevel.STANDARD
+        );
+        secondOpportunity.setVisibility(OpportunityVisibility.CAMPUS);
+        secondOpportunity.setStatus(OpportunityStatus.OPEN);
+        secondOpportunity.setPublishedAt(Instant.now());
+        secondOpportunity.setApplicationDeadlineAt(Instant.now().plusSeconds(86_400));
+        entityManager.persist(secondOpportunity);
+        entityManager.flush();
+
+        OpportunityRole secondRole = new OpportunityRole();
+        secondRole.setOpportunity(secondOpportunity);
+        secondRole.setRoleName("Data Analyst");
+        secondRole.setOpeningsTotal(2);
+        secondRole.setFilledOpenings(0);
+        secondRole.setDisplayOrder(0);
+        entityManager.persist(secondRole);
+        entityManager.flush();
+
+        OpportunityApplicationResponse secondApplication =
+                applicationService.applyToOpportunity(
+                        fixture.applicant().getId(),
+                        secondOpportunity.getId(),
+                        applicationRequest(fixture.applicantAffiliation(), secondRole)
+                );
+
+        var creatorInbox = applicationService.getReceivedApplications(
+                fixture.creator().getId(),
+                OpportunityApplicationStatus.SUBMITTED,
+                0,
+                20
+        );
+
+        assertEquals(2, creatorInbox.totalElements());
+        assertTrue(creatorInbox.content().stream()
+                .anyMatch(item -> item.id().equals(firstApplication.id())));
+        assertTrue(creatorInbox.content().stream()
+                .anyMatch(item -> item.id().equals(secondApplication.id())));
+
+        User unrelatedResearcher = createResearcher(
+                "inbox-outsider-" + UUID.randomUUID().toString().substring(0, 8),
+                "STUDENT",
+                AccountStatus.ACTIVE
+        );
+
+        var unrelatedInbox = applicationService.getReceivedApplications(
+                unrelatedResearcher.getId(),
+                null,
+                0,
+                20
+        );
+
+        assertEquals(0, unrelatedInbox.totalElements());
+        assertTrue(unrelatedInbox.content().isEmpty());
     }
 
     @Test

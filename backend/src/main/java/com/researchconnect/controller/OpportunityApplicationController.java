@@ -76,6 +76,29 @@ public class OpportunityApplicationController {
     }
 
     // =====================================================
+    // OPPORTUNITY CREATOR: LIST RECEIVED APPLICATIONS
+    // ACROSS ALL OWNED, CURRENT VERIFIED DIU OPPORTUNITIES
+    // =====================================================
+
+    @GetMapping("/opportunity-applications/received/me")
+    public ResponseEntity<OpportunityApplicationPageResponse> getReceivedApplications(
+            @AuthenticationPrincipal ResearchConnectUserDetails principal,
+            @RequestParam(required = false) OpportunityApplicationStatus status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size
+    ) {
+
+        return ResponseEntity.ok(
+                opportunityApplicationService.getReceivedApplications(
+                        principal.getUserId(),
+                        status,
+                        page,
+                        size
+                )
+        );
+    }
+
+    // =====================================================
     // APPLICANT: GET OWN APPLICATION
     // =====================================================
 

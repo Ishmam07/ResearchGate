@@ -29,12 +29,22 @@ public interface OpportunityDiscoveryRepository
 
                     JOIN opportunity.creatorAffiliation creatorAffiliation
 
+                    LEFT JOIN opportunity.researchProject linkedProject
+
                     WHERE opportunity.status = :openStatus
 
                       AND opportunity.visibility = :campusVisibility
 
                       AND opportunity.confidentialityLevel =
                           :standardConfidentiality
+
+                      AND (
+                          linkedProject IS NULL
+                          OR linkedProject.status IN (
+                              com.researchconnect.enums.ResearchProjectStatus.DRAFT,
+                              com.researchconnect.enums.ResearchProjectStatus.ACTIVE
+                          )
+                      )
 
                       AND creator.accountStatus = :activeStatus
 
@@ -168,12 +178,22 @@ public interface OpportunityDiscoveryRepository
 
                     JOIN opportunity.creatorAffiliation creatorAffiliation
 
+                    LEFT JOIN opportunity.researchProject linkedProject
+
                     WHERE opportunity.status = :openStatus
 
                       AND opportunity.visibility = :campusVisibility
 
                       AND opportunity.confidentialityLevel =
                           :standardConfidentiality
+
+                      AND (
+                          linkedProject IS NULL
+                          OR linkedProject.status IN (
+                              com.researchconnect.enums.ResearchProjectStatus.DRAFT,
+                              com.researchconnect.enums.ResearchProjectStatus.ACTIVE
+                          )
+                      )
 
                       AND creator.accountStatus = :activeStatus
 
@@ -337,6 +357,8 @@ public interface OpportunityDiscoveryRepository
 
             JOIN opportunity.creatorAffiliation creatorAffiliation
 
+            LEFT JOIN opportunity.researchProject linkedProject
+
             WHERE opportunity.id = :opportunityId
 
               AND opportunity.status =
@@ -347,6 +369,14 @@ public interface OpportunityDiscoveryRepository
 
               AND opportunity.confidentialityLevel =
                   com.researchconnect.enums.OpportunityConfidentialityLevel.STANDARD
+
+              AND (
+                  linkedProject IS NULL
+                  OR linkedProject.status IN (
+                      com.researchconnect.enums.ResearchProjectStatus.DRAFT,
+                      com.researchconnect.enums.ResearchProjectStatus.ACTIVE
+                  )
+              )
 
               AND creator.accountStatus =
                   com.researchconnect.enums.AccountStatus.ACTIVE

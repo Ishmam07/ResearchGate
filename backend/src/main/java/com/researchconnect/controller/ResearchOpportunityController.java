@@ -2,6 +2,9 @@ package com.researchconnect.controller;
 
 import com.researchconnect.dto.OpportunityDraftRequest;
 import com.researchconnect.dto.OpportunityDraftResponse;
+import com.researchconnect.dto.OpportunityManagementPageResponse;
+import com.researchconnect.dto.OpportunityStatusUpdateRequest;
+import com.researchconnect.enums.OpportunityStatus;
 import com.researchconnect.security.ResearchConnectUserDetails;
 import com.researchconnect.service.ResearchOpportunityService;
 import jakarta.validation.Valid;
@@ -16,6 +19,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
@@ -51,6 +55,47 @@ public class ResearchOpportunityController {
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(response);
+    }
+
+
+    // ==========================================
+    // OWNER OPPORTUNITY MANAGEMENT
+    // ==========================================
+
+    @GetMapping("/mine")
+    public ResponseEntity<OpportunityManagementPageResponse> getMyOpportunities(
+            @AuthenticationPrincipal ResearchConnectUserDetails principal,
+            @RequestParam(required = false) UUID projectId,
+            @RequestParam(required = false) OpportunityStatus status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size
+    ) {
+        return ResponseEntity.ok(researchOpportunityService.getMyOpportunities(
+                principal.getUserId(), projectId, status, page, size
+        ));
+    }
+
+
+    @GetMapping("/mine/{opportunityId}")
+    public ResponseEntity<OpportunityDraftResponse> getMyOpportunity(
+            @AuthenticationPrincipal ResearchConnectUserDetails principal,
+            @PathVariable UUID opportunityId
+    ) {
+        return ResponseEntity.ok(researchOpportunityService.getMyOpportunity(
+                principal.getUserId(), opportunityId
+        ));
+    }
+
+
+    @PatchMapping("/mine/{opportunityId}/status")
+    public ResponseEntity<OpportunityDraftResponse> updateMyOpportunityStatus(
+            @AuthenticationPrincipal ResearchConnectUserDetails principal,
+            @PathVariable UUID opportunityId,
+            @Valid @RequestBody OpportunityStatusUpdateRequest request
+    ) {
+        return ResponseEntity.ok(researchOpportunityService.updateMyOpportunityStatus(
+                principal.getUserId(), opportunityId, request
+        ));
     }
 
 

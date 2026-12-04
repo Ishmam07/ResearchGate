@@ -18,6 +18,7 @@ import com.researchconnect.enums.OpportunityInvitationStatus;
 import com.researchconnect.enums.OpportunityConfidentialityLevel;
 import com.researchconnect.enums.OpportunityStatus;
 import com.researchconnect.enums.OpportunityVisibility;
+import com.researchconnect.enums.ResearchProjectStatus;
 import com.researchconnect.exceptions.ProfileFlowException;
 import com.researchconnect.repository.AffiliationRepository;
 import com.researchconnect.repository.OpportunityApplicationRepository;
@@ -237,6 +238,50 @@ public class OpportunityApplicationServiceImpl
                                 status,
                                 pageable
                         );
+
+        return toPageResponse(applicationPage);
+    }
+
+
+    // =====================================================
+    // CREATOR: LIST APPLICATIONS ACROSS OWN OPPORTUNITIES
+    // =====================================================
+
+    @Override
+    @Transactional(readOnly = true)
+    public OpportunityApplicationPageResponse getReceivedApplications(
+            UUID authenticatedCreatorId,
+            OpportunityApplicationStatus status,
+            int page,
+            int size
+    ) {
+
+        requireEligibleResearcherForRead(authenticatedCreatorId);
+
+        List<AffiliationType> eligibleAffiliationTypes =
+                new java.util.ArrayList<>();
+
+        if (userRoleRepository.existsByUser_IdAndRole_Code(
+                authenticatedCreatorId, "STUDENT")) {
+            eligibleAffiliationTypes.add(AffiliationType.STUDENT);
+        }
+
+        if (userRoleRepository.existsByUser_IdAndRole_Code(
+                authenticatedCreatorId, "FACULTY")) {
+            eligibleAffiliationTypes.add(AffiliationType.FACULTY);
+        }
+
+        Pageable pageable = createPageable(page, size);
+
+        Page<OpportunityApplication> applicationPage =
+                opportunityApplicationRepository.findReceivedApplications(
+                        authenticatedCreatorId,
+                        DIU_INSTITUTION_CODE,
+                        AffiliationVerificationStatus.VERIFIED,
+                        eligibleAffiliationTypes,
+                        status,
+                        pageable
+                );
 
         return toPageResponse(applicationPage);
     }
@@ -510,13 +555,20 @@ public class OpportunityApplicationServiceImpl
 
         if (targetStatus == OpportunityApplicationStatus.ACCEPTED) {
 
-            if (opportunity.getStatus() == OpportunityStatus.CANCELLED
-                    || opportunity.getStatus() == OpportunityStatus.COMPLETED
-                    || opportunity.getStatus() == OpportunityStatus.ARCHIVED) {
-
+            if (opportunity.getStatus() != OpportunityStatus.OPEN) {
                 throw conflict(
-                        "Applications cannot be accepted after an opportunity has closed permanently."
+                        "Applications can only be accepted while the opportunity is OPEN."
                 );
+            }
+
+            if (opportunity.getResearchProject() != null) {
+                ResearchProjectStatus projectStatus = opportunity.getResearchProject().getStatus();
+                if (projectStatus != ResearchProjectStatus.DRAFT
+                        && projectStatus != ResearchProjectStatus.ACTIVE) {
+                    throw conflict(
+                            "Applications cannot be accepted while the linked Project is on hold or terminal."
+                    );
+                }
             }
 
             if (applicantAffiliation == null) {
@@ -799,6 +851,14 @@ public class OpportunityApplicationServiceImpl
                 != OpportunityConfidentialityLevel.STANDARD) {
 
             throw this.opportunityNotAcceptingApplications();
+        }
+
+        if (opportunity.getResearchProject() != null) {
+            ResearchProjectStatus projectStatus = opportunity.getResearchProject().getStatus();
+            if (projectStatus != ResearchProjectStatus.DRAFT
+                    && projectStatus != ResearchProjectStatus.ACTIVE) {
+                throw this.opportunityNotAcceptingApplications();
+            }
         }
 
         Instant deadline = opportunity.getApplicationDeadlineAt();

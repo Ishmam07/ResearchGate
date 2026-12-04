@@ -62,7 +62,11 @@ public record OpportunityDraftResponse(
 
         Instant createdAt,
 
-        Instant updatedAt
+        Instant updatedAt,
+
+        UUID researchProjectId,
+
+        String researchProjectTitle
 
 ) {
 

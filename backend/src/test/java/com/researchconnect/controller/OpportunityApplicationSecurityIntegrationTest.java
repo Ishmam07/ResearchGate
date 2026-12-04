@@ -112,6 +112,34 @@ class OpportunityApplicationSecurityIntegrationTest {
     }
 
     @Test
+    void administratorWithoutResearcherRoleCannotReadReceivedApplicationInbox()
+            throws Exception {
+
+        TestAccount admin = createAccount("ADMIN");
+        MockHttpSession session = login(admin);
+
+        mockMvc.perform(
+                        get("/api/v1/opportunity-applications/received/me")
+                                .session(session)
+                )
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void activeStudentCanReadAnEmptyReceivedApplicationInbox()
+            throws Exception {
+
+        TestAccount student = createAccount("STUDENT");
+        MockHttpSession session = login(student);
+
+        mockMvc.perform(
+                        get("/api/v1/opportunity-applications/received/me")
+                                .session(session)
+                )
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void mixedRoleAdministratorIsRejectedByApplicationService()
             throws Exception {
 

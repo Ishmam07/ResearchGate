@@ -169,6 +169,13 @@ public class SecurityConfig {
                                 "/api/v1/opportunities/**"
                         ).hasAnyRole("STUDENT", "FACULTY")
 
+                                // Research project workspace is restricted
+                                // to authenticated Student and Faculty accounts.
+                                .requestMatchers(
+                                        "/api/v1/research-projects",
+                                        "/api/v1/research-projects/**"
+                                ).hasAnyRole("STUDENT", "FACULTY")
+
                         // Applicant-owned application history and withdrawal.
                         .requestMatchers(
                                 "/api/v1/opportunity-applications/**"

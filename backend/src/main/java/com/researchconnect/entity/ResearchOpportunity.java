@@ -65,6 +65,13 @@ public class ResearchOpportunity {
     )
     private Affiliation creatorAffiliation;
 
+    // Optional project context for recruitment campaigns initiated from a
+    // private Project Workspace. The database enforces matching owner and
+    // affiliation through a composite foreign key.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "research_project_id")
+    private ResearchProject researchProject;
+
     @Column(name = "title", nullable = false, length = 180)
     private String title;
 

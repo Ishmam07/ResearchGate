@@ -199,6 +199,68 @@ export const researchGateApi = {
   // Authenticated researcher discovery
   searchResearchers: (params = {}) => apiRequest(`/researchers${queryString(params)}`),
 
+  // Research Project Workspace (Phase 7)
+  getMyResearchProjects: ({ status, query, page = 0, size = 12 } = {}) =>
+    apiRequest(`/research-projects${queryString({ status, query, page, size })}`),
+  getMyResearchProject: (projectId) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}`),
+  createResearchProject: (project) => apiRequest('/research-projects', {
+    method: 'POST', body: project,
+  }),
+  updateResearchProject: (projectId, project) => apiRequest(`/research-projects/${encodeURIComponent(projectId)}`, {
+    method: 'PUT', body: project,
+  }),
+  updateResearchProjectStatus: (projectId, update) => apiRequest(`/research-projects/${encodeURIComponent(projectId)}/status`, {
+    method: 'PATCH', body: update,
+  }),
+  createResearchProjectMilestone: (projectId, milestone) => apiRequest(`/research-projects/${encodeURIComponent(projectId)}/milestones`, {
+    method: 'POST', body: milestone,
+  }),
+  updateResearchProjectMilestone: (projectId, milestoneId, milestone) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/milestones/${encodeURIComponent(milestoneId)}`, {
+      method: 'PUT', body: milestone,
+    }),
+
+  // Opportunity recruitment and collaboration workflow
+  createOpportunityDraft: (draft) => apiRequest('/opportunities/drafts', {
+    method: 'POST', body: draft,
+  }),
+  createProjectOpportunityDraft: (projectId, draft) => apiRequest(
+    `/research-projects/${encodeURIComponent(projectId)}/opportunities/drafts`,
+    { method: 'POST', body: draft }
+  ),
+  getMyOpportunityDraft: (opportunityId) => apiRequest(`/opportunities/drafts/${encodeURIComponent(opportunityId)}`),
+  updateMyOpportunityDraft: (opportunityId, draft) => apiRequest(`/opportunities/drafts/${encodeURIComponent(opportunityId)}`, {
+    method: 'PUT', body: draft,
+  }),
+  publishOpportunityDraft: (opportunityId) => apiRequest(`/opportunities/drafts/${encodeURIComponent(opportunityId)}/publish`, {
+    method: 'POST',
+  }),
+  getMyOpportunities: ({ projectId, status, page = 0, size = 12 } = {}) =>
+    apiRequest(`/opportunities/mine${queryString({ projectId, status, page, size })}`),
+  getMyOpportunity: (opportunityId) => apiRequest(`/opportunities/mine/${encodeURIComponent(opportunityId)}`),
+  updateMyOpportunityStatus: (opportunityId, update) => apiRequest(`/opportunities/mine/${encodeURIComponent(opportunityId)}/status`, {
+    method: 'PATCH', body: update,
+  }),
+  searchOpportunities: ({ keyword, researchArea, projectStage, page = 0, size = 12 } = {}) =>
+    apiRequest(`/opportunities${queryString({ keyword, researchArea, projectStage, page, size })}`),
+  getOpportunityDetails: (opportunityId) => apiRequest(`/opportunities/${encodeURIComponent(opportunityId)}`),
+  applyToOpportunity: (opportunityId, application) => apiRequest(`/opportunities/${encodeURIComponent(opportunityId)}/applications`, {
+    method: 'POST', body: application,
+  }),
+  getMyOpportunityApplications: (opportunityId, { status, page = 0, size = 20 } = {}) =>
+    apiRequest(`/opportunities/${encodeURIComponent(opportunityId)}/applications${queryString({ status, page, size })}`),
+  updateOpportunityApplicationStatus: (opportunityId, applicationId, update) =>
+    apiRequest(`/opportunities/${encodeURIComponent(opportunityId)}/applications/${encodeURIComponent(applicationId)}/status`, {
+      method: 'PATCH', body: update,
+    }),
+  getMyApplications: ({ status, page = 0, size = 20 } = {}) =>
+    apiRequest(`/opportunity-applications/me${queryString({ status, page, size })}`),
+  getReceivedOpportunityApplications: ({ status, page = 0, size = 20 } = {}) =>
+    apiRequest(`/opportunity-applications/received/me${queryString({ status, page, size })}`),
+  withdrawOpportunityApplication: (applicationId) =>
+    apiRequest(`/opportunity-applications/${encodeURIComponent(applicationId)}/withdraw`, { method: 'POST' }),
+
   // Admin-only Student/Faculty and separate Admin directories
   getAdminUserDirectory: ({ accountType, query, accountStatus, verificationStatus, page = 0, size = 20 } = {}) => apiRequest(`/admin/users${queryString({ accountType, query, accountStatus, verificationStatus, page, size })}`),
   getAdminMonitoringOverview: () => apiRequest(`/admin/monitoring/overview`),

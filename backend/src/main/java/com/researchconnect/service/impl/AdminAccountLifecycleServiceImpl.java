@@ -475,6 +475,7 @@ public class AdminAccountLifecycleServiceImpl
         // identifiers and mark the affiliation rows as historical.
         pseudonymizationRepository.pseudonymizeAffiliationDetails(targetUserId);
         pseudonymizationRepository.pseudonymizeResearcherProfile(targetUserId);
+        pseudonymizationRepository.pseudonymizeResearchProjectWorkspace(targetUserId);
 
         // 9. Turn the user row into a non-loginable pseudonymous tombstone.
         // Roles, UUID, verification records and historical relationships stay.

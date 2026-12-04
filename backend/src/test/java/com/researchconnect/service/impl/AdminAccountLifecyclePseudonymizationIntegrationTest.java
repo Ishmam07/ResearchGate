@@ -77,6 +77,8 @@ class AdminAccountLifecyclePseudonymizationIntegrationTest {
     private UUID previouslyDeletedStorageKey;
     private UUID signupChallengeId;
     private UUID passwordResetChallengeId;
+    private UUID researchProjectId;
+    private UUID researchProjectMilestoneId;
 
     private String adminUsername;
     private String targetUsername;
@@ -214,6 +216,19 @@ class AdminAccountLifecyclePseudonymizationIntegrationTest {
                     applicationOpportunityId
             );
         }
+
+        if (researchProjectId != null) {
+            jdbcTemplate.update(
+                    "DELETE FROM research_project_milestones WHERE project_id = ?",
+                    researchProjectId
+            );
+
+            jdbcTemplate.update(
+                    "DELETE FROM research_projects WHERE id = ?",
+                    researchProjectId
+            );
+        }
+
         if (adminAffiliationId != null) {
             jdbcTemplate.update(
                     "DELETE FROM affiliations WHERE id = ?",
@@ -236,6 +251,189 @@ class AdminAccountLifecyclePseudonymizationIntegrationTest {
 
         createdUserIds.clear();
     }
+
+
+    @Test
+    void pseudonymizesResearchProjectAndMilestoneContentWhileRetainingHistory() {
+
+        researchProjectId = UUID.randomUUID();
+        researchProjectMilestoneId = UUID.randomUUID();
+
+        jdbcTemplate.update(
+                """
+                INSERT INTO research_projects (
+                    id,
+                    owner_user_id,
+                    owner_affiliation_id,
+                    title,
+                    research_goal,
+                    research_area,
+                    project_stage,
+                    status,
+                    activated_at,
+                    version,
+                    created_at,
+                    updated_at
+                )
+                VALUES (
+                    ?, ?, ?,
+                    'AI-Based Plastic Defect Detection',
+                    'Identify industrial defects using private production images.',
+                    'Computer Vision and Manufacturing',
+                    'EXPERIMENTATION',
+                    'ACTIVE',
+                    CURRENT_TIMESTAMP,
+                    0,
+                    CURRENT_TIMESTAMP,
+                    CURRENT_TIMESTAMP
+                )
+                """,
+                researchProjectId,
+                targetId,
+                affiliationId
+        );
+
+        jdbcTemplate.update(
+                """
+                INSERT INTO research_project_milestones (
+                    id,
+                    project_id,
+                    title,
+                    description,
+                    status,
+                    display_order,
+                    version,
+                    created_at,
+                    updated_at
+                )
+                VALUES (
+                    ?, ?,
+                    'Collect industrial defect images',
+                    'Collect 500 private production images from the factory.',
+                    'IN_PROGRESS',
+                    0,
+                    0,
+                    CURRENT_TIMESTAMP,
+                    CURRENT_TIMESTAMP
+                )
+                """,
+                researchProjectMilestoneId,
+                researchProjectId
+        );
+
+        Timestamp originalProjectCreatedAt =
+                jdbcTemplate.queryForObject(
+                        "SELECT created_at FROM research_projects WHERE id = ?",
+                        Timestamp.class,
+                        researchProjectId
+                );
+
+        Timestamp originalActivatedAt =
+                jdbcTemplate.queryForObject(
+                        "SELECT activated_at FROM research_projects WHERE id = ?",
+                        Timestamp.class,
+                        researchProjectId
+                );
+
+        Timestamp originalMilestoneCreatedAt =
+                jdbcTemplate.queryForObject(
+                        """
+                        SELECT created_at
+                        FROM research_project_milestones
+                        WHERE id = ?
+                        """,
+                        Timestamp.class,
+                        researchProjectMilestoneId
+                );
+
+        // Execute the real account pseudonymization workflow.
+        lifecycleService.pseudonymizeAccount(
+                adminId,
+                targetId,
+                "DELETE",
+                DELETION_REASON
+        );
+
+        // Verify project content has been redacted.
+        Map<String, Object> project = jdbcTemplate.queryForMap(
+                """
+                SELECT id, owner_user_id, owner_affiliation_id,
+                       title, research_goal, research_area,
+                       status, activated_at, created_at, version
+                FROM research_projects
+                WHERE id = ?
+                """,
+                researchProjectId
+        );
+
+        assertEquals(researchProjectId, project.get("id"));
+        assertEquals(targetId, project.get("owner_user_id"));
+        assertEquals(affiliationId, project.get("owner_affiliation_id"));
+
+        assertEquals(
+                "Research project content redacted after account pseudonymization.",
+                project.get("title")
+        );
+        assertNull(project.get("research_goal"));
+        assertNull(project.get("research_area"));
+
+        // Project lifecycle history must remain unchanged.
+        assertEquals("ACTIVE", project.get("status"));
+        assertEquals(originalActivatedAt, project.get("activated_at"));
+        assertEquals(originalProjectCreatedAt, project.get("created_at"));
+        assertEquals(
+                1L,
+                ((Number) project.get("version")).longValue()
+        );
+
+        // Verify milestone content has been redacted.
+        Map<String, Object> milestone = jdbcTemplate.queryForMap(
+                """
+                SELECT id, project_id, title, description,
+                       status, completed_at, created_at, version
+                FROM research_project_milestones
+                WHERE id = ?
+                """,
+                researchProjectMilestoneId
+        );
+
+        assertEquals(
+                researchProjectMilestoneId,
+                milestone.get("id")
+        );
+        assertEquals(
+                researchProjectId,
+                milestone.get("project_id")
+        );
+
+        assertEquals(
+                "Milestone content redacted after account pseudonymization.",
+                milestone.get("title")
+        );
+        assertNull(milestone.get("description"));
+
+        // Milestone status and historical data must remain intact.
+        assertEquals("IN_PROGRESS", milestone.get("status"));
+        assertNull(milestone.get("completed_at"));
+        assertEquals(
+                originalMilestoneCreatedAt,
+                milestone.get("created_at")
+        );
+        assertEquals(
+                1L,
+                ((Number) milestone.get("version")).longValue()
+        );
+
+        // Account must become a terminal pseudonymous record.
+        String accountStatus = jdbcTemplate.queryForObject(
+                "SELECT account_status FROM users WHERE id = ?",
+                String.class,
+                targetId
+        );
+
+        assertEquals("DELETED", accountStatus);
+    }
+
 
     @Test
     void pseudonymizesIdentityAndRetainsVerificationHistory() {
