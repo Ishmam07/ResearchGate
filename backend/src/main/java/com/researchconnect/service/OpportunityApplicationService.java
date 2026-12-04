@@ -23,6 +23,13 @@ public interface OpportunityApplicationService {
             int size
     );
 
+    OpportunityApplicationPageResponse getReceivedApplications(
+            UUID authenticatedCreatorId,
+            OpportunityApplicationStatus status,
+            int page,
+            int size
+    );
+
     OpportunityApplicationResponse getMyApplication(
             UUID authenticatedApplicantId,
             UUID applicationId

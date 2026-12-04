@@ -1,6 +1,6 @@
-# Research Gate — React + Spring Boot
+# Research Gate — React/Vite + Spring Boot
 
-Research Gate is a DIU-focused research collaboration platform. This repository contains the React/Vite frontend and the Spring Boot backend source. The frontend preserves the existing Research Gate visual system, English/Bangla language toggle, light/dark themes and responsive workspace layout.
+Research Gate is a DIU-focused research collaboration platform. This repository contains the React/Vite frontend and Spring Boot backend. The frontend preserves the existing Research Gate visual system, English/Bangla language toggle, light/dark themes and responsive workspace layout.
 
 ## Current integration status
 
@@ -10,6 +10,10 @@ The frontend now uses the authenticated Spring Boot backend for the features tha
 - **Researcher profile:** create/read/update profile, weekly availability and profile visibility.
 - **Affiliation verification:** view existing DIU affiliation records, update department/program details, upload private JPEG/PNG ID-card evidence and resubmit after an eligible rejection.
 - **Researcher discovery:** authenticated researcher search by keyword, focus category and focus name, with backend pagination.
+- **Research Project Workspace:** private owner-scoped project create/list/details/update, lifecycle transitions, optimistic version checks and milestone management. Student/Faculty accounts use the real backend API; the local Faculty preview retains its sample workspace.
+- **Opportunity recruitment:** authenticated campus opportunity discovery, detail view, role-based applications, applicant application history/withdrawal, owner posting management, draft editing, publish/pause/reopen/cancel lifecycle and owner-side application review. The authenticated Requests & applications page includes a paginated inbox of applications received across all of the current user's eligible Opportunities, plus the user's own submitted applications.
+- **Project ↔ Opportunity workflow:** create a private Project and start a linked recruitment campaign from its detail view, or create a Project from one of your standalone Opportunities. Only safe context (title, research area, stage and target start date) is prefilled into the public Opportunity brief; private research goals, milestones and internal notes are not copied. Project and Opportunity ownership/affiliation are enforced by service rules and a composite database foreign key.
+- **Recruitment lifecycle consistency:** at most one OPEN/PAUSED campaign can be linked to a Project at a time. Putting a Project ON_HOLD pauses open recruitment; terminal Project states cancel its draft/active campaigns. An accepted application does not automatically become Project membership; explicit team membership remains a separate Phase 8 workflow.
 - **Admin verification:** backend-issued `ADMIN` role login, pending verification queue, protected private document preview, reasoned approve/reject decisions and per-verification-record audit history.
 - **Email notifications:** Admin affiliation decisions enqueue server-managed decision emails. Delivery is handled by the backend outbox worker and SMTP configuration.
 
@@ -17,9 +21,9 @@ Admin sign-in is **not a local demo**. There is no Admin role selector, mock Adm
 
 ## Backend features that do not yet have frontend/API support
 
-The existing collaboration prototype includes screens for opportunities, smart matches, projects, collaboration requests, messages, feedback, portfolio records and saved items. The current backend source does not yet expose corresponding persistence/workflow APIs for those modules. They remain visibly labelled as local frontend prototypes for signed-in backend users; their sample data/actions are not saved to the account or database.
+Smart matching, team membership, responsibilities, task assignment, contribution records, collaboration requests, messages, feedback, portfolio records and saved items remain prototype/deferred areas for signed-in backend users. Team membership, responsibilities, tasks and contribution tracking are intentionally deferred to Phase 8. Accepted Opportunity applications do not silently create Project membership.
 
-The current backend also does not expose a notification inbox/read-state or notification-preference API, a global audit search endpoint, user blocking/management, reports/appeals, opportunity moderation or taxonomy management. The Admin workspace therefore only presents the available affiliation-verification and per-case audit operations. It does not show fabricated Admin controls or fake server data.
+The current backend also does not expose a notification inbox/read-state or notification-preference API, a global audit search endpoint, user blocking/management, reports/appeals, opportunity moderation or taxonomy management. Opportunity posting and application APIs are available to Student/Faculty owners and applicants; they are not an Admin moderation console. The Admin workspace therefore only presents the available affiliation-verification and per-case audit operations. It does not show fabricated Admin controls or fake server data.
 
 Backend-only controls such as private file storage, upload rate limits, retention/deletion scheduling, transactional email outbox and database audit persistence are enforced by the backend. They do not require separate user-facing frontend actions.
 
@@ -43,7 +47,7 @@ Vite proxies `/api` requests to `http://localhost:8081`. To use another backend 
 RESEARCHCONNECT_API_ORIGIN=http://localhost:8081 npm run dev
 ```
 
-The frontend uses same-origin `/api/v1` requests through the Vite proxy, `credentials: 'include'` for the backend session cookie, and the CSRF header returned by `/api/v1/auth/csrf`. Do not disable CSRF or weaken backend authorization to make the UI work. The old `preview.html` / `preview-standalone.html` files are static design snapshots only; they are not the current integrated application. Always use the Vite root (`http://localhost:5173/`) for the live React frontend.
+The frontend uses same-origin `/api/v1` requests through the Vite proxy, `credentials: 'include'` for the backend session cookie, and the CSRF header returned by `/api/v1/auth/csrf`. Do not disable CSRF or weaken backend authorization to make the UI work. Always use the Vite root (`http://localhost:5173/`) for the live React frontend.
 
 ## Authentication and roles
 
@@ -55,7 +59,7 @@ Email OTP verifies mailbox ownership only. It does not verify current student/fa
 
 ## Main backend API integrations
 
-The frontend client is in `src/api.js`; backend-connected screens are in `src/BackendFeatures.jsx` and `src/App.jsx`.
+The frontend client is in `src/api.js`; backend-connected screens are in `src/BackendFeatures.jsx`, `src/ResearchProjectsPage.jsx`, `src/BackendOpportunitiesPage.jsx`, `src/BackendRequestsPage.jsx` and `src/App.jsx`.
 
 | Feature | Backend endpoints used |
 |---|---|
@@ -68,6 +72,13 @@ The frontend client is in `src/api.js`; backend-connected screens are in `src/Ba
 | Affiliation | `GET /api/v1/profiles/me/affiliations`, `PUT /api/v1/profiles/me/affiliations/{affiliationId}` |
 | ID-card upload | `POST /api/v1/profiles/me/affiliations/{affiliationId}/verification-document` (multipart field: `file`) |
 | Researcher discovery | `GET /api/v1/researchers` |
+| Research projects | `GET/POST /api/v1/research-projects`, `GET/PUT /api/v1/research-projects/{projectId}`, `PATCH /api/v1/research-projects/{projectId}/status` |
+| Project milestones | `POST /api/v1/research-projects/{projectId}/milestones`, `PUT /api/v1/research-projects/{projectId}/milestones/{milestoneId}` |
+| Project-linked recruitment draft | `POST /api/v1/research-projects/{projectId}/opportunities/drafts` |
+| Opportunity drafts & publishing | `POST /api/v1/opportunities/drafts`, `GET/PUT /api/v1/opportunities/drafts/{opportunityId}`, `POST /api/v1/opportunities/drafts/{opportunityId}/publish` |
+| Opportunity owner management | `GET /api/v1/opportunities/mine`, `GET /api/v1/opportunities/mine/{opportunityId}`, `PATCH /api/v1/opportunities/mine/{opportunityId}/status` |
+| Opportunity discovery | `GET /api/v1/opportunities`, `GET /api/v1/opportunities/{opportunityId}` |
+| Opportunity applications | `POST /api/v1/opportunities/{opportunityId}/applications`, `GET /api/v1/opportunities/{opportunityId}/applications`, `PATCH /api/v1/opportunities/{opportunityId}/applications/{applicationId}/status`, `GET /api/v1/opportunity-applications/me`, `GET /api/v1/opportunity-applications/received/me`, `POST /api/v1/opportunity-applications/{applicationId}/withdraw` |
 | Admin queue | `GET /api/v1/admin/affiliation-verifications` |
 | Admin private document | `GET /api/v1/admin/affiliation-verifications/{verificationRecordId}/document` |
 | Admin decision | `PUT /api/v1/admin/affiliation-verifications/{verificationRecordId}/decision` |
@@ -75,13 +86,22 @@ The frontend client is in `src/api.js`; backend-connected screens are in `src/Ba
 
 ## Verification and smoke-test checklist
 
-Automated frontend validation available in this package:
+Automated validation available in this package:
 
 ```bash
+# Frontend contract tests and production bundle
+npm ci
+npm test
 npm run build
+
+# Backend integration/regression suite (Java 17)
+cd backend
+./mvnw -Dspring.profiles.active=test test
 ```
 
-The build should complete successfully. The package does not currently define a dedicated frontend unit-test or lint script.
+`npm test` runs the built-in Node contract tests for the Project Workspace API wrappers and Opportunity workflow wrappers, including routes, payloads, session-cookie and CSRF-header assertions. `npm run build` verifies that Vite can compile and bundle the full frontend.
+
+The backend test profile must point to the dedicated `researchconnect_test` database. Flyway applies the new `V28__link_projects_and_opportunities.sql` migration as part of backend startup/test context initialization. Do not point the test profile at a development or production database. The backend integration suite exercises ownership, both Project/Opportunity entry paths, lifecycle synchronization and authorization, alongside the pre-existing backend regression tests. The service checks and PostgreSQL partial unique index enforce the one-active-campaign rule. A live browser end-to-end test additionally requires a running Spring Boot backend, test database and Student/Faculty accounts.
 
 After starting the backend and frontend, verify with accounts and email addresses you control:
 
@@ -90,8 +110,12 @@ After starting the backend and frontend, verify with accounts and email addresse
 3. Researcher profile create/update, weekly availability and visibility update.
 4. Affiliation record display, department/program update, private document upload, rejection reason and eligible resubmission.
 5. Discovery search with keyword, focus category, focus name and pagination.
-6. Admin login using the real provisioned `ADMIN` account; verify queue pagination, private image preview, approve/reject with a valid reason, audit history and decision email delivery.
-7. Confirm a non-Admin user receives a backend authorization denial on Admin endpoints.
+6. Project Workspace: list/search/filter/paginate own projects, create using a current DIU affiliation, view details, update with the expected version, exercise allowed lifecycle transitions, create/update milestones and verify another account cannot access the owner’s project.
+7. Recruitment-first path: create a standalone Opportunity draft, complete/publish it after affiliation verification, then create a Project from that Opportunity. Confirm the source Opportunity is shown in Project recruitment history and remains linked to that Project.
+8. Project-first path: open a Project, choose “Find collaborators / Post an opportunity”, save a linked draft, complete the brief and publish it. Confirm only the Opportunity brief is discoverable, not Project milestones or private workspace details.
+9. Opportunity lifecycle: review applications, move a Project to ON_HOLD and verify OPEN recruitment pauses; return Project to ACTIVE and manually reopen only after checking a future deadline. Verify terminal Project states cancel draft/active linked campaigns. An accepted applicant must not appear as a Project member automatically.
+10. Admin login using the real provisioned `ADMIN` account; verify queue pagination, private image preview, approve/reject with a valid reason, audit history and decision email delivery.
+11. Confirm a non-Admin user receives a backend authorization denial on Admin endpoints.
 
 Do not use real student identity documents in screenshots, test fixtures or Git commits. The backend stores verification documents privately and serves them only through the authorized Admin endpoint.
 
@@ -100,9 +124,14 @@ Do not use real student identity documents in screenshots, test fixtures or Git 
 - `src/App.jsx` — primary application state, role routing, login/signup/reset flows and page composition.
 - `src/api.js` — authenticated API client, CSRF handling, JSON/multipart/binary requests.
 - `src/BackendFeatures.jsx` — affiliation, discovery, Admin verification/audit and notification UI.
+- `src/ResearchProjectsPage.jsx` / `src/research-projects.css` — API-connected Phase 7 Project Workspace, lifecycle, milestone UI and recruitment entry points.
+- `src/BackendOpportunitiesPage.jsx` / `src/backend-opportunities.css` — Opportunity discovery, posting, draft/publish lifecycle, applications and owner review.
+- `backend/src/main/resources/db/migration/V28__link_projects_and_opportunities.sql` — owner/affiliation-safe Project–Opportunity relationship and one-active-campaign database constraint.
+- `tests/research-project-api.test.js` — Project API route, payload, session-cookie and CSRF contract test.
+- `tests/opportunity-workflow-api.test.js` — Opportunity discovery, draft/publish, applications and Project-link API contract test.
 - `src/backend-integration.css` — styling for backend-connected screens and status notices.
 - `src/data.js` and `src/matching.js` — local illustrative prototype data and matching demonstration used by modules whose backend APIs are not available yet.
-- `backend/` — Spring Boot backend source and configuration included in this project archive.
+- `backend/` — Spring Boot API, Flyway schema migrations, service/repository layers and integration tests.
 
 ## Production hardening remains separate
 

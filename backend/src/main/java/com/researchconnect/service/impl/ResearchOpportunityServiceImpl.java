@@ -2,12 +2,16 @@ package com.researchconnect.service.impl;
 
 import com.researchconnect.dto.OpportunityDraftRequest;
 import com.researchconnect.dto.OpportunityDraftResponse;
+import com.researchconnect.dto.OpportunityManagementPageResponse;
+import com.researchconnect.dto.OpportunityManagementSummaryResponse;
+import com.researchconnect.dto.OpportunityStatusUpdateRequest;
 import com.researchconnect.dto.OpportunityRequirementRequest;
 import com.researchconnect.dto.OpportunityRoleRequest;
 import com.researchconnect.entity.Affiliation;
 import com.researchconnect.entity.OpportunityFocusArea;
 import com.researchconnect.entity.OpportunityRole;
 import com.researchconnect.entity.ResearchOpportunity;
+import com.researchconnect.entity.ResearchProject;
 import com.researchconnect.entity.User;
 import com.researchconnect.enums.AccountStatus;
 import com.researchconnect.enums.AffiliationType;
@@ -16,9 +20,11 @@ import com.researchconnect.enums.OpportunityProjectStage;
 import com.researchconnect.enums.OpportunityRequirementType;
 import com.researchconnect.enums.OpportunityStatus;
 import com.researchconnect.enums.OpportunityVisibility;
+import com.researchconnect.enums.ResearchProjectStatus;
 import com.researchconnect.exceptions.ProfileFlowException;
 import com.researchconnect.repository.AffiliationRepository;
 import com.researchconnect.repository.ResearchOpportunityRepository;
+import com.researchconnect.repository.ResearchProjectRepository;
 import com.researchconnect.repository.UserRepository;
 import com.researchconnect.repository.UserRoleRepository;
 import com.researchconnect.service.ResearchOpportunityService;
@@ -27,6 +33,9 @@ import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -100,6 +109,9 @@ public class ResearchOpportunityServiceImpl
     private ResearchOpportunityRepository researchOpportunityRepository;
 
     @Autowired
+    private ResearchProjectRepository researchProjectRepository;
+
+    @Autowired
     private EntityManager entityManager;
 
     @Autowired
@@ -116,37 +128,274 @@ public class ResearchOpportunityServiceImpl
             UUID authenticatedUserId,
             OpportunityDraftRequest request
     ) {
+        return createDraftInternal(authenticatedUserId, null, request);
+    }
 
+
+    @Override
+    @Transactional
+    public OpportunityDraftResponse createDraftForProject(
+            UUID authenticatedUserId,
+            UUID projectId,
+            OpportunityDraftRequest request
+    ) {
+        if (projectId == null) {
+            throw badRequest("A project is required for project-linked recruitment.");
+        }
+        return createDraftInternal(authenticatedUserId, projectId, request);
+    }
+
+
+    private OpportunityDraftResponse createDraftInternal(
+            UUID authenticatedUserId,
+            UUID projectId,
+            OpportunityDraftRequest request
+    ) {
         CreatorContext creatorContext =
                 requireEligibleCreatorForUpdate(
                         authenticatedUserId,
                         request.affiliationId()
                 );
 
+        // Lock order remains User -> Affiliation -> Project. A linked
+        // campaign must use the exact affiliation selected by its Project.
+        ResearchProject linkedProject = null;
+        if (projectId != null) {
+            linkedProject = researchProjectRepository
+                    .findOwnedByIdForUpdate(projectId, authenticatedUserId)
+                    .orElseThrow(this::projectNotFound);
+
+            if (!linkedProject.getOwnerAffiliation().getId().equals(
+                    creatorContext.affiliation().getId()
+            )) {
+                throw new AccessDeniedException(
+                        "The opportunity must use the Project owner's exact affiliation."
+                );
+            }
+
+            if (linkedProject.getStatus() != ResearchProjectStatus.DRAFT
+                    && linkedProject.getStatus() != ResearchProjectStatus.ACTIVE) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Recruitment can only be started for DRAFT or ACTIVE projects."
+                );
+            }
+        }
+
         validateDraftCollections(request);
 
-        ResearchOpportunity opportunity =
-                new ResearchOpportunity();
-
+        ResearchOpportunity opportunity = new ResearchOpportunity();
         opportunity.setCreator(creatorContext.user());
-
-        opportunity.setCreatorAffiliation(
-                creatorContext.affiliation()
-        );
+        opportunity.setCreatorAffiliation(creatorContext.affiliation());
+        opportunity.setResearchProject(linkedProject);
 
         applyDraftFields(opportunity, request);
-
         opportunity.setStatus(OpportunityStatus.DRAFT);
         opportunity.setPublishedAt(null);
 
         replaceChildren(opportunity, request, false);
 
         ResearchOpportunity savedOpportunity =
-                researchOpportunityRepository.saveAndFlush(
-                        opportunity
-                );
+                researchOpportunityRepository.saveAndFlush(opportunity);
+
+        // Keep the in-memory inverse side synchronized as well. This matters
+        // when the Project was already loaded (and its collection initialized)
+        // in the current transaction; its response must include the new draft.
+        if (linkedProject != null) {
+            linkedProject.addRecruitmentOpportunity(savedOpportunity);
+        }
 
         return toResponse(savedOpportunity);
+    }
+
+
+    // =====================================================
+    // OWNER OPPORTUNITY MANAGEMENT
+    // =====================================================
+
+    @Override
+    @Transactional(readOnly = true)
+    public OpportunityManagementPageResponse getMyOpportunities(
+            UUID authenticatedUserId,
+            UUID projectId,
+            OpportunityStatus status,
+            int page,
+            int size
+    ) {
+        requireActiveResearcherForRead(authenticatedUserId);
+        if (page < 0 || size < 1 || size > 100) {
+            throw badRequest("Page must be non-negative and size must be between 1 and 100.");
+        }
+
+        Page<ResearchOpportunity> results = researchOpportunityRepository
+                .findOwnedOpportunities(
+                        authenticatedUserId,
+                        projectId,
+                        status,
+                        PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "updatedAt"))
+                );
+
+        List<OpportunityManagementSummaryResponse> content = results.getContent()
+                .stream()
+                .map(this::toManagementSummary)
+                .toList();
+
+        return new OpportunityManagementPageResponse(
+                content, results.getNumber(), results.getSize(),
+                results.getTotalElements(), results.getTotalPages(),
+                results.isFirst(), results.isLast()
+        );
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public OpportunityDraftResponse getMyOpportunity(
+            UUID authenticatedUserId,
+            UUID opportunityId
+    ) {
+        requireActiveResearcherForRead(authenticatedUserId);
+        ResearchOpportunity opportunity = researchOpportunityRepository
+                .findByIdAndCreator_Id(opportunityId, authenticatedUserId)
+                .orElseThrow(this::draftNotFound);
+        return toResponse(opportunity);
+    }
+
+
+    @Override
+    @Transactional
+    public OpportunityDraftResponse updateMyOpportunityStatus(
+            UUID authenticatedUserId,
+            UUID opportunityId,
+            OpportunityStatusUpdateRequest request
+    ) {
+        // Lock the active Student/Faculty account, but do not require the
+        // historical creator affiliation to remain current just to close or
+        // manage an opportunity that the same owner already published.
+        requireActiveResearcherForUpdate(authenticatedUserId);
+
+        ResearchOpportunity preliminary = researchOpportunityRepository
+                .findByIdAndCreator_Id(opportunityId, authenticatedUserId)
+                .orElseThrow(this::draftNotFound);
+
+        // A reopen operation follows the same lock order as Project lifecycle
+        // updates: User -> Project -> Opportunity. Project transitions lock
+        // the Project first and then its campaigns, so reversing this order
+        // here could introduce a transaction deadlock.
+        ResearchProject lockedProjectForReopen = null;
+        if (request.status() == OpportunityStatus.OPEN
+                && preliminary.getResearchProject() != null) {
+            lockedProjectForReopen = researchProjectRepository
+                    .findOwnedByIdForUpdate(
+                            preliminary.getResearchProject().getId(),
+                            authenticatedUserId
+                    )
+                    .orElseThrow(this::projectNotFound);
+        }
+
+        ResearchOpportunity opportunity = researchOpportunityRepository
+                .findOwnedByIdForUpdate(opportunityId, authenticatedUserId)
+                .orElseThrow(this::draftNotFound);
+        if (opportunity.getVersion() != request.expectedVersion()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "This opportunity changed. Refresh it and try again.");
+        }
+
+        OpportunityStatus current = opportunity.getStatus();
+        OpportunityStatus target = request.status();
+        boolean allowed = switch (current) {
+            case DRAFT -> target == OpportunityStatus.CANCELLED;
+            case OPEN -> target == OpportunityStatus.PAUSED || target == OpportunityStatus.CANCELLED;
+            case PAUSED -> target == OpportunityStatus.OPEN || target == OpportunityStatus.CANCELLED;
+            case FILLED -> target == OpportunityStatus.COMPLETED || target == OpportunityStatus.ARCHIVED;
+            case COMPLETED, CANCELLED -> target == OpportunityStatus.ARCHIVED;
+            case ARCHIVED -> false;
+        };
+        if (!allowed) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The requested recruitment status transition is not allowed.");
+        }
+
+        if (target == OpportunityStatus.OPEN) {
+            if (opportunity.getApplicationDeadlineAt() == null
+                    || !opportunity.getApplicationDeadlineAt().isAfter(Instant.now())) {
+                throw badRequest("The application deadline must be in the future before reopening.");
+            }
+
+            if (opportunity.getResearchProject() != null) {
+                UUID linkedProjectId = opportunity.getResearchProject().getId();
+                if (lockedProjectForReopen == null
+                        || !lockedProjectForReopen.getId().equals(linkedProjectId)) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "The linked Project changed. Refresh and try again.");
+                }
+                if (lockedProjectForReopen.getStatus() != ResearchProjectStatus.DRAFT
+                        && lockedProjectForReopen.getStatus() != ResearchProjectStatus.ACTIVE) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "Recruitment cannot be reopened while the Project is on hold or terminal.");
+                }
+                boolean anotherActive = researchOpportunityRepository
+                        .existsByResearchProject_IdAndStatusInAndIdNot(
+                                linkedProjectId, List.of(OpportunityStatus.OPEN, OpportunityStatus.PAUSED),
+                                opportunityId
+                        );
+                if (anotherActive) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "This Project already has another active recruitment campaign.");
+                }
+            }
+        }
+
+        opportunity.setStatus(target);
+        ResearchOpportunity saved = researchOpportunityRepository.saveAndFlush(opportunity);
+        return toResponse(saved);
+    }
+
+
+    private void requireActiveResearcherForRead(UUID userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(ProfileFlowException::userNotFound);
+        if (user.getAccountStatus() != AccountStatus.ACTIVE) {
+            throw new AccessDeniedException("Only active accounts can manage opportunities.");
+        }
+        validateResearcherRole(userId);
+    }
+
+
+    private User requireActiveResearcherForUpdate(UUID userId) {
+        User user = userRepository.findByIdAndAccountStatusForUpdate(
+                        userId,
+                        AccountStatus.ACTIVE
+                )
+                .orElseThrow(() -> new AccessDeniedException(
+                        "Only active Student or Faculty accounts can manage opportunities."
+                ));
+        validateResearcherRole(userId);
+        return user;
+    }
+
+
+    private OpportunityManagementSummaryResponse toManagementSummary(
+            ResearchOpportunity opportunity
+    ) {
+        ResearchProject project = opportunity.getResearchProject();
+        return new OpportunityManagementSummaryResponse(
+                opportunity.getId(),
+                opportunity.getCreatorAffiliation().getId(),
+                project == null ? null : project.getId(),
+                project == null ? null : project.getTitle(),
+                opportunity.getTitle(),
+                opportunity.getSummary(),
+                opportunity.getResearchArea(),
+                opportunity.getProjectStage(),
+                opportunity.getStatus(),
+                opportunity.getVisibility(),
+                opportunity.getPublishedAt(),
+                opportunity.getApplicationDeadlineAt(),
+                opportunity.getVersion(),
+                opportunity.getCreatedAt(),
+                opportunity.getUpdatedAt()
+        );
     }
 
 
@@ -355,13 +604,21 @@ public class ResearchOpportunityServiceImpl
         UUID selectedAffiliationId =
                 preliminary.getCreatorAffiliation().getId();
 
-        // Lock order: User -> Affiliation -> Opportunity.
-
+        // Lock order for linked campaigns: User -> Affiliation -> Project -> Opportunity.
         CreatorContext creatorContext =
                 requireEligibleCreatorForUpdate(
                         authenticatedUserId,
                         selectedAffiliationId
                 );
+
+        // Read the optional relationship from the preliminary owner-scoped
+        // record, then lock the Project before locking its Opportunity row.
+        ResearchProject lockedLinkedProject = null;
+        if (preliminary.getResearchProject() != null) {
+            lockedLinkedProject = researchProjectRepository.findOwnedByIdForUpdate(
+                    preliminary.getResearchProject().getId(), authenticatedUserId
+            ).orElseThrow(this::projectNotFound);
+        }
 
         ResearchOpportunity opportunity =
                 researchOpportunityRepository
@@ -372,6 +629,32 @@ public class ResearchOpportunityServiceImpl
                         .orElseThrow(this::draftNotFound);
 
         ensureDraft(opportunity);
+
+        // Serialize recruitment publication through the linked Project row.
+        // The V28 partial unique index is the final database-level guard.
+        if (opportunity.getResearchProject() != null) {
+            UUID linkedProjectId = opportunity.getResearchProject().getId();
+            if (lockedLinkedProject == null
+                    || !lockedLinkedProject.getId().equals(linkedProjectId)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "The linked Project changed. Refresh and try again.");
+            }
+            if (lockedLinkedProject.getStatus() != ResearchProjectStatus.DRAFT
+                    && lockedLinkedProject.getStatus() != ResearchProjectStatus.ACTIVE) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Recruitment cannot be published while the Project is on hold or terminal.");
+            }
+            if (researchOpportunityRepository.existsByResearchProject_IdAndStatusInAndIdNot(
+                    linkedProjectId,
+                    List.of(OpportunityStatus.OPEN, OpportunityStatus.PAUSED),
+                    opportunityId
+            )) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "This Project already has an active recruitment campaign. Pause or close it before publishing another."
+                );
+            }
+        }
 
         // Confirm the exact selected affiliation has not changed.
 
@@ -1954,7 +2237,13 @@ public class ResearchOpportunityServiceImpl
 
                 opportunity.getCreatedAt(),
 
-                opportunity.getUpdatedAt()
+                opportunity.getUpdatedAt(),
+
+                opportunity.getResearchProject() == null
+                        ? null : opportunity.getResearchProject().getId(),
+
+                opportunity.getResearchProject() == null
+                        ? null : opportunity.getResearchProject().getTitle()
         );
     }
 
@@ -2002,6 +2291,14 @@ public class ResearchOpportunityServiceImpl
         }
 
         return value.trim();
+    }
+
+
+    private ResponseStatusException projectNotFound() {
+        return new ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                "Research project not found."
+        );
     }
 
 

@@ -420,4 +420,41 @@ public class AccountLifecycleDataPseudonymizationRepository {
                 targetUserId
         );
     }
+
+
+    /**
+     * Redacts private research-project and milestone text when the owner
+     * is pseudonymized. Project/milestone relationships, lifecycle statuses,
+     * and historical timestamps remain intact.
+     */
+    public void pseudonymizeResearchProjectWorkspace(UUID targetUserId) {
+
+        jdbcTemplate.update(
+                """
+                UPDATE research_projects
+                SET title = 'Research project content redacted after account pseudonymization.',
+                    research_goal = NULL,
+                    research_area = NULL,
+                    version = version + 1,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE owner_user_id = ?
+                """,
+                targetUserId
+        );
+
+        jdbcTemplate.update(
+                """
+                UPDATE research_project_milestones milestone
+                SET title = 'Milestone content redacted after account pseudonymization.',
+                    description = NULL,
+                    version = milestone.version + 1,
+                    updated_at = CURRENT_TIMESTAMP
+                FROM research_projects project
+                WHERE milestone.project_id = project.id
+                  AND project.owner_user_id = ?
+                """,
+                targetUserId
+        );
+    }
+
 }

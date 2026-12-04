@@ -1,6 +1,8 @@
 package com.researchconnect.repository;
 
 import com.researchconnect.entity.OpportunityApplication;
+import com.researchconnect.enums.AffiliationType;
+import com.researchconnect.enums.AffiliationVerificationStatus;
 import com.researchconnect.enums.OpportunityApplicationStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
@@ -69,6 +71,36 @@ public interface OpportunityApplicationRepository
     Page<OpportunityApplication> findCreatorApplications(
             @Param("opportunityId") UUID opportunityId,
             @Param("creatorId") UUID creatorId,
+            @Param("status") OpportunityApplicationStatus status,
+            Pageable pageable
+    );
+
+    @EntityGraph(attributePaths = {
+            "opportunity",
+            "opportunityRole",
+            "applicant",
+            "applicantAffiliation"
+    })
+    @Query("""
+            SELECT application
+            FROM OpportunityApplication application
+            JOIN application.opportunity opportunity
+            JOIN opportunity.creatorAffiliation creatorAffiliation
+            WHERE opportunity.creator.id = :creatorId
+              AND creatorAffiliation.institutionCode = :institutionCode
+              AND creatorAffiliation.verificationStatus = :verificationStatus
+              AND creatorAffiliation.isCurrent = true
+              AND creatorAffiliation.affiliationType IN :affiliationTypes
+              AND (
+                    :status IS NULL
+                    OR application.status = :status
+              )
+            """)
+    Page<OpportunityApplication> findReceivedApplications(
+            @Param("creatorId") UUID creatorId,
+            @Param("institutionCode") String institutionCode,
+            @Param("verificationStatus") AffiliationVerificationStatus verificationStatus,
+            @Param("affiliationTypes") Collection<AffiliationType> affiliationTypes,
             @Param("status") OpportunityApplicationStatus status,
             Pageable pageable
     );
