@@ -1,0 +1,484 @@
+/* =====================================================================
+   ui-controls.css  (loaded LAST)
+   One consistent system for every button and search bar in the app.
+
+   Buttons : smooth, short motion (lift 1px, press .97), no shimmer sweep.
+   Arrows  : add data-arrow="right|left|up-right|down" to any button.
+   Icons   : add data-ico="plus|check|x|search|refresh|upload|download|
+             eye|user-plus|send" for a leading icon.
+   Search  : one shell (42px, 12px radius, icon, focus ring, clear button).
+   ===================================================================== */
+:root{
+  --ui-ease:cubic-bezier(.22,.8,.3,1);
+  --ui-ctl-h:50px;
+  --ui-radius:14px;
+  --ui-focus:0 0 0 3px var(--brand-soft,rgba(108,123,255,.2));
+  --ic-arrow-right:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14m-6-6 6 6-6 6'/%3E%3C/svg%3E");
+  --ic-arrow-left:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 12H5m6 6-6-6 6-6'/%3E%3C/svg%3E");
+  --ic-arrow-up-right:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 17 17 7M7 7h10v10'/%3E%3C/svg%3E");
+  --ic-arrow-down:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14m-6-6 6 6 6-6'/%3E%3C/svg%3E");
+  --ic-plus:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E");
+  --ic-check:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 4 4L19 6'/%3E%3C/svg%3E");
+  --ic-x:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 6 12 12M18 6 6 18'/%3E%3C/svg%3E");
+  --ic-search:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='10.8' cy='10.8' r='6.8'/%3E%3Cpath d='m16 16 4 4'/%3E%3C/svg%3E");
+  --ic-refresh:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 11a8 8 0 0 0-14.6-4.4L3 9M3 4v5h5M4 13a8 8 0 0 0 14.6 4.4L21 15M21 20v-5h-5'/%3E%3C/svg%3E");
+  --ic-upload:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 16V4M7 9l5-5 5 5M4 16v4h16v-4'/%3E%3C/svg%3E");
+  --ic-download:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v12m-5-5 5 5 5-5M4 19v2h16v-2'/%3E%3C/svg%3E");
+  --ic-eye:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");
+  --ic-user-plus:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9' cy='8' r='3'/%3E%3Cpath d='M3 20c.5-3.5 2.5-5.5 6-5.5s5.5 2 6 5.5M18 8v6m-3-3h6'/%3E%3C/svg%3E");
+  --ic-send:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m22 2-7 20-4-9-9-4Z'/%3E%3Cpath d='M22 2 11 13'/%3E%3C/svg%3E");
+  --ui-chevron:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+/* ---------- 1. Buttons: shared motion ---------- */
+:root:root :is(.btn,.rgp-button,.ral-button,.bop-button,.rc-feature-button,.adm-btn,.acc-primary-button,.rgi-primary,.rgi-danger,.rgi-refresh,.oc-cta,.sign-out-button,.language-button){
+  cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+  transition:transform .18s var(--ui-ease),background-color .2s ease,border-color .2s ease,color .2s ease,box-shadow .2s ease,opacity .2s ease;
+}
+:root:root :is(.btn,.rgp-button,.ral-button,.bop-button,.rc-feature-button,.adm-btn,.acc-primary-button,.rgi-primary,.rgi-danger,.rgi-refresh,.oc-cta):hover:not(:disabled):not([aria-disabled="true"]){
+  transform:translateY(-1px);
+  filter:none;
+}
+:root:root :is(.btn,.rgp-button,.ral-button,.bop-button,.rc-feature-button,.adm-btn,.acc-primary-button,.rgi-primary,.rgi-danger,.rgi-refresh,.oc-cta,.sign-out-button,.language-button):active:not(:disabled):not([aria-disabled="true"]){
+  transform:translateY(0) scale(.97);
+  transition-duration:.08s;
+}
+:root:root :is(.btn,.rgp-button,.ral-button,.bop-button,.rc-feature-button,.adm-btn,.acc-primary-button,.rgi-primary,.rgi-danger,.rgi-refresh,.oc-cta,.sign-out-button,.language-button):disabled,
+:root:root :is(.btn,.rgp-button,.ral-button,.bop-button,.rc-feature-button,.adm-btn,.acc-primary-button,.rgi-primary,.rgi-danger,.rgi-refresh,.oc-cta,.sign-out-button,.language-button)[aria-disabled="true"]{
+  cursor:not-allowed;
+  transform:none;
+  filter:none;
+}
+/* the old diagonal shimmer sweep on .btn is retired */
+:root:root:root .btn:not([data-arrow])::after{content:none;display:none}
+
+/* text-style buttons / links */
+:root:root :is(.text-action,.adm-link,.rgp-text-button,.rgp-clear-button,.ral-text-button){
+  cursor:pointer;
+  transition:color .18s ease,background-color .18s ease,opacity .18s ease;
+}
+:root:root :is(.text-action,.adm-link,.rgp-text-button,.rgp-clear-button,.ral-text-button):disabled{cursor:not-allowed}
+
+/* icon-only buttons */
+:root:root :is(.icon-button,.nav-icon-control,.rgp-icon-button,.bop-icon-button,.rc-feature-modal-close,.rc-researcher-save,.oc-save){
+  cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+  transition:transform .18s var(--ui-ease),background-color .18s ease,border-color .18s ease,color .18s ease;
+}
+:root:root :is(.icon-button,.nav-icon-control,.rgp-icon-button,.bop-icon-button,.rc-feature-modal-close,.rc-researcher-save,.oc-save):hover:not(:disabled){transform:none}
+:root:root :is(.icon-button,.nav-icon-control,.rgp-icon-button,.bop-icon-button,.rc-feature-modal-close,.rc-researcher-save,.oc-save):active:not(:disabled){transform:scale(.92);transition-duration:.08s}
+:root:root :is(.rc-feature-modal-close,.rgp-icon-button,.bop-icon-button):hover:not(:disabled){transform:rotate(90deg)}
+
+/* tabs / segmented controls: colour fades only, no movement */
+:root:root :is(.segmented-tabs button,.bop-tabs button,.ral-tabs button,.match-role-filters button,.oc-toggle,.ral-tabs button){
+  cursor:pointer;
+  transition:background-color .2s ease,color .2s ease,border-color .2s ease,box-shadow .2s ease;
+}
+:root:root :is(.segmented-tabs button,.bop-tabs button,.ral-tabs button,.match-role-filters button,.oc-toggle,.ral-tabs button):active{transform:scale(.98)}
+
+/* one clear keyboard focus ring */
+:root:root :is(.btn,.rgp-button,.ral-button,.bop-button,.rc-feature-button,.adm-btn,.acc-primary-button,.rgi-primary,.rgi-danger,.rgi-refresh,.oc-cta,.sign-out-button,.language-button,.text-action,.adm-link,.rgp-text-button,.rgp-clear-button,.ral-text-button,.icon-button,.nav-icon-control,.rgp-icon-button,.bop-icon-button,.rc-feature-modal-close,.rc-researcher-save,.oc-save,.segmented-tabs button,.bop-tabs button,.ral-tabs button,.match-role-filters button,.oc-toggle,.ral-tabs button,[data-arrow],[data-ico]):focus-visible{
+  outline:2px solid var(--brand,#6c7bff);
+  outline-offset:2px;
+}
+
+/* ---------- 2. Contextual arrows & icons ---------- */
+:root:root:root :is([data-arrow],[data-ico]){
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+}
+:root:root:root [data-arrow]{--ic-t:var(--ic-arrow-right)}
+:root:root:root [data-arrow="up-right"]{--ic-t:var(--ic-arrow-up-right)}
+:root:root:root [data-arrow="down"]{--ic-t:var(--ic-arrow-down)}
+:root:root:root [data-arrow="left"]{--ic-t:var(--ic-arrow-left)}
+
+:root:root:root [data-arrow]::after,
+:root:root:root [data-arrow="left"]::before,
+:root:root:root [data-ico]::before{
+  content:"";
+  display:block;
+  flex:0 0 auto;
+  position:static;
+  inset:auto;
+  top:auto;right:auto;bottom:auto;left:auto;
+  z-index:auto;
+  width:16px;
+  height:16px;
+  margin:0;
+  border:0;
+  background:currentColor;
+  opacity:1;
+  animation:none;
+  pointer-events:none;
+  -webkit-mask:var(--ic-t,var(--ic)) center/contain no-repeat;
+          mask:var(--ic-t,var(--ic)) center/contain no-repeat;
+  transform:none;
+  transition:transform .24s var(--ui-ease);
+}
+:root:root:root [data-ico]::before{--ic-t:var(--ic)}
+:root:root:root [data-arrow="left"]::after{content:none}
+:root:root:root :is(.btn-sm,.rgp-button-small,.bop-button-small,.adm-link,.text-action,.rgp-text-button,.ral-text-button)[data-arrow]::after,
+:root:root:root :is(.btn-sm,.rgp-button-small,.bop-button-small)[data-arrow="left"]::before,
+:root:root:root :is(.btn-sm,.rgp-button-small,.bop-button-small)[data-ico]::before{width:14px;height:14px}
+:root:root:root [data-ico="plus"]{--ic:var(--ic-plus)}
+:root:root:root [data-ico="check"]{--ic:var(--ic-check)}
+:root:root:root [data-ico="x"]{--ic:var(--ic-x)}
+:root:root:root [data-ico="search"]{--ic:var(--ic-search)}
+:root:root:root [data-ico="refresh"]{--ic:var(--ic-refresh)}
+:root:root:root [data-ico="upload"]{--ic:var(--ic-upload)}
+:root:root:root [data-ico="download"]{--ic:var(--ic-download)}
+:root:root:root [data-ico="eye"]{--ic:var(--ic-eye)}
+:root:root:root [data-ico="user-plus"]{--ic:var(--ic-user-plus)}
+:root:root:root [data-ico="send"]{--ic:var(--ic-send)}
+:root:root:root [data-ico="save"]{--ic:var(--ic-check)}
+
+/* arrow motion: slides a few px toward its direction, only on hover/focus */
+:root:root:root:root [data-arrow]:is(:hover,:focus-visible):not(:disabled)::after{transform:translateX(3px)}
+:root:root:root:root [data-arrow="up-right"]:is(:hover,:focus-visible):not(:disabled)::after{transform:translate(2px,-2px)}
+:root:root:root:root [data-arrow="down"]:is(:hover,:focus-visible):not(:disabled)::after{transform:translateY(2px)}
+:root:root:root:root [data-arrow="left"]:is(:hover,:focus-visible):not(:disabled)::before{transform:translateX(-3px)}
+:root:root:root:root [data-ico="refresh"]:hover:not(:disabled)::before{transform:rotate(180deg)}
+:root:root:root:root [data-ico="plus"]:hover:not(:disabled)::before{transform:rotate(90deg)}
+:root:root:root:root [data-ico="send"]:hover:not(:disabled)::before{transform:translate(2px,-2px)}
+:root:root:root:root [data-ico="download"]:hover:not(:disabled)::before{transform:translateY(2px)}
+:root:root:root:root [data-ico="upload"]:hover:not(:disabled)::before{transform:translateY(-2px)}
+
+/* arrows that are already real <svg> icons inside buttons get the same slide */
+:root:root :is(.adm-link,.adm-btn-solid,.rgp-text-button,.oc-cta,.rgp-project-card-foot button)>svg:last-child{transition:transform .24s var(--ui-ease)}
+:root:root :is(.adm-link,.adm-btn-solid,.rgp-text-button,.oc-cta,.rgp-project-card-foot button):hover:not(:disabled)>svg:last-child{transform:translateX(3px)}
+:root:root .btn:hover:not(:disabled) .icon-arrow{transform:translateX(3px)}
+
+/* ---------- 3. Search bars ---------- */
+/* 3a. shell shared by every search field */
+:root:root :is(.match-results-search,.bop-search-input,.rgp-search,.rc-discovery-input-shell,.ral-search-shell,.page-search){
+  display:flex;
+  align-items:center;
+  gap:10px;
+  box-sizing:border-box;
+  min-width:0;
+  height:var(--ui-ctl-h);
+  min-height:var(--ui-ctl-h);
+  margin:0;
+  padding:0 8px 0 14px;
+  border:1px solid var(--line-strong,var(--line,#d6d9e0));
+  border-radius:var(--ui-radius);
+  background:var(--surface-input,var(--surface,#fff));
+  color:var(--muted,#6b7280);
+  box-shadow:none;
+  transition:border-color .18s ease,box-shadow .2s ease,background-color .18s ease;
+}
+:root:root :is(.match-results-search,.bop-search-input,.rgp-search,.rc-discovery-input-shell,.ral-search-shell,.page-search):hover{border-color:color-mix(in srgb,var(--brand,#6c7bff) 38%,var(--line-strong,#d6d9e0))}
+:root:root :is(.match-results-search,.bop-search-input,.rgp-search,.rc-discovery-input-shell,.ral-search-shell,.page-search):focus-within{
+  border-color:var(--brand,#6c7bff);
+  box-shadow:var(--ui-focus);
+  background:var(--surface,#fff);
+}
+
+/* 3b. the input / select inside it is borderless; the shell owns the border */
+:root:root :is(.match-results-search,.bop-search-input,.rgp-search,.rc-discovery-input-shell,.ral-search-shell,.page-search) :is(input,select){
+  flex:1 1 auto;
+  width:100%;
+  min-width:0;
+  height:100%;
+  min-height:0;
+  margin:0;
+  padding:0;
+  border:0;
+  border-radius:0;
+  outline:0;
+  box-shadow:none;
+  background-color:transparent;
+  background-image:none;
+  color:var(--text,inherit);
+  font:inherit;
+  font-size:14px;
+  line-height:1.2;
+}
+:root:root :is(.match-results-search,.bop-search-input,.rgp-search,.rc-discovery-input-shell,.ral-search-shell,.page-search) :is(input,select):is(:hover,:focus,:focus-visible){
+  border:0;
+  outline:0;
+  box-shadow:none;
+  background-color:transparent;
+}
+:root:root :is(.match-results-search,.bop-search-input,.rgp-search,.rc-discovery-input-shell,.ral-search-shell,.page-search) select{
+  -webkit-appearance:none;
+          appearance:none;
+  cursor:pointer;
+  padding-right:26px;
+  background-image:var(--ui-chevron);
+  background-repeat:no-repeat;
+  background-position:right 4px center;
+  background-size:16px;
+}
+:root:root :is(.match-results-search,.bop-search-input,.rgp-search,.rc-discovery-input-shell,.ral-search-shell,.page-search) input::placeholder{color:var(--muted-2,#9aa1ae);opacity:1;transition:opacity .18s ease}
+:root:root :is(.match-results-search,.bop-search-input,.rgp-search,.rc-discovery-input-shell,.ral-search-shell,.page-search):focus-within input::placeholder{opacity:.55}
+
+/* 3c. leading icon */
+:root:root :is(.match-results-search,.bop-search-input,.rgp-search,.rc-discovery-input-shell,.ral-search-shell,.page-search)>:is(svg,.ui-search-icon,.rc-match-search-icon){
+  flex:0 0 auto;
+  display:grid;
+  place-items:center;
+  color:var(--muted-2,#9aa1ae);
+  transition:color .18s ease;
+}
+:root:root :is(.match-results-search,.bop-search-input,.rgp-search,.rc-discovery-input-shell,.ral-search-shell,.page-search)>svg{width:18px;height:18px}
+:root:root :is(.match-results-search,.bop-search-input,.rgp-search,.rc-discovery-input-shell,.ral-search-shell,.page-search)>:is(.ui-search-icon,.rc-match-search-icon) svg{width:18px;height:18px}
+:root:root :is(.match-results-search,.bop-search-input,.rgp-search,.rc-discovery-input-shell,.ral-search-shell,.page-search):focus-within>:is(svg,.ui-search-icon,.rc-match-search-icon){color:var(--brand,#6c7bff)}
+
+/* 3d. clear (x) button, fades/scales in when it appears */
+:root:root :is(.match-results-search,.bop-search-input,.rgp-search,.rc-discovery-input-shell,.ral-search-shell,.page-search) :is(button,.ui-search-clear){
+  flex:0 0 auto;
+  display:grid;
+  place-items:center;
+  width:28px;
+  height:28px;
+  min-height:0;
+  padding:0;
+  border:0;
+  border-radius:8px;
+  background:transparent;
+  color:var(--muted,#6b7280);
+  cursor:pointer;
+  animation:ui-pop .16s var(--ui-ease);
+  transition:background-color .15s ease,color .15s ease,transform .12s ease;
+}
+:root:root :is(.match-results-search,.bop-search-input,.rgp-search,.rc-discovery-input-shell,.ral-search-shell,.page-search) :is(button,.ui-search-clear):hover{background:var(--surface-3,var(--surface-2,rgba(128,128,128,.14)));color:var(--text,inherit);transform:none}
+:root:root :is(.match-results-search,.bop-search-input,.rgp-search,.rc-discovery-input-shell,.ral-search-shell,.page-search) :is(button,.ui-search-clear):active{transform:scale(.9)}
+@keyframes ui-pop{from{opacity:0;transform:scale(.7)}to{opacity:1;transform:none}}
+
+/* 3e. result hint on the Matches search */
+:root:root .rc-match-search-hint{
+  margin-left:auto;
+  padding:0 8px 0 4px;
+  color:var(--muted-2,#9aa1ae);
+  font-size:12px;
+  font-weight:500;
+  white-space:nowrap;
+}
+
+/* 3f. compact pill in the top bar */
+:root:root .top-search:not(.page-search){
+  display:flex;
+  align-items:center;
+  gap:9px;
+  box-sizing:border-box;
+  height:38px;
+  padding:0 8px 0 13px;
+  border:1px solid var(--line,transparent);
+  border-radius:999px;
+  background:var(--surface-2,var(--surface));
+  color:var(--muted,#6b7280);
+  transition:border-color .18s ease,box-shadow .2s ease,background-color .18s ease;
+}
+:root:root .top-search:not(.page-search):hover{border-color:var(--line-strong,var(--line))}
+:root:root .top-search:not(.page-search):focus-within{border-color:var(--brand,#6c7bff);box-shadow:var(--ui-focus);background:var(--surface,#fff)}
+:root:root .top-search:not(.page-search) input{
+  flex:1 1 auto;min-width:0;height:100%;padding:0;border:0;outline:0;box-shadow:none;background:transparent;
+  color:var(--text,inherit);font:inherit;font-size:13px;
+}
+:root:root .top-search:not(.page-search)>svg{flex:0 0 auto;color:var(--muted-2,#9aa1ae);transition:color .18s ease}
+:root:root .top-search:not(.page-search):focus-within>svg{color:var(--brand,#6c7bff)}
+:root:root .top-search input::placeholder{color:var(--muted-2,#9aa1ae);opacity:1}
+:root:root .top-search kbd{
+  flex:0 0 auto;margin-left:auto;padding:2px 6px;border:1px solid var(--line,transparent);border-radius:6px;
+  background:transparent;color:var(--muted-2,#9aa1ae);font:inherit;font-size:11px;line-height:1.4;transition:opacity .18s ease;
+}
+:root:root .top-search:focus-within kbd{opacity:0}
+:root:root .top-search:not(.page-search) :is(button,.ui-search-clear){width:26px;height:26px}
+
+/* search field used inside a page (not the top bar) */
+:root:root .top-search.page-search{
+  width:100%;
+  max-width:460px;
+  flex:1 1 280px;
+}
+
+/* ---------- 4. Selects and plain fields that sit beside a search bar ---------- */
+:root:root :is(.rgp-status-filter,.bop-search-bar>select,.bop-search-bar>input,.ral-filters>label>select,.ral-pagination select){
+  box-sizing:border-box;
+  height:var(--ui-ctl-h);
+  min-height:var(--ui-ctl-h);
+  padding:0 14px;
+  border:1px solid var(--line-strong,var(--line,#d6d9e0));
+  border-radius:var(--ui-radius);
+  background-color:var(--surface-input,var(--surface,#fff));
+  color:var(--text,inherit);
+  font:inherit;
+  font-size:14px;
+  outline:0;
+  box-shadow:none;
+  transition:border-color .18s ease,box-shadow .2s ease,background-color .18s ease;
+}
+:root:root :is(.rgp-status-filter,.bop-search-bar>select,.bop-search-bar>input,.ral-filters>label>select,.ral-pagination select):hover{border-color:color-mix(in srgb,var(--brand,#6c7bff) 38%,var(--line-strong,#d6d9e0))}
+:root:root :is(.rgp-status-filter,.bop-search-bar>select,.bop-search-bar>input,.ral-filters>label>select,.ral-pagination select):focus{border-color:var(--brand,#6c7bff);box-shadow:var(--ui-focus)}
+:root:root :is(.rgp-status-filter,.bop-search-bar>select,.ral-filters>label>select,.ral-pagination select){
+  -webkit-appearance:none;
+          appearance:none;
+  cursor:pointer;
+  padding-right:38px;
+  background-image:var(--ui-chevron);
+  background-repeat:no-repeat;
+  background-position:right 12px center;
+  background-size:16px;
+}
+:root:root :is(.rgp-status-filter,.bop-search-bar>select,.bop-search-bar>input,.ral-filters>label>select,.ral-pagination select) option{color:var(--text,inherit);background:var(--surface,#fff)}
+
+/* ---------- 5. Toolbars: aligned, breathing, wrap cleanly ---------- */
+:root:root :is(.rgp-toolbar>.rgp-button,.bop-search-bar>.bop-button,.rc-discovery-filter>.rc-feature-button,.ral-filters>.ral-button,.ral-filters>.ral-text-button){
+  box-sizing:border-box;
+  height:var(--ui-ctl-h);
+  min-height:var(--ui-ctl-h);
+  white-space:nowrap;
+}
+:root:root .rgp-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+:root:root .rgp-toolbar .rgp-search{flex:1 1 280px}
+:root:root .rgp-toolbar .rgp-status-filter{flex:0 1 190px;min-width:150px}
+
+:root:root .bop-search-bar{
+  grid-template-columns:minmax(240px,1.7fr) minmax(150px,.8fr) minmax(150px,.7fr) auto;
+  gap:10px;
+  padding:12px;
+}
+:root:root .rc-discovery-filter{gap:12px;align-items:end}
+:root:root .ral-filters{gap:12px;align-items:end}
+:root:root .ral-search-field{display:grid;gap:6px;min-width:0}
+
+@media(max-width:1100px){
+  :root:root .bop-search-bar{grid-template-columns:1fr 1fr}
+  :root:root .bop-search-bar>.bop-search-input,
+  :root:root .bop-search-bar>.bop-button{grid-column:1/-1}
+  :root:root .bop-search-bar>.bop-button{width:100%}
+  :root:root .rc-discovery-filter{grid-template-columns:1fr 1fr}
+  :root:root .rc-discovery-filter>.rc-feature-button{grid-column:1/-1}
+}
+@media(max-width:700px){
+  :root:root .bop-search-bar,
+  :root:root .rc-discovery-filter{grid-template-columns:1fr}
+  :root:root .rc-match-search-hint{display:none}
+  :root:root .top-search.page-search{max-width:none}
+  :root:root .rgp-toolbar .rgp-status-filter{flex:1 1 150px}
+}
+
+/* ---------- 6. Respect reduced-motion ---------- */
+@media(prefers-reduced-motion:reduce){
+  :root:root :is(.btn,.rgp-button,.ral-button,.bop-button,.rc-feature-button,.adm-btn,.acc-primary-button,.rgi-primary,.rgi-danger,.rgi-refresh,.oc-cta,.sign-out-button,.language-button,.text-action,.adm-link,.rgp-text-button,.rgp-clear-button,.ral-text-button,.icon-button,.nav-icon-control,.rgp-icon-button,.bop-icon-button,.rc-feature-modal-close,.rc-researcher-save,.oc-save,.segmented-tabs button,.bop-tabs button,.ral-tabs button,.match-role-filters button,.oc-toggle,.ral-tabs button,[data-arrow],[data-ico]),
+  :root:root :is(.btn,.rgp-button,.ral-button,.bop-button,.rc-feature-button,.adm-btn,.acc-primary-button,.rgi-primary,.rgi-danger,.rgi-refresh,.oc-cta,.sign-out-button,.language-button,.text-action,.adm-link,.rgp-text-button,.rgp-clear-button,.ral-text-button,.icon-button,.nav-icon-control,.rgp-icon-button,.bop-icon-button,.rc-feature-modal-close,.rc-researcher-save,.oc-save,.segmented-tabs button,.bop-tabs button,.ral-tabs button,.match-role-filters button,.oc-toggle,.ral-tabs button,[data-arrow],[data-ico])::before,
+  :root:root :is(.btn,.rgp-button,.ral-button,.bop-button,.rc-feature-button,.adm-btn,.acc-primary-button,.rgi-primary,.rgi-danger,.rgi-refresh,.oc-cta,.sign-out-button,.language-button,.text-action,.adm-link,.rgp-text-button,.rgp-clear-button,.ral-text-button,.icon-button,.nav-icon-control,.rgp-icon-button,.bop-icon-button,.rc-feature-modal-close,.rc-researcher-save,.oc-save,.segmented-tabs button,.bop-tabs button,.ral-tabs button,.match-role-filters button,.oc-toggle,.ral-tabs button,[data-arrow],[data-ico])::after,
+  :root:root :is(.match-results-search,.bop-search-input,.rgp-search,.rc-discovery-input-shell,.ral-search-shell,.page-search,.rgp-status-filter,.bop-search-bar>select,.bop-search-bar>input,.ral-filters>label>select,.ral-pagination select,.top-search){transition-duration:.01ms!important;animation-duration:.01ms!important}
+  :root:root :is(.btn,.rgp-button,.ral-button,.bop-button,.rc-feature-button,.adm-btn,.acc-primary-button,.rgi-primary,.rgi-danger,.rgi-refresh,.oc-cta,.sign-out-button,.language-button,.icon-button,.nav-icon-control,.rgp-icon-button,.bop-icon-button,.rc-feature-modal-close,.rc-researcher-save,.oc-save,[data-arrow],[data-ico]):hover,
+  :root:root :is(.btn,.rgp-button,.ral-button,.bop-button,.rc-feature-button,.adm-btn,.acc-primary-button,.rgi-primary,.rgi-danger,.rgi-refresh,.oc-cta,.sign-out-button,.language-button,.icon-button,.nav-icon-control,.rgp-icon-button,.bop-icon-button,.rc-feature-modal-close,.rc-researcher-save,.oc-save,[data-arrow],[data-ico]):active{transform:none!important}
+  :root:root:root:root [data-arrow]:hover::after,
+  :root:root:root:root [data-arrow]:hover::before,
+  :root:root:root:root [data-ico]:hover::before{transform:none!important}
+}
+
+/* =====================================================================
+   v2 - SILVER BUTTONS + BOLDER SEARCH BARS
+   Every button is silver-grey with dark text in BOTH themes, so label
+   text can never disappear into the background again.
+   ===================================================================== */
+
+/* ---- silver tiers ---- */
+:root:root:root :is(
+  .btn:not(.btn-outline):not(.btn-ghost):not(.btn-secondary):not(.btn-soft),
+  .rgp-button-primary,.ral-button-primary,.bop-button-primary,
+  .rc-feature-button:not(.rc-feature-button-quiet),
+  .adm-btn-solid,.acc-primary-button,.rgi-primary,.oc-cta:not(.is-applied),
+  .rg-auth-submit,.table-approve,.rg-guide-next
+){
+  --sv-a:#f0f1f4; --sv-b:#c3c7ce; --sv-edge:#b4b9c1;
+}
+:root:root:root :is(
+  .btn-outline,.btn-ghost,.btn-secondary,.btn-soft,
+  .rgp-button-quiet,.rgp-button-secondary,.ral-button-secondary,.bop-button-secondary,
+  .rc-feature-button-quiet,.adm-btn:not(.adm-btn-solid),.rgi-refresh,.table-reject,
+  .rg-guide-prev,.rg-guide-open-page,.ral-button-danger,.rgi-danger
+){
+  --sv-a:#d9dce1; --sv-b:#a4a9b2; --sv-edge:#959aa4;
+}
+
+:root:root:root :is(
+  .btn,.rgp-button,.ral-button,.bop-button,.rc-feature-button,.adm-btn,
+  .acc-primary-button,.rgi-primary,.rgi-danger,.rgi-refresh,.oc-cta:not(.is-applied),
+  .rg-auth-submit,.table-approve,.table-reject,.rg-guide-next,.rg-guide-prev,.rg-guide-open-page
+){
+  background:linear-gradient(115deg,var(--sv-a) 0%,var(--sv-b) 50%,var(--sv-a) 100%) 0 0/240% 100% !important;
+  color:#13161b !important;
+  border:1px solid var(--sv-edge) !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 2px 6px rgba(0,0,0,.16) !important;
+  text-shadow:none !important;
+  font-weight:650;
+  letter-spacing:0;
+  filter:none;
+  transition:background-position .6s var(--ui-ease),transform .2s var(--ui-ease),box-shadow .28s ease,border-color .2s ease,opacity .2s ease !important;
+}
+:root:root:root :is(.btn,.rgp-button,.ral-button,.bop-button,.rc-feature-button,.adm-btn,.acc-primary-button,.rgi-primary,.rgi-danger,.rgi-refresh,.oc-cta,.rg-auth-submit,.table-approve,.table-reject,.rg-guide-next,.rg-guide-prev,.rg-guide-open-page) :is(span,b,i,svg,em){color:inherit !important}
+
+/* hover: silver glides across, button lifts a hair, shadow deepens */
+:root:root:root :is(
+  .btn,.rgp-button,.ral-button,.bop-button,.rc-feature-button,.adm-btn,
+  .acc-primary-button,.rgi-primary,.rgi-danger,.rgi-refresh,.oc-cta:not(.is-applied),
+  .rg-auth-submit,.table-approve,.table-reject,.rg-guide-next,.rg-guide-prev,.rg-guide-open-page
+):hover:not(:disabled):not([aria-disabled="true"]){
+  background-position:100% 0 !important;
+  color:#000 !important;
+  border-color:#d2d5da !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.75),0 10px 22px -8px rgba(0,0,0,.42) !important;
+  transform:translateY(-2px);
+}
+:root:root:root :is(.btn,.rgp-button,.ral-button,.bop-button,.rc-feature-button,.adm-btn,.acc-primary-button,.rgi-primary,.rgi-danger,.rgi-refresh,.oc-cta,.rg-auth-submit,.table-approve,.table-reject,.rg-guide-next,.rg-guide-prev,.rg-guide-open-page):active:not(:disabled){
+  transform:translateY(0) scale(.97);
+  box-shadow:inset 0 2px 4px rgba(0,0,0,.18),0 1px 2px rgba(0,0,0,.2) !important;
+  transition-duration:.08s !important;
+}
+:root:root:root :is(.btn,.rgp-button,.ral-button,.bop-button,.rc-feature-button,.adm-btn,.acc-primary-button,.rgi-primary,.rgi-danger,.rgi-refresh,.oc-cta,.rg-auth-submit,.table-approve,.table-reject,.rg-guide-next,.rg-guide-prev,.rg-guide-open-page):disabled{
+  opacity:.5;
+  background-position:0 0 !important;
+  box-shadow:none !important;
+  transform:none;
+}
+/* destructive stays recognisable: silver body, red label */
+:root:root:root :is(.ral-button-danger,.rgi-danger),
+:root:root:root :is(.ral-button-danger,.rgi-danger):hover:not(:disabled){color:#8f1b1b !important}
+
+/* comfortable, readable sizes */
+:root:root:root .btn{min-height:44px;padding:0 20px;font-size:14px;border-radius:12px}
+:root:root:root .btn-sm{min-height:36px;padding:0 14px;font-size:13px}
+:root:root:root .btn-lg{min-height:52px;padding:0 26px;font-size:15px}
+:root:root:root :is(.rgp-button,.ral-button,.bop-button,.rc-feature-button,.adm-btn,.rgi-primary,.rgi-danger,.rgi-refresh,.oc-cta){min-height:42px;font-size:13px;border-radius:12px}
+:root:root:root :is(.rgp-button-small,.bop-button-small){min-height:34px;font-size:12px}
+
+/* ---- search bars: taller, clearly visible ---- */
+:root:root :is(.match-results-search,.bop-search-input,.rgp-search,.rc-discovery-input-shell,.ral-search-shell,.page-search){
+  height:var(--ui-ctl-h);min-height:var(--ui-ctl-h);
+  padding:0 10px 0 18px;gap:12px;
+  border-width:1.5px;
+  background:var(--surface-2,var(--surface,#fff));
+  box-shadow:0 1px 2px rgba(0,0,0,.14);
+}
+:root:root :is(.match-results-search,.bop-search-input,.rgp-search,.rc-discovery-input-shell,.ral-search-shell,.page-search) :is(input,select){font-size:16px;font-weight:500}
+:root:root :is(.match-results-search,.bop-search-input,.rgp-search,.rc-discovery-input-shell,.ral-search-shell,.page-search)>:is(svg,.ui-search-icon svg,.rc-match-search-icon svg){width:21px;height:21px}
+:root:root :is(.match-results-search,.bop-search-input,.rgp-search,.rc-discovery-input-shell,.ral-search-shell,.page-search)>.ui-search-icon svg,
+:root:root :is(.match-results-search,.bop-search-input,.rgp-search,.rc-discovery-input-shell,.ral-search-shell,.page-search)>.rc-match-search-icon svg{width:21px;height:21px}
+:root:root .top-search:not(.page-search){
+  height:46px;
+  width:clamp(220px,28vw,420px);
+  padding:0 10px 0 18px;
+  border-width:1.5px;
+  border-color:var(--line-strong,var(--line));
+  box-shadow:0 1px 2px rgba(0,0,0,.14);
+}
+:root:root .top-search:not(.page-search) input{font-size:15px;font-weight:500}
+:root:root .top-search:not(.page-search)>svg{width:20px;height:20px}
+:root:root .top-search.page-search{max-width:560px}
+:root:root .top-search.page-search input{font-size:16px;font-weight:500}
+:root:root :is(.rgp-status-filter,.bop-search-bar>select,.bop-search-bar>input,.ral-filters>label>select,.ral-pagination select){font-size:15px;border-width:1.5px}
+:root:root :is(.rgp-toolbar>.rgp-button,.bop-search-bar>.bop-button,.rc-discovery-filter>.rc-feature-button,.ral-filters>.ral-button){min-height:var(--ui-ctl-h);height:var(--ui-ctl-h)}
+@media(max-width:900px){:root:root .top-search:not(.page-search){width:clamp(140px,40vw,260px);height:42px}}
+
+@media(prefers-reduced-motion:reduce){
+  :root:root:root :is(.btn,.rgp-button,.ral-button,.bop-button,.rc-feature-button,.adm-btn){transition-duration:.01ms !important}
+}
