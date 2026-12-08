@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { researchGateApi as api } from './api.js';
 import './backend-requests.css';
+import './ui-controls.css';
 
 const PAGE_SIZE = 20;
 const APPLICATION_STATUSES = ['SUBMITTED', 'UNDER_REVIEW', 'ACCEPTED', 'REJECTED', 'WITHDRAWN'];
@@ -29,9 +30,9 @@ function Pagination({ page, totalPages, onChange, language }) {
   const bn = language === 'bn';
   return (
     <div className="rgi-pagination">
-      <button type="button" disabled={page <= 0} onClick={() => onChange(page - 1)}>{bn ? 'আগের পৃষ্ঠা' : 'Previous'}</button>
+      <button data-arrow="left" type="button" disabled={page <= 0} onClick={() => onChange(page - 1)}>{bn ? 'আগের পৃষ্ঠা' : 'Previous'}</button>
       <span>{bn ? `পৃষ্ঠা ${page + 1} / ${totalPages}` : `Page ${page + 1} of ${totalPages}`}</span>
-      <button type="button" disabled={page + 1 >= totalPages} onClick={() => onChange(page + 1)}>{bn ? 'পরের পৃষ্ঠা' : 'Next'}</button>
+      <button data-arrow="right" type="button" disabled={page + 1 >= totalPages} onClick={() => onChange(page + 1)}>{bn ? 'পরের পৃষ্ঠা' : 'Next'}</button>
     </div>
   );
 }
@@ -119,7 +120,7 @@ export default function BackendRequestsPage({ language = 'en' }) {
           <h1>{bn ? 'অনুরোধ ও আবেদন' : 'Requests & applications'}</h1>
           <p>{bn ? 'আপনার Opportunity-তে আসা application পর্যালোচনা করুন এবং নিজের জমা দেওয়া application track করুন।' : 'Review applications received on your Opportunities and track the applications you have submitted.'}</p>
         </div>
-        <button type="button" className="rgi-refresh" onClick={() => load(tab, page, status)} disabled={loading}>
+        <button data-ico="refresh" type="button" className="rgi-refresh" onClick={() => load(tab, page, status)} disabled={loading}>
           {loading ? (bn ? 'লোড হচ্ছে…' : 'Loading…') : (bn ? 'Refresh' : 'Refresh')}
         </button>
       </header>
@@ -188,8 +189,8 @@ export default function BackendRequestsPage({ language = 'en' }) {
 
                 {canReview && <div className="rgi-actions">
                   <button type="button" disabled={busy} onClick={() => updateApplication(application, 'UNDER_REVIEW')}>{busy ? '…' : (bn ? 'Under review' : 'Mark under review')}</button>
-                  <button type="button" className="rgi-danger" disabled={busy} onClick={() => updateApplication(application, 'REJECTED')}>{bn ? 'Reject' : 'Reject'}</button>
-                  <button type="button" className="rgi-primary" disabled={busy} onClick={() => updateApplication(application, 'ACCEPTED')}>{bn ? 'Accept' : 'Accept'}</button>
+                  <button data-ico="x" type="button" className="rgi-danger" disabled={busy} onClick={() => updateApplication(application, 'REJECTED')}>{bn ? 'Reject' : 'Reject'}</button>
+                  <button data-ico="check" type="button" className="rgi-primary" disabled={busy} onClick={() => updateApplication(application, 'ACCEPTED')}>{bn ? 'Accept' : 'Accept'}</button>
                 </div>}
               </article>
             );

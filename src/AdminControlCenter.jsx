@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { researchGateApi as api } from './api.js';
 import './admin-overview.css';
+import './ui-controls.css';
 
 const ACCOUNT_STATUS_ORDER = ['ACTIVE', 'DEACTIVATED', 'SUSPENDED', 'DELETED'];
 const AFFILIATION_STATUS_ORDER = ['VERIFIED', 'PENDING', 'REJECTED', 'EXPIRED'];
