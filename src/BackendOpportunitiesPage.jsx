@@ -297,27 +297,74 @@ export default function BackendOpportunitiesPage({ affiliations = [], accountRol
 
   const saveDraft = async (payload, publish) => {
     setBusy(true); setError(''); setNotice('');
+    const createsProjectHere = editor.mode === 'create' && !editor.project?.id;
+    let projectForOpportunity = editor.project || null;
+    const returnToProjects = Boolean(editor.autoCreatedProject || createsProjectHere);
+
     try {
+      if (createsProjectHere) {
+        const durationWeeks = Number(payload.durationWeeks);
+        const targetEndDate = payload.expectedStartDate
+          && Number.isInteger(durationWeeks)
+          && durationWeeks > 0
+          ? new Date(Date.parse(`${payload.expectedStartDate}T00:00:00.000Z`) + durationWeeks * 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+          : null;
+
+        projectForOpportunity = await api.createResearchProject({
+          affiliationId: payload.affiliationId,
+          sourceOpportunityId: null,
+          title: payload.title.trim(),
+          researchGoal: payload.summary?.trim()
+            || payload.problemStatement?.trim()
+            || payload.abstractText?.trim()
+            || payload.expectedTasks?.trim()
+            || null,
+          researchArea: payload.researchArea?.trim() || null,
+          projectStage: payload.projectStage || 'IDEA',
+          targetStartDate: payload.expectedStartDate || null,
+          targetEndDate,
+        });
+
+        if (!projectForOpportunity?.id) {
+          throw new Error('Project creation returned no project ID. Check My Projects before retrying.');
+        }
+
+        // Keep the Project ID in the editor before creating the Opportunity.
+        // If the next request fails, retry will reuse this Project.
+        setEditor({ ...editor, project: projectForOpportunity, autoCreatedProject: true });
+      }
+
       let saved;
-      if (editor.mode === 'edit' && editor.opportunity?.id) saved = await api.updateMyOpportunityDraft(editor.opportunity.id, payload);
-      else if (editor.project?.id) saved = await api.createProjectOpportunityDraft(editor.project.id, payload);
-      else saved = await api.createOpportunityDraft(payload);
+      if (editor.mode === 'edit' && editor.opportunity?.id) {
+        saved = await api.updateMyOpportunityDraft(editor.opportunity.id, payload);
+      } else if (projectForOpportunity?.id) {
+        saved = await api.createProjectOpportunityDraft(projectForOpportunity.id, payload);
+      } else {
+        saved = await api.createOpportunityDraft(payload);
+      }
+
       if (publish) {
         try {
           const published = await api.publishOpportunityDraft(saved.id);
           setNotice(bn ? 'Opportunity সফলভাবে publish হয়েছে। এটি campus discovery-তে দেখা যাবে।' : 'Opportunity published. It is now available in campus discovery.');
-          setEditor(null); setTab('mine'); await loadOwner(0); setOwnerPage(0); return published;
+          setEditor(null);
+          if (returnToProjects) { onNavigate?.('projects'); return published; }
+          setTab('mine'); await loadOwner(0); setOwnerPage(0); return published;
         } catch (publishError) {
-          // Keep the persisted draft identity available for retry. Do not create a duplicate draft.
-          setEditor({ ...editor, mode: 'edit', opportunity: saved });
+          // Keep the saved draft and Project link available for a safe retry.
+          setEditor({ ...editor, mode: 'edit', opportunity: saved, project: projectForOpportunity, autoCreatedProject: returnToProjects });
           throw publishError;
         }
       }
-      setEditor({ ...editor, mode: 'edit', opportunity: saved });
+
+      setEditor({ ...editor, mode: 'edit', opportunity: saved, project: projectForOpportunity, autoCreatedProject: returnToProjects });
       setNotice(bn ? 'Opportunity draft সংরক্ষিত হয়েছে। Review করে publish করুন।' : 'Opportunity draft saved. Review it and publish when ready.');
+      if (returnToProjects) { setEditor(null); onNavigate?.('projects'); return saved; }
       setTab('mine'); await loadOwner(0); setOwnerPage(0); return saved;
-    } catch (requestError) { setError(requestError?.message || (bn ? 'Opportunity save করা যায়নি।' : 'Could not save the opportunity.')); throw requestError; }
-    finally { setBusy(false); }
+    } catch (requestError) {
+      setError(requestError?.message || (bn ? 'Opportunity save করা যায়নি।' : 'Could not save the opportunity.'));
+      throw requestError;
+    } finally { setBusy(false); }
   };
   const createStandalone = () => setEditor({ mode: 'create', project: null, opportunity: null });
   const changeOwnerStatus = async (opportunity, status) => {
