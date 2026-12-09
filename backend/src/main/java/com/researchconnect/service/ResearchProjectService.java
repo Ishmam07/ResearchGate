@@ -33,6 +33,14 @@ public interface ResearchProjectService {
             UUID projectId
     );
 
+    ResearchProjectPageResponse listSharedProjects(
+            UUID authenticatedUserId,
+            ResearchProjectStatus status,
+            String query,
+            int page,
+            int size
+    );
+
     ResearchProjectResponse updateProject(
             UUID authenticatedUserId,
             UUID projectId,

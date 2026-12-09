@@ -26,7 +26,7 @@ import org.springframework.security.web.csrf.CsrfAuthenticationStrategy;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 import org.springframework.security.web.csrf.XorCsrfTokenRequestAttributeHandler;
-
+import jakarta.servlet.DispatcherType;
 import java.util.List;
 
 @Configuration
@@ -112,6 +112,9 @@ public class SecurityConfig {
 
                 .authorizeHttpRequests(authorize -> authorize
 
+                        // Allow internal servlet error dispatches.
+                        // Normal requests still follow the rules below.
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/v1/auth/csrf"
@@ -175,6 +178,11 @@ public class SecurityConfig {
                                         "/api/v1/research-projects",
                                         "/api/v1/research-projects/**"
                                 ).hasAnyRole("STUDENT", "FACULTY")
+
+                        // Private Project invitations and team membership.
+                        .requestMatchers(
+                                "/api/v1/project-invitations/**"
+                        ).hasAnyRole("STUDENT", "FACULTY")
 
                         // Applicant-owned application history and withdrawal.
                         .requestMatchers(

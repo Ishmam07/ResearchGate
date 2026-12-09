@@ -53,8 +53,14 @@ public class CollaborationEmailOutbox {
     @Column(name = "actor_username", nullable = false, length = 32)
     private String actorUsername;
 
-    @Column(name = "opportunity_id", nullable = false, updatable = false)
+    @Column(name = "opportunity_id", updatable = false)
     private UUID opportunityId;
+
+    @Column(name = "project_id", updatable = false)
+    private UUID projectId;
+
+    @Column(name = "project_title", length = 180, updatable = false)
+    private String projectTitle;
 
     @Column(name = "application_id", updatable = false)
     private UUID applicationId;
@@ -62,11 +68,23 @@ public class CollaborationEmailOutbox {
     @Column(name = "invitation_id", updatable = false)
     private UUID invitationId;
 
-    @Column(name = "opportunity_title", nullable = false, length = 180, updatable = false)
+    @Column(name = "opportunity_title", length = 180, updatable = false)
     private String opportunityTitle;
 
-    @Column(name = "opportunity_role_name", nullable = false, length = 100, updatable = false)
+    @Column(name = "opportunity_role_name", length = 100, updatable = false)
     private String opportunityRoleName;
+
+    @Column(name = "related_record_type", length = 32)
+    private String relatedRecordType;
+
+    @Column(name = "related_record_id")
+    private UUID relatedRecordId;
+
+    @Column(name = "related_record_title", length = 180)
+    private String relatedRecordTitle;
+
+    @Column(name = "notification_detail", length = 500)
+    private String notificationDetail;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "delivery_status", nullable = false, length = 20)

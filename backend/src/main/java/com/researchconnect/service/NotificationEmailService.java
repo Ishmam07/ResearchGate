@@ -23,6 +23,30 @@ public interface NotificationEmailService {
             UUID invitationId
     );
 
+    void sendProjectInvitationEmail(
+            CollaborationEmailEventType eventType,
+            String recipientEmail,
+            String recipientUsername,
+            String actorUsername,
+            String projectTitle,
+            String eventStatus,
+            UUID projectId,
+            UUID invitationId
+    );
+
+    void sendProjectCollaborationUpdateEmail(
+            CollaborationEmailEventType eventType,
+            String recipientEmail,
+            String recipientUsername,
+            String actorUsername,
+            String projectTitle,
+            String relatedRecordType,
+            String relatedRecordTitle,
+            String eventStatus,
+            UUID projectId,
+            UUID relatedRecordId
+    );
+
     void sendAffiliationVerificationDecisionEmail(
             String recipientEmail,
             String username,

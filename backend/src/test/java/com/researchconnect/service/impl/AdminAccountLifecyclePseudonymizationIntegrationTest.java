@@ -79,6 +79,10 @@ class AdminAccountLifecyclePseudonymizationIntegrationTest {
     private UUID passwordResetChallengeId;
     private UUID researchProjectId;
     private UUID researchProjectMilestoneId;
+    private UUID researchProjectInvitationId;
+    private UUID researchProjectMemberId;
+    private UUID researchProjectResponsibilityId;
+    private UUID researchProjectTaskId;
 
     private String adminUsername;
     private String targetUsername;
@@ -218,6 +222,23 @@ class AdminAccountLifecyclePseudonymizationIntegrationTest {
         }
 
         if (researchProjectId != null) {
+            jdbcTemplate.update("DELETE FROM research_project_task_events WHERE project_id = ?", researchProjectId);
+            jdbcTemplate.update("DELETE FROM research_project_contribution_events WHERE project_id = ?", researchProjectId);
+            jdbcTemplate.update("DELETE FROM research_project_agreement_acknowledgement_events WHERE project_id = ?", researchProjectId);
+            jdbcTemplate.update("DELETE FROM research_project_working_agreement_acknowledgements WHERE project_id = ?", researchProjectId);
+            jdbcTemplate.update("DELETE FROM research_project_contributions WHERE project_id = ?", researchProjectId);
+            jdbcTemplate.update("DELETE FROM research_project_tasks WHERE project_id = ?", researchProjectId);
+            jdbcTemplate.update("DELETE FROM research_project_responsibility_events WHERE project_id = ?", researchProjectId);
+            jdbcTemplate.update("DELETE FROM research_project_responsibilities WHERE project_id = ?", researchProjectId);
+            jdbcTemplate.update("DELETE FROM research_project_working_agreements WHERE project_id = ?", researchProjectId);
+            jdbcTemplate.update(
+                    "DELETE FROM research_project_members WHERE project_id = ?",
+                    researchProjectId
+            );
+            jdbcTemplate.update(
+                    "DELETE FROM research_project_invitations WHERE project_id = ?",
+                    researchProjectId
+            );
             jdbcTemplate.update(
                     "DELETE FROM research_project_milestones WHERE project_id = ?",
                     researchProjectId
@@ -293,6 +314,43 @@ class AdminAccountLifecyclePseudonymizationIntegrationTest {
                 affiliationId
         );
 
+        researchProjectInvitationId = UUID.randomUUID();
+        researchProjectMemberId = UUID.randomUUID();
+        jdbcTemplate.update(
+                """
+                INSERT INTO research_project_invitations (
+                    id, project_id, inviter_user_id, invitee_user_id,
+                    invitee_affiliation_id, invitation_message, status,
+                    sent_at, responded_at, version, created_at, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, 'Accepted project invitation content',
+                        'ACCEPTED', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0,
+                        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                """,
+                researchProjectInvitationId,
+                researchProjectId,
+                targetId,
+                adminId,
+                adminAffiliationId
+        );
+
+        jdbcTemplate.update(
+                """
+                INSERT INTO research_project_members (
+                    id, project_id, member_user_id, member_affiliation_id,
+                    invitation_id, status, joined_at, removed_at, version,
+                    created_at, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, 'ACTIVE', CURRENT_TIMESTAMP, NULL, 0,
+                        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                """,
+                researchProjectMemberId,
+                researchProjectId,
+                adminId,
+                adminAffiliationId,
+                researchProjectInvitationId
+        );
+
         jdbcTemplate.update(
                 """
                 INSERT INTO research_project_milestones (
@@ -319,6 +377,37 @@ class AdminAccountLifecyclePseudonymizationIntegrationTest {
                 """,
                 researchProjectMilestoneId,
                 researchProjectId
+        );
+
+        researchProjectResponsibilityId = UUID.randomUUID();
+        jdbcTemplate.update(
+                """
+                INSERT INTO research_project_responsibilities (
+                    id, project_id, assigned_to_user_id, created_by_user_id,
+                    title, description, category, status, accepted_at,
+                    version, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, 'Private research responsibility',
+                          'Private responsibility detail.', 'METHODOLOGY', 'IN_PROGRESS',
+                          CURRENT_TIMESTAMP, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                """,
+                researchProjectResponsibilityId, researchProjectId, targetId, targetId
+        );
+
+        researchProjectTaskId = UUID.randomUUID();
+        jdbcTemplate.update(
+                """
+                INSERT INTO research_project_tasks (
+                    id, project_id, responsibility_id, milestone_id,
+                    assignee_user_id, created_by_user_id, title, description,
+                    priority, status, blocked_reason, due_date, version,
+                    created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, 'Private research task',
+                          'Private task detail.', 'HIGH', 'BLOCKED',
+                          'Waiting on private participant data.', CURRENT_DATE + 5,
+                          0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                """,
+                researchProjectTaskId, researchProjectId, researchProjectResponsibilityId,
+                researchProjectMilestoneId, adminId, targetId
         );
 
         Timestamp originalProjectCreatedAt =
@@ -423,6 +512,54 @@ class AdminAccountLifecyclePseudonymizationIntegrationTest {
                 1L,
                 ((Number) milestone.get("version")).longValue()
         );
+
+        Map<String, Object> projectInvitation = jdbcTemplate.queryForMap(
+                """
+                SELECT invitation_message, status, responded_at, version
+                FROM research_project_invitations
+                WHERE id = ?
+                """,
+                researchProjectInvitationId
+        );
+        assertEquals(
+                "Project invitation content redacted after account pseudonymization.",
+                projectInvitation.get("invitation_message")
+        );
+        assertEquals("ACCEPTED", projectInvitation.get("status"));
+        assertNotNull(projectInvitation.get("responded_at"));
+        assertEquals(1L, ((Number) projectInvitation.get("version")).longValue());
+
+        Map<String, Object> projectMember = jdbcTemplate.queryForMap(
+                """
+                SELECT status, removed_at, version
+                FROM research_project_members
+                WHERE id = ?
+                """,
+                researchProjectMemberId
+        );
+        // A team must not retain read access after its Project owner is pseudonymized.
+        assertEquals("REMOVED", projectMember.get("status"));
+        assertNotNull(projectMember.get("removed_at"));
+        assertEquals(1L, ((Number) projectMember.get("version")).longValue());
+
+        Map<String, Object> pseudonymizedResponsibility = jdbcTemplate.queryForMap(
+                "SELECT status, cancelled_at, title, description FROM research_project_responsibilities WHERE id = ?",
+                researchProjectResponsibilityId
+        );
+        assertEquals("CANCELLED", pseudonymizedResponsibility.get("status"));
+        assertNotNull(pseudonymizedResponsibility.get("cancelled_at"));
+        assertEquals("Responsibility content redacted after account pseudonymization.", pseudonymizedResponsibility.get("title"));
+        assertNull(pseudonymizedResponsibility.get("description"));
+
+        Map<String, Object> pseudonymizedTask = jdbcTemplate.queryForMap(
+                "SELECT status, cancelled_at, title, description, blocked_reason FROM research_project_tasks WHERE id = ?",
+                researchProjectTaskId
+        );
+        assertEquals("CANCELLED", pseudonymizedTask.get("status"));
+        assertNotNull(pseudonymizedTask.get("cancelled_at"));
+        assertEquals("Task content redacted after account pseudonymization.", pseudonymizedTask.get("title"));
+        assertNull(pseudonymizedTask.get("description"));
+        assertEquals("Blocked reason redacted after account pseudonymization.", pseudonymizedTask.get("blocked_reason"));
 
         // Account must become a terminal pseudonymous record.
         String accountStatus = jdbcTemplate.queryForObject(

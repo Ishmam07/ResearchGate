@@ -39,6 +39,46 @@ public class AccountLifecycleDataPseudonymizationRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    /** Redacts Project invitations, cancels pending requests and revokes memberships owned by or assigned to a pseudonymized user. */
+    public void pseudonymizeProjectInvitationsAndMemberships(UUID targetUserId) {
+        jdbcTemplate.update(
+                """
+                UPDATE research_project_invitations
+                SET invitation_message = CASE
+                        WHEN invitation_message IS NOT NULL
+                            THEN 'Project invitation content redacted after account pseudonymization.'
+                        ELSE NULL
+                    END,
+                    status = CASE WHEN status = 'PENDING' THEN 'CANCELLED' ELSE status END,
+                    responded_at = CASE WHEN status = 'PENDING' THEN CURRENT_TIMESTAMP ELSE responded_at END,
+                    version = version + 1,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE inviter_user_id = ? OR invitee_user_id = ?
+                """,
+                targetUserId, targetUserId
+        );
+
+        jdbcTemplate.update(
+                """
+                UPDATE research_project_members
+                SET status = 'REMOVED',
+                    removed_at = CURRENT_TIMESTAMP,
+                    version = version + 1,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE status = 'ACTIVE'
+                  AND (
+                        member_user_id = ?
+                        OR project_id IN (
+                            SELECT project.id
+                            FROM research_projects project
+                            WHERE project.owner_user_id = ?
+                        )
+                  )
+                """,
+                targetUserId, targetUserId
+        );
+    }
+
     /** Returns the current profile display name so it is not copied into a permanent deletion reason. */
     public String findResearcherDisplayName(UUID targetUserId) {
         List<String> displayNames = jdbcTemplate.queryForList(
@@ -279,7 +319,22 @@ public class AccountLifecycleDataPseudonymizationRepository {
                         WHEN actor_user_id = ? THEN ?
                         ELSE actor_username
                     END,
-                    opportunity_title = 'Opportunity notification content redacted after account pseudonymization.',
+                    opportunity_title = CASE
+                        WHEN opportunity_title IS NOT NULL
+                            THEN 'Opportunity notification content redacted after account pseudonymization.'
+                        ELSE NULL
+                    END,
+                    project_title = CASE
+                        WHEN project_title IS NOT NULL
+                            THEN 'Project notification content redacted after account pseudonymization.'
+                        ELSE NULL
+                    END,
+                    related_record_title = CASE
+                        WHEN related_record_title IS NOT NULL
+                            THEN 'Project activity content redacted after account pseudonymization.'
+                        ELSE NULL
+                    END,
+                    notification_detail = NULL,
                     delivery_status = CASE
                         WHEN delivery_status = 'PENDING' THEN 'DEAD'
                         ELSE delivery_status
@@ -455,6 +510,231 @@ public class AccountLifecycleDataPseudonymizationRepository {
                 """,
                 targetUserId
         );
+    }
+
+    /**
+     * Redacts user-authored Project collaboration content and keeps work assigned
+     * to a usable account. Open work on a Project whose owner is being pseudonymized
+     * is closed; work assigned to a departing member in another owner's Project is
+     * handed to that Project owner. Audit rows are retained.
+     */
+    public void pseudonymizeProjectCollaboration(UUID targetUserId) {
+        // If the pseudonymized account was only a team member, transfer their
+        // unfinished responsibilities to the owner before their membership is revoked.
+        jdbcTemplate.update("""
+                WITH candidates AS MATERIALIZED (
+                    SELECT responsibility.id, responsibility.project_id,
+                           responsibility.status AS from_status,
+                           responsibility.assigned_to_user_id AS previous_assignee_user_id,
+                           project.owner_user_id
+                    FROM research_project_responsibilities responsibility
+                    JOIN research_projects project ON project.id = responsibility.project_id
+                    WHERE responsibility.assigned_to_user_id = ?
+                      AND project.owner_user_id <> ?
+                      AND responsibility.status IN ('ASSIGNED', 'ACCEPTED', 'DECLINED', 'IN_PROGRESS')
+                    FOR UPDATE OF responsibility
+                ), updated AS (
+                    UPDATE research_project_responsibilities responsibility
+                    SET assigned_to_user_id = candidates.owner_user_id,
+                        status = CASE WHEN candidates.from_status = 'DECLINED' THEN 'ASSIGNED' ELSE responsibility.status END,
+                        accepted_at = CASE WHEN candidates.from_status = 'DECLINED' THEN NULL ELSE responsibility.accepted_at END,
+                        version = responsibility.version + 1,
+                        updated_at = CURRENT_TIMESTAMP
+                    FROM candidates
+                    WHERE responsibility.id = candidates.id
+                    RETURNING responsibility.id, responsibility.project_id,
+                              responsibility.assigned_to_user_id, responsibility.status
+                )
+                INSERT INTO research_project_responsibility_events (
+                    responsibility_id, project_id, actor_user_id, event_type,
+                    from_status, to_status, previous_assignee_user_id,
+                    new_assignee_user_id, detail, created_at
+                )
+                SELECT updated.id, updated.project_id, candidates.owner_user_id,
+                       'REASSIGNED', candidates.from_status, updated.status,
+                       candidates.previous_assignee_user_id, updated.assigned_to_user_id,
+                       'Automatically reassigned to the Project Owner after account pseudonymization.',
+                       CURRENT_TIMESTAMP
+                FROM updated
+                JOIN candidates ON candidates.id = updated.id
+                """, targetUserId, targetUserId);
+
+        // Apply the same handover rule to unfinished Tasks assigned to the user.
+        jdbcTemplate.update("""
+                WITH candidates AS MATERIALIZED (
+                    SELECT task.id, task.project_id, task.status AS from_status,
+                           task.assignee_user_id AS previous_assignee_user_id,
+                           project.owner_user_id
+                    FROM research_project_tasks task
+                    JOIN research_projects project ON project.id = task.project_id
+                    WHERE task.assignee_user_id = ?
+                      AND project.owner_user_id <> ?
+                      AND task.status IN ('TODO', 'IN_PROGRESS', 'BLOCKED')
+                    FOR UPDATE OF task
+                ), updated AS (
+                    UPDATE research_project_tasks task
+                    SET assignee_user_id = candidates.owner_user_id,
+                        version = task.version + 1,
+                        updated_at = CURRENT_TIMESTAMP
+                    FROM candidates
+                    WHERE task.id = candidates.id
+                    RETURNING task.id, task.project_id, task.assignee_user_id, task.status
+                )
+                INSERT INTO research_project_task_events (
+                    task_id, project_id, actor_user_id, event_type,
+                    from_status, to_status, previous_assignee_user_id,
+                    new_assignee_user_id, detail, created_at
+                )
+                SELECT updated.id, updated.project_id, candidates.owner_user_id,
+                       'REASSIGNED', candidates.from_status, updated.status,
+                       candidates.previous_assignee_user_id, updated.assignee_user_id,
+                       'Automatically reassigned to the Project Owner after account pseudonymization.',
+                       CURRENT_TIMESTAMP
+                FROM updated
+                JOIN candidates ON candidates.id = updated.id
+                """, targetUserId, targetUserId);
+
+        // If the account owned the Project, all of its team memberships have
+        // already been revoked. Close unfinished work instead of leaving it
+        // assigned to former team members on an ownerless workspace.
+        jdbcTemplate.update("""
+                WITH candidates AS MATERIALIZED (
+                    SELECT responsibility.id, responsibility.project_id,
+                           responsibility.status AS from_status,
+                           responsibility.assigned_to_user_id,
+                           project.owner_user_id
+                    FROM research_project_responsibilities responsibility
+                    JOIN research_projects project ON project.id = responsibility.project_id
+                    WHERE project.owner_user_id = ?
+                      AND responsibility.status IN ('ASSIGNED', 'ACCEPTED', 'DECLINED', 'IN_PROGRESS')
+                    FOR UPDATE OF responsibility
+                ), updated AS (
+                    UPDATE research_project_responsibilities responsibility
+                    SET status = 'CANCELLED', cancelled_at = CURRENT_TIMESTAMP,
+                        version = responsibility.version + 1, updated_at = CURRENT_TIMESTAMP
+                    FROM candidates
+                    WHERE responsibility.id = candidates.id
+                    RETURNING responsibility.id, responsibility.project_id, responsibility.status
+                )
+                INSERT INTO research_project_responsibility_events (
+                    responsibility_id, project_id, actor_user_id, event_type,
+                    from_status, to_status, previous_assignee_user_id,
+                    new_assignee_user_id, detail, created_at
+                )
+                SELECT updated.id, updated.project_id, candidates.owner_user_id,
+                       'CANCELLED', candidates.from_status, updated.status,
+                       candidates.assigned_to_user_id, candidates.assigned_to_user_id,
+                       'Automatically cancelled after the Project owner account was pseudonymized.',
+                       CURRENT_TIMESTAMP
+                FROM updated
+                JOIN candidates ON candidates.id = updated.id
+                """, targetUserId);
+
+        jdbcTemplate.update("""
+                WITH candidates AS MATERIALIZED (
+                    SELECT task.id, task.project_id, task.status AS from_status,
+                           task.assignee_user_id, project.owner_user_id
+                    FROM research_project_tasks task
+                    JOIN research_projects project ON project.id = task.project_id
+                    WHERE project.owner_user_id = ?
+                      AND task.status IN ('TODO', 'IN_PROGRESS', 'BLOCKED')
+                    FOR UPDATE OF task
+                ), updated AS (
+                    UPDATE research_project_tasks task
+                    SET status = 'CANCELLED', cancelled_at = CURRENT_TIMESTAMP,
+                        version = task.version + 1, updated_at = CURRENT_TIMESTAMP
+                    FROM candidates
+                    WHERE task.id = candidates.id
+                    RETURNING task.id, task.project_id, task.status
+                )
+                INSERT INTO research_project_task_events (
+                    task_id, project_id, actor_user_id, event_type,
+                    from_status, to_status, previous_assignee_user_id,
+                    new_assignee_user_id, detail, created_at
+                )
+                SELECT updated.id, updated.project_id, candidates.owner_user_id,
+                       'CANCELLED', candidates.from_status, updated.status,
+                       candidates.assignee_user_id, candidates.assignee_user_id,
+                       'Automatically cancelled after the Project owner account was pseudonymized.',
+                       CURRENT_TIMESTAMP
+                FROM updated
+                JOIN candidates ON candidates.id = updated.id
+                """, targetUserId);
+
+        jdbcTemplate.update("""
+                UPDATE research_project_responsibilities
+                SET title = CASE WHEN created_by_user_id = ? THEN 'Responsibility content redacted after account pseudonymization.' ELSE title END,
+                    description = CASE WHEN created_by_user_id = ? THEN NULL ELSE description END,
+                    version = version + 1,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE created_by_user_id = ? OR assigned_to_user_id = ?
+                   OR project_id IN (SELECT id FROM research_projects WHERE owner_user_id = ?)
+                """, targetUserId, targetUserId, targetUserId, targetUserId, targetUserId);
+        jdbcTemplate.update("""
+                UPDATE research_project_responsibility_events
+                SET detail = CASE WHEN detail IS NOT NULL THEN 'Responsibility event detail redacted after account pseudonymization.' ELSE NULL END
+                WHERE actor_user_id = ? OR previous_assignee_user_id = ? OR new_assignee_user_id = ?
+                   OR project_id IN (SELECT id FROM research_projects WHERE owner_user_id = ?)
+                """, targetUserId, targetUserId, targetUserId, targetUserId);
+        jdbcTemplate.update("""
+                UPDATE research_project_tasks
+                SET title = CASE WHEN created_by_user_id = ? THEN 'Task content redacted after account pseudonymization.' ELSE title END,
+                    description = CASE WHEN created_by_user_id = ? THEN NULL ELSE description END,
+                    blocked_reason = CASE WHEN created_by_user_id = ? OR assignee_user_id = ?
+                        OR EXISTS (
+                            SELECT 1 FROM research_project_task_events task_event
+                            WHERE task_event.task_id = research_project_tasks.id
+                              AND task_event.previous_assignee_user_id = ?
+                        )
+                        THEN CASE WHEN blocked_reason IS NOT NULL THEN 'Blocked reason redacted after account pseudonymization.' ELSE NULL END
+                        ELSE blocked_reason END,
+                    version = version + 1,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE created_by_user_id = ? OR assignee_user_id = ?
+                   OR project_id IN (SELECT id FROM research_projects WHERE owner_user_id = ?)
+                """, targetUserId, targetUserId, targetUserId, targetUserId, targetUserId, targetUserId, targetUserId, targetUserId);
+        jdbcTemplate.update("""
+                UPDATE research_project_task_events
+                SET detail = CASE WHEN detail IS NOT NULL THEN 'Task event detail redacted after account pseudonymization.' ELSE NULL END
+                WHERE actor_user_id = ? OR previous_assignee_user_id = ? OR new_assignee_user_id = ?
+                   OR project_id IN (SELECT id FROM research_projects WHERE owner_user_id = ?)
+                """, targetUserId, targetUserId, targetUserId, targetUserId);
+        jdbcTemplate.update("""
+                UPDATE research_project_contributions
+                SET title = 'Contribution content redacted after account pseudonymization.',
+                    description = 'Contribution content redacted after account pseudonymization.',
+                    evidence_reference = NULL,
+                    review_comment = CASE WHEN review_comment IS NOT NULL THEN 'Review content redacted after account pseudonymization.' ELSE NULL END,
+                    dispute_reason = CASE WHEN dispute_reason IS NOT NULL THEN 'Dispute content redacted after account pseudonymization.' ELSE NULL END,
+                    version = version + 1,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE contributor_user_id = ? OR reviewed_by_user_id = ?
+                   OR project_id IN (SELECT id FROM research_projects WHERE owner_user_id = ?)
+                """, targetUserId, targetUserId, targetUserId);
+        jdbcTemplate.update("""
+                UPDATE research_project_contribution_events
+                SET detail = CASE WHEN detail IS NOT NULL THEN 'Contribution event detail redacted after account pseudonymization.' ELSE NULL END
+                WHERE actor_user_id = ? OR project_id IN (SELECT id FROM research_projects WHERE owner_user_id = ?)
+                """, targetUserId, targetUserId);
+        jdbcTemplate.update("""
+                UPDATE research_project_working_agreements
+                SET title = 'Working Agreement redacted after account pseudonymization.',
+                    content = 'Working Agreement content redacted after account pseudonymization.',
+                    version = version + 1,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE created_by_user_id = ? OR project_id IN (SELECT id FROM research_projects WHERE owner_user_id = ?)
+                """, targetUserId, targetUserId);
+        jdbcTemplate.update("""
+                UPDATE research_project_working_agreement_acknowledgements
+                SET comment = CASE WHEN comment IS NOT NULL THEN 'Agreement acknowledgement comment redacted after account pseudonymization.' ELSE NULL END,
+                    version = version + 1
+                WHERE member_user_id = ? OR project_id IN (SELECT id FROM research_projects WHERE owner_user_id = ?)
+                """, targetUserId, targetUserId);
+        jdbcTemplate.update("""
+                UPDATE research_project_agreement_acknowledgement_events
+                SET comment = CASE WHEN comment IS NOT NULL THEN 'Agreement acknowledgement event redacted after account pseudonymization.' ELSE NULL END
+                WHERE member_user_id = ? OR project_id IN (SELECT id FROM research_projects WHERE owner_user_id = ?)
+                """, targetUserId, targetUserId);
     }
 
 }
