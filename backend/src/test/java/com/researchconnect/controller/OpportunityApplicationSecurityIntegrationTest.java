@@ -204,6 +204,96 @@ class OpportunityApplicationSecurityIntegrationTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void administratorWithoutResearcherRoleCannotReadProjectInvitationInbox()
+            throws Exception {
+
+        TestAccount admin = createAccount("ADMIN");
+        MockHttpSession session = login(admin);
+
+        mockMvc.perform(
+                        get("/api/v1/project-invitations/me")
+                                .session(session)
+                )
+                .andExpect(status().isForbidden());
+        mockMvc.perform(
+                        get("/api/v1/project-invitations/sent")
+                                .session(session)
+                )
+                .andExpect(status().isForbidden());
+
+        UUID projectId = UUID.randomUUID();
+        mockMvc.perform(get("/api/v1/research-projects/{projectId}/responsibilities", projectId)
+                        .session(session))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/research-projects/{projectId}/tasks", projectId)
+                        .session(session))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/research-projects/{projectId}/contributions", projectId)
+                        .session(session))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/research-projects/{projectId}/working-agreements/versions", projectId)
+                        .session(session))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void activeStudentCanReadEmptyProjectInvitationInboxAndSharedProjectList()
+            throws Exception {
+
+        TestAccount student = createAccount("STUDENT");
+        MockHttpSession session = login(student);
+
+        mockMvc.perform(
+                        get("/api/v1/project-invitations/me")
+                                .session(session)
+                )
+                .andExpect(status().isOk());
+
+        mockMvc.perform(
+                        get("/api/v1/research-projects/shared")
+                                .session(session)
+                )
+                .andExpect(status().isOk());
+        mockMvc.perform(
+                        get("/api/v1/project-invitations/sent")
+                                .session(session)
+                )
+                .andExpect(status().isOk());
+
+        UUID unknownProjectId = UUID.randomUUID();
+        mockMvc.perform(get("/api/v1/research-projects/{projectId}/responsibilities", unknownProjectId)
+                        .session(session))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/research-projects/{projectId}/tasks", unknownProjectId)
+                        .session(session))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/research-projects/{projectId}/contributions", unknownProjectId)
+                        .session(session))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/research-projects/{projectId}/working-agreements/versions", unknownProjectId)
+                        .session(session))
+                .andExpect(status().isNotFound());
+
+    }
+
+    @Test
+    void projectInvitationSubmissionRequiresCsrfToken()
+            throws Exception {
+
+        TestAccount student = createAccount("STUDENT");
+        MockHttpSession session = login(student);
+
+        mockMvc.perform(
+                        post("/api/v1/research-projects/{projectId}/invitations",
+                                UUID.randomUUID())
+                                .session(session)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"inviteeUserId\":\"" + UUID.randomUUID() + "\"}")
+                )
+                .andExpect(status().isForbidden());
+    }
+
     private TestAccount createAccount(String roleCode) {
 
         TestAccount account = transactionTemplate.execute(status -> {

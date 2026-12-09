@@ -3,6 +3,7 @@ package com.researchconnect.service.impl;
 import com.researchconnect.entity.CollaborationEmailOutbox;
 import com.researchconnect.entity.OpportunityApplication;
 import com.researchconnect.entity.OpportunityInvitation;
+import com.researchconnect.entity.ResearchProjectInvitation;
 import com.researchconnect.entity.User;
 import com.researchconnect.enums.AccountStatus;
 import com.researchconnect.enums.CollaborationEmailEventType;
@@ -157,6 +158,131 @@ public class CollaborationEmailNotificationServiceImpl
         );
     }
 
+    @Override
+    @Transactional
+    public void queueProjectInvitationReceived(ResearchProjectInvitation invitation) {
+        requireProjectInvitation(invitation);
+        queueProject(
+                CollaborationEmailEventType.PROJECT_INVITATION_RECEIVED,
+                invitation.getInvitee(), invitation.getInviter(), invitation, null
+        );
+    }
+
+    @Override
+    @Transactional
+    public void queueProjectInvitationDecision(ResearchProjectInvitation invitation) {
+        requireProjectInvitation(invitation);
+        queueProject(
+                CollaborationEmailEventType.PROJECT_INVITATION_DECIDED,
+                invitation.getInviter(), invitation.getInvitee(), invitation,
+                invitation.getStatus().name()
+        );
+    }
+
+    @Override
+    @Transactional
+    public void queueProjectInvitationCancelled(ResearchProjectInvitation invitation) {
+        requireProjectInvitation(invitation);
+        queueProject(
+                CollaborationEmailEventType.PROJECT_INVITATION_CANCELLED,
+                invitation.getInvitee(), invitation.getInviter(), invitation,
+                invitation.getStatus().name()
+        );
+    }
+
+    @Override
+    @Transactional
+    public void queueProjectUpdate(
+            CollaborationEmailEventType eventType,
+            User recipient,
+            User actor,
+            com.researchconnect.entity.ResearchProject project,
+            String relatedRecordType,
+            UUID relatedRecordId,
+            String relatedRecordTitle,
+            String eventStatus,
+            String detail
+    ) {
+        if (eventType == null || !eventType.name().startsWith("PROJECT_")
+                || eventType.name().startsWith("PROJECT_INVITATION_")) {
+            throw new IllegalArgumentException("A Project collaboration update event is required.");
+        }
+        if (recipient == null || actor == null || project == null || project.getId() == null
+                || project.getTitle() == null || relatedRecordId == null
+                || relatedRecordType == null || relatedRecordType.isBlank()
+                || relatedRecordTitle == null || relatedRecordTitle.isBlank()
+                || eventStatus == null || eventStatus.isBlank()) {
+            throw new IllegalArgumentException("Project update notification context is incomplete.");
+        }
+        if (recipient.getId().equals(actor.getId())
+                || recipient.getAccountStatus() != AccountStatus.ACTIVE) return;
+        if (recipient.getEmail() == null || recipient.getEmail().isBlank()
+                || recipient.getUsername() == null || recipient.getUsername().isBlank()
+                || actor.getUsername() == null || actor.getUsername().isBlank()) {
+            throw new IllegalArgumentException("Project notification participants must have valid identities.");
+        }
+        CollaborationEmailOutbox notification = new CollaborationEmailOutbox();
+        notification.setEventType(eventType);
+        notification.setEventStatus(eventStatus);
+        notification.setRecipientUserId(recipient.getId());
+        notification.setActorUserId(actor.getId());
+        notification.setRecipientEmail(recipient.getEmail());
+        notification.setRecipientUsername(recipient.getUsername());
+        notification.setActorUsername(actor.getUsername());
+        notification.setProjectId(project.getId());
+        notification.setProjectTitle(project.getTitle());
+        notification.setRelatedRecordType(relatedRecordType.trim());
+        notification.setRelatedRecordId(relatedRecordId);
+        notification.setRelatedRecordTitle(relatedRecordTitle.trim());
+        notification.setNotificationDetail(detail == null ? null : detail.trim().substring(0, Math.min(detail.trim().length(), 500)));
+        notification.setDeliveryStatus(NotificationDeliveryStatus.PENDING);
+        notification.setAttemptCount(0);
+        notification.setNextAttemptAt(clock.instant());
+        outboxRepository.save(notification);
+    }
+
+    private void queueProject(
+            CollaborationEmailEventType eventType,
+            User recipient,
+            User actor,
+            ResearchProjectInvitation invitation,
+            String eventStatus
+    ) {
+        if (recipient != null && recipient.getAccountStatus() != AccountStatus.ACTIVE) return;
+        if (recipient == null || actor == null
+                || recipient.getId() == null || actor.getId() == null
+                || recipient.getEmail() == null || recipient.getEmail().isBlank()
+                || recipient.getUsername() == null || recipient.getUsername().isBlank()
+                || actor.getUsername() == null || actor.getUsername().isBlank()) {
+            throw new IllegalArgumentException("Both Project notification participants must have valid identities.");
+        }
+        CollaborationEmailOutbox notification = new CollaborationEmailOutbox();
+        notification.setEventType(eventType);
+        notification.setEventStatus(eventStatus);
+        notification.setRecipientUserId(recipient.getId());
+        notification.setActorUserId(actor.getId());
+        notification.setRecipientEmail(recipient.getEmail());
+        notification.setRecipientUsername(recipient.getUsername());
+        notification.setActorUsername(actor.getUsername());
+        notification.setProjectId(invitation.getProject().getId());
+        notification.setProjectTitle(invitation.getProject().getTitle());
+        notification.setInvitationId(invitation.getId());
+        notification.setDeliveryStatus(NotificationDeliveryStatus.PENDING);
+        notification.setAttemptCount(0);
+        notification.setNextAttemptAt(clock.instant());
+        outboxRepository.save(notification);
+    }
+
+    private void requireProjectInvitation(ResearchProjectInvitation invitation) {
+        if (invitation == null || invitation.getId() == null
+                || invitation.getProject() == null
+                || invitation.getInviter() == null
+                || invitation.getInvitee() == null
+                || invitation.getProject().getTitle() == null) {
+            throw new IllegalArgumentException("A persisted Project invitation is required.");
+        }
+    }
+
     private void queue(
             CollaborationEmailEventType eventType,
             User recipient,
@@ -225,18 +351,44 @@ public class CollaborationEmailNotificationServiceImpl
 
         int attempt = notification.getAttemptCount() + 1;
         try {
-            emailService.sendCollaborationEventEmail(
-                    notification.getEventType(),
-                    notification.getRecipientEmail(),
-                    notification.getRecipientUsername(),
-                    notification.getActorUsername(),
-                    notification.getOpportunityTitle(),
-                    notification.getOpportunityRoleName(),
-                    notification.getEventStatus(),
-                    notification.getOpportunityId(),
-                    notification.getApplicationId(),
-                    notification.getInvitationId()
-            );
+            if (notification.getEventType().name().startsWith("PROJECT_INVITATION_")) {
+                emailService.sendProjectInvitationEmail(
+                        notification.getEventType(),
+                        notification.getRecipientEmail(),
+                        notification.getRecipientUsername(),
+                        notification.getActorUsername(),
+                        notification.getProjectTitle(),
+                        notification.getEventStatus(),
+                        notification.getProjectId(),
+                        notification.getInvitationId()
+                );
+            } else if (notification.getEventType().name().startsWith("PROJECT_")) {
+                emailService.sendProjectCollaborationUpdateEmail(
+                        notification.getEventType(),
+                        notification.getRecipientEmail(),
+                        notification.getRecipientUsername(),
+                        notification.getActorUsername(),
+                        notification.getProjectTitle(),
+                        notification.getRelatedRecordType(),
+                        notification.getRelatedRecordTitle(),
+                        notification.getEventStatus(),
+                        notification.getProjectId(),
+                        notification.getRelatedRecordId()
+                );
+            } else {
+                emailService.sendCollaborationEventEmail(
+                        notification.getEventType(),
+                        notification.getRecipientEmail(),
+                        notification.getRecipientUsername(),
+                        notification.getActorUsername(),
+                        notification.getOpportunityTitle(),
+                        notification.getOpportunityRoleName(),
+                        notification.getEventStatus(),
+                        notification.getOpportunityId(),
+                        notification.getApplicationId(),
+                        notification.getInvitationId()
+                );
+            }
 
             notification.setDeliveryStatus(NotificationDeliveryStatus.SENT);
             notification.setAttemptCount(attempt);

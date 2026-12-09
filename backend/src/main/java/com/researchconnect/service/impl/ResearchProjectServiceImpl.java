@@ -27,6 +27,8 @@ import com.researchconnect.repository.ResearchProjectRepository;
 import com.researchconnect.repository.UserRepository;
 import com.researchconnect.repository.UserRoleRepository;
 import com.researchconnect.service.ResearchProjectService;
+import com.researchconnect.service.ResearchProjectInvitationService;
+import com.researchconnect.service.ResearchProjectCollaborationService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -65,6 +67,12 @@ public class ResearchProjectServiceImpl implements ResearchProjectService {
 
     @Autowired
     private ResearchProjectMilestoneRepository milestoneRepository;
+
+    @Autowired
+    private ResearchProjectInvitationService projectInvitationService;
+
+    @Autowired
+    private ResearchProjectCollaborationService projectCollaborationService;
 
 
     // =====================================================
@@ -273,13 +281,41 @@ public class ResearchProjectServiceImpl implements ResearchProjectService {
 
         ResearchProject project =
                 researchProjectRepository
-                        .findByIdAndOwner_Id(
+                        .findReadableById(
                                 projectId,
                                 authenticatedUserId
                         )
                         .orElseThrow(this::projectNotFound);
 
         return toProjectResponse(project);
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public ResearchProjectPageResponse listSharedProjects(
+            UUID authenticatedUserId,
+            ResearchProjectStatus status,
+            String query,
+            int page,
+            int size
+    ) {
+        requireEligibleResearcherForRead(authenticatedUserId);
+        if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
+            throw badRequest("Page index must be non-negative and size must be between 1 and " + MAX_PAGE_SIZE + ".");
+        }
+        String normalizedQuery = query == null ? "" : query.trim();
+        if (normalizedQuery.length() > 180) throw badRequest("Search query is too long.");
+        Page<ResearchProject> result = researchProjectRepository.findSharedProjects(
+                authenticatedUserId,
+                status,
+                normalizedQuery,
+                PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "updatedAt"))
+        );
+        List<ResearchProjectSummaryResponse> content = result.getContent().stream()
+                .map(this::toSummaryResponse).toList();
+        return new ResearchProjectPageResponse(content, result.getNumber(), result.getSize(),
+                result.getTotalElements(), result.getTotalPages(), result.isFirst(), result.isLast());
     }
 
 
@@ -460,6 +496,13 @@ public class ResearchProjectServiceImpl implements ResearchProjectService {
                     campaign.setStatus(com.researchconnect.enums.OpportunityStatus.CANCELLED)
             );
             researchOpportunityRepository.saveAllAndFlush(campaigns);
+        }
+
+        if (targetStatus == ResearchProjectStatus.COMPLETED
+                || targetStatus == ResearchProjectStatus.CANCELLED
+                || targetStatus == ResearchProjectStatus.ARCHIVED) {
+            projectInvitationService.cancelPendingInvitationsForProject(projectId);
+            projectCollaborationService.closeOpenWorkForTerminalProject(authenticatedUserId, projectId);
         }
 
         ResearchProject saved =

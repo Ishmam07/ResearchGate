@@ -459,6 +459,7 @@ public class AdminAccountLifecycleServiceImpl
         pseudonymizationRepository.redactVerificationDecisionReasons(targetUserId);
         pseudonymizationRepository.redactOpportunityApplicationContent(targetUserId);
         pseudonymizationRepository.redactOpportunityInvitationContent(targetUserId);
+        pseudonymizationRepository.pseudonymizeProjectInvitationsAndMemberships(targetUserId);
         pseudonymizationRepository.redactCollaborationEmailOutbox(
                 targetUserId,
                 pseudonymEmail,
@@ -476,6 +477,7 @@ public class AdminAccountLifecycleServiceImpl
         pseudonymizationRepository.pseudonymizeAffiliationDetails(targetUserId);
         pseudonymizationRepository.pseudonymizeResearcherProfile(targetUserId);
         pseudonymizationRepository.pseudonymizeResearchProjectWorkspace(targetUserId);
+        pseudonymizationRepository.pseudonymizeProjectCollaboration(targetUserId);
 
         // 9. Turn the user row into a non-loginable pseudonymous tombstone.
         // Roles, UUID, verification records and historical relationships stay.

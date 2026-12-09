@@ -96,6 +96,80 @@ class CollaborationNotificationEmailServiceTest {
     }
 
     @Test
+    void projectInvitationReceivedEmailLinksToProjectInvitationInbox() {
+        JavaMailSender mailSender = mock(JavaMailSender.class);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<JavaMailSender> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(mailSender);
+
+        NotificationEmailServiceImpl emailService = new NotificationEmailServiceImpl(
+                provider,
+                "no-reply@researchconnect.test"
+        );
+
+        UUID projectId = UUID.randomUUID();
+        UUID invitationId = UUID.randomUUID();
+        emailService.sendProjectInvitationEmail(
+                CollaborationEmailEventType.PROJECT_INVITATION_RECEIVED,
+                "invitee@diu.edu.bd",
+                "invitee_12",
+                "owner_88",
+                "Dialect-Aware Bangla Voice Assistant",
+                null,
+                projectId,
+                invitationId
+        );
+
+        ArgumentCaptor<SimpleMailMessage> captor =
+                ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mailSender).send(captor.capture());
+        SimpleMailMessage message = captor.getValue();
+
+        assertEquals("invitee@diu.edu.bd", message.getTo()[0]);
+        assertTrue(message.getSubject().contains("Project team invitation"));
+        assertTrue(message.getText().contains("Dialect-Aware Bangla Voice Assistant"));
+        assertTrue(message.getText().contains("accept or reject the invitation"));
+        assertTrue(message.getText().contains(invitationId.toString()));
+    }
+
+    @Test
+    void projectInvitationDecisionEmailNotifiesProjectOwner() {
+        JavaMailSender mailSender = mock(JavaMailSender.class);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<JavaMailSender> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(mailSender);
+
+        NotificationEmailServiceImpl emailService = new NotificationEmailServiceImpl(
+                provider,
+                "no-reply@researchconnect.test"
+        );
+
+        UUID projectId = UUID.randomUUID();
+        UUID invitationId = UUID.randomUUID();
+        emailService.sendProjectInvitationEmail(
+                CollaborationEmailEventType.PROJECT_INVITATION_DECIDED,
+                "owner@diu.edu.bd",
+                "owner_88",
+                "invitee_12",
+                "Dialect-Aware Bangla Voice Assistant",
+                "ACCEPTED",
+                projectId,
+                invitationId
+        );
+
+        ArgumentCaptor<SimpleMailMessage> captor =
+                ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mailSender).send(captor.capture());
+        SimpleMailMessage message = captor.getValue();
+
+        assertEquals("owner@diu.edu.bd", message.getTo()[0]);
+        assertTrue(message.getSubject().contains("accepted"));
+        assertTrue(message.getText().contains("Decision: ACCEPTED"));
+        assertTrue(message.getText().contains("view the Project team"));
+        assertTrue(message.getText().contains(invitationId.toString()));
+    }
+
+    @Test
     void invitationDecisionEmailNotifiesTheOpportunityCreator() {
         JavaMailSender mailSender = mock(JavaMailSender.class);
         @SuppressWarnings("unchecked")

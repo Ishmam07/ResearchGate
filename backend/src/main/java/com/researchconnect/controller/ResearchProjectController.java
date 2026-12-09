@@ -96,6 +96,24 @@ public class ResearchProjectController {
 
 
     // =====================================================
+    // LIST PROJECTS SHARED WITH THE AUTHENTICATED MEMBER
+    // =====================================================
+
+    @GetMapping("/shared")
+    public ResponseEntity<ResearchProjectPageResponse> listSharedProjects(
+            @AuthenticationPrincipal ResearchConnectUserDetails principal,
+            @RequestParam(required = false) ResearchProjectStatus status,
+            @RequestParam(required = false) String query,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size
+    ) {
+        return ResponseEntity.ok(researchProjectService.listSharedProjects(
+                principal.getUserId(), status, query, page, size
+        ));
+    }
+
+
+    // =====================================================
     // GET PROJECT DETAILS
     // =====================================================
 

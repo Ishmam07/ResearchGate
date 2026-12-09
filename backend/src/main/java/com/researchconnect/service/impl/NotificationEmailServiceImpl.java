@@ -161,6 +161,87 @@ public class NotificationEmailServiceImpl implements NotificationEmailService {
         }
     }
 
+    @Override
+    public void sendProjectInvitationEmail(
+            CollaborationEmailEventType eventType,
+            String recipientEmail,
+            String recipientUsername,
+            String actorUsername,
+            String projectTitle,
+            String eventStatus,
+            UUID projectId,
+            UUID invitationId
+    ) {
+        if (eventType == null || !eventType.name().startsWith("PROJECT_INVITATION_")
+                || recipientEmail == null || recipientEmail.isBlank()
+                || recipientUsername == null || recipientUsername.isBlank()
+                || actorUsername == null || actorUsername.isBlank()
+                || projectTitle == null || projectTitle.isBlank()
+                || projectId == null || invitationId == null) {
+            throw new IllegalArgumentException("Invalid Project invitation notification data.");
+        }
+
+        String subject;
+        String body;
+        String actionPath;
+        switch (eventType) {
+            case PROJECT_INVITATION_RECEIVED -> {
+                if (eventStatus != null) throw new IllegalArgumentException("A received event cannot have a decision status.");
+                subject = "ResearchGate - Project team invitation received";
+                body = "Hello " + recipientUsername + ",\n\n"
+                        + actorUsername + " invited you to join a Research Project team.\n\n"
+                        + "Project: " + projectTitle + "\n"
+                        + "Invitation ID: " + invitationId + "\n\n"
+                        + "Sign in to ResearchGate to review and accept or reject the invitation.\n";
+                actionPath = "/project-invitations";
+            }
+            case PROJECT_INVITATION_DECIDED -> {
+                if (eventStatus == null
+                        || !java.util.Set.of("ACCEPTED", "REJECTED").contains(eventStatus)) {
+                    throw new IllegalArgumentException("Unsupported Project invitation decision.");
+                }
+                String decision = readableStatus(eventStatus);
+                subject = "ResearchGate - Project team invitation was " + decision.toLowerCase(Locale.ROOT);
+                body = "Hello " + recipientUsername + ",\n\n"
+                        + actorUsername + " responded to your Project team invitation.\n\n"
+                        + "Project: " + projectTitle + "\n"
+                        + "Decision: " + decision + "\n"
+                        + "Invitation ID: " + invitationId + "\n\n"
+                        + "Sign in to ResearchGate to view the Project team.\n";
+                actionPath = "/projects/" + projectId + "/team";
+            }
+            case PROJECT_INVITATION_CANCELLED -> {
+                if (!"CANCELLED".equals(eventStatus)) throw new IllegalArgumentException("A cancelled invitation must use CANCELLED status.");
+                subject = "ResearchGate - Project team invitation cancelled";
+                body = "Hello " + recipientUsername + ",\n\n"
+                        + actorUsername + " cancelled the invitation to join a Project team.\n\n"
+                        + "Project: " + projectTitle + "\n"
+                        + "Invitation ID: " + invitationId + "\n\n"
+                        + "Sign in to ResearchGate to view your invitation history.\n";
+                actionPath = "/project-invitations";
+            }
+            default -> throw new IllegalArgumentException("Unsupported Project invitation email event.");
+        }
+
+        JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
+        if (mailSender == null || fromAddress == null || fromAddress.isBlank()) {
+            throw new IllegalStateException("SMTP mail delivery is not configured.");
+        }
+        String actionUrl = buildFrontendUrl(actionPath);
+        if (!actionUrl.isBlank()) body += "\nOpen ResearchGate: " + actionUrl + "\n";
+        body += "\nThis is an automated notification. Please do not reply to this email.\n\nResearchGate Team";
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(fromAddress.trim());
+        message.setTo(recipientEmail.trim());
+        message.setSubject(subject);
+        message.setText(body);
+        try {
+            mailSender.send(message);
+        } catch (MailException exception) {
+            throw new IllegalStateException("Project invitation notification delivery failed.", exception);
+        }
+    }
+
     private void validateCollaborationParameters(
             CollaborationEmailEventType eventType,
             String recipientEmail,
@@ -186,7 +267,9 @@ public class NotificationEmailServiceImpl implements NotificationEmailService {
         boolean applicationEvent = switch (eventType) {
             case APPLICATION_RECEIVED, APPLICATION_STATUS_CHANGED, APPLICATION_WITHDRAWN -> true;
             case OPPORTUNITY_INVITATION_RECEIVED, OPPORTUNITY_INVITATION_DECIDED,
-                 OPPORTUNITY_INVITATION_CANCELLED -> false;
+                 OPPORTUNITY_INVITATION_CANCELLED, PROJECT_INVITATION_RECEIVED,
+                 PROJECT_INVITATION_DECIDED, PROJECT_INVITATION_CANCELLED -> false;
+            default -> false;
         };
         if (applicationEvent != (applicationId != null)
                 || applicationEvent == (invitationId != null)) {
@@ -221,6 +304,18 @@ public class NotificationEmailServiceImpl implements NotificationEmailService {
                     throw new IllegalArgumentException("An invitation cancellation must use CANCELLED status.");
                 }
             }
+            case PROJECT_INVITATION_RECEIVED -> {
+                if (eventStatus != null) throw new IllegalArgumentException("A received event cannot have a decision status.");
+            }
+            case PROJECT_INVITATION_DECIDED -> {
+                if (eventStatus == null || !java.util.Set.of("ACCEPTED", "REJECTED").contains(eventStatus)) {
+                    throw new IllegalArgumentException("Unsupported Project invitation status notification.");
+                }
+            }
+            case PROJECT_INVITATION_CANCELLED -> {
+                if (!"CANCELLED".equals(eventStatus)) throw new IllegalArgumentException("A Project invitation cancellation must use CANCELLED status.");
+            }
+            default -> throw new IllegalArgumentException("Project team update events use the Project update email method.");
         }
     }
 
@@ -247,6 +342,60 @@ public class NotificationEmailServiceImpl implements NotificationEmailService {
             return "";
         }
         return base + path;
+    }
+
+    @Override
+    public void sendProjectCollaborationUpdateEmail(
+            CollaborationEmailEventType eventType,
+            String recipientEmail,
+            String recipientUsername,
+            String actorUsername,
+            String projectTitle,
+            String relatedRecordType,
+            String relatedRecordTitle,
+            String eventStatus,
+            UUID projectId,
+            UUID relatedRecordId
+    ) {
+        if (eventType == null || !eventType.name().startsWith("PROJECT_")
+                || eventType.name().startsWith("PROJECT_INVITATION_")
+                || recipientEmail == null || recipientEmail.isBlank()
+                || recipientUsername == null || recipientUsername.isBlank()
+                || actorUsername == null || actorUsername.isBlank()
+                || projectTitle == null || projectTitle.isBlank()
+                || relatedRecordType == null || relatedRecordType.isBlank()
+                || relatedRecordTitle == null || relatedRecordTitle.isBlank()
+                || eventStatus == null || projectId == null || relatedRecordId == null) {
+            throw new IllegalArgumentException("Invalid Project collaboration update email data.");
+        }
+        JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
+        if (mailSender == null || fromAddress == null || fromAddress.isBlank()) {
+            throw new IllegalStateException("SMTP mail delivery is not configured.");
+        }
+        String action = readableStatus(eventType.name().replace("PROJECT_", "").replace('_', ' '));
+        String subject = "ResearchGate - Project update: " + action;
+        String body = "Hello " + recipientUsername + ",\n\n"
+                + actorUsername + " has a Project team update for you.\n"
+                + "Action: " + action + "\n\n"
+                + "Project: " + projectTitle + "\n"
+                + "Item type: " + relatedRecordType + "\n"
+                + "Item: " + relatedRecordTitle + "\n"
+                + "Update: " + readableStatus(eventStatus) + "\n"
+                + "Reference: " + relatedRecordId + "\n\n"
+                + "Sign in to ResearchGate to review the latest Project activity.\n";
+        String actionUrl = buildFrontendUrl("/projects/" + projectId + "/team");
+        if (!actionUrl.isBlank()) body += "\nOpen ResearchGate: " + actionUrl + "\n";
+        body += "\nThis is an automated notification. Please do not reply to this email.\n\nResearchGate Team";
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(fromAddress.trim());
+        message.setTo(recipientEmail.trim());
+        message.setSubject(subject);
+        message.setText(body);
+        try {
+            mailSender.send(message);
+        } catch (MailException exception) {
+            throw new IllegalStateException("Project collaboration update email delivery failed.", exception);
+        }
     }
 
     @Override
