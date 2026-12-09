@@ -1,5 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { researchGateApi as api } from './api.js';
+import ProjectTeamPanel from './ProjectTeamPanel.jsx';
+import ProjectInvitationsInbox from './ProjectInvitationsInbox.jsx';
+import ProjectResponsibilitiesPanel from './ProjectResponsibilitiesPanel.jsx';
+import ProjectTasksPanel from './ProjectTasksPanel.jsx';
+import ProjectContributionsPanel from './ProjectContributionsPanel.jsx';
+import ProjectWorkingAgreementPanel from './ProjectWorkingAgreementPanel.jsx';
+import './phase8-work-items.css';
 import './research-projects.css';
 import './ui-controls.css';
 
@@ -24,7 +31,7 @@ const COPY = {
     status: 'Status', stage: 'Research stage', area: 'Research area', dates: 'Timeline', created: 'Created', updated: 'Last updated', version: 'Version', open: 'Open workspace', source: 'Created from opportunity', noArea: 'Research area not set', noGoal: 'No research goal has been added yet.',
     details: 'Project overview', goal: 'Research goal', affiliation: 'Owner affiliation', edit: 'Edit project', close: 'Close', recruitment: 'Recruitment', recruitmentText: 'Your Project remains private. Publish a separate campus Opportunity brief to find collaborators.', findCollaborators: 'Find collaborators', postOpportunity: 'Post an opportunity', manageRecruitment: 'Manage recruitment', continueDraft: 'Continue draft', activeCampaign: 'A current recruitment campaign is linked to this Project.', noCampaign: 'No recruitment campaign has been posted for this Project yet.', recruitmentHistory: 'Campaign history', terminalRecruitment: 'Recruitment can only be started while the Project is in Draft or Active status.', projectPrivateRecruitment: 'Only the Opportunity brief is discoverable. Project details, milestones and private workspace data stay private.', lifecycle: 'Project lifecycle', milestones: 'Milestones', addMilestone: 'Add milestone', noMilestones: 'No milestones yet', noMilestonesText: 'Add a milestone to give your research work a clear next step.', milestoneTitle: 'Milestone title', description: 'Description', dueDate: 'Due date', displayOrder: 'Display order', milestoneStatus: 'Milestone status', save: 'Save changes', createProject: 'Create project', cancel: 'Cancel', saving: 'Saving…', adding: 'Adding…', projectTitle: 'Project title', projectTitleHint: 'Use 5–180 characters.', researchGoal: 'Research goal', researchArea: 'Research area', projectStage: 'Project stage', startDate: 'Target start date', endDate: 'Target end date', chooseAffiliation: 'Choose a current DIU affiliation', pendingNote: 'Pending affiliation verification is allowed for project creation. The server still validates that this is your current DIU affiliation and that its type matches your account role.', selectAffiliation: 'Select affiliation', noAffOption: 'No eligible current DIU affiliation', sourceOpportunity: 'Create from an existing Opportunity (optional)', noSourceOpportunity: 'No eligible standalone published Opportunity', sourceOpportunityHint: 'Choose one of your own published Opportunities to preserve the recruitment-first workflow. The same affiliation must be used.' ,
     transition: 'Move to', confirmTransition: 'Change this project status to', statusUpdated: 'Project status updated.', projectCreated: 'Project created successfully.', projectUpdated: 'Project updated successfully.', milestoneCreated: 'Milestone created.', milestoneUpdated: 'Milestone updated.', retryConflict: 'This project changed since you opened it. The latest version has been loaded; review it and try again.', errorTitle: 'We could not complete that request',
-    planned: 'Planned', inProgress: 'In progress', completed: 'Completed', cancelled: 'Cancelled', draft: 'Draft', active: 'Active', onHold: 'On hold', archived: 'Archived', idea: 'Idea', planning: 'Planning', literatureReview: 'Literature review', dataCollection: 'Data collection', experimentation: 'Experimentation', analysis: 'Analysis', writing: 'Writing', other: 'Other', dateNotSet: 'Not set', page: 'Page', of: 'of', previous: 'Previous', next: 'Next', editMilestone: 'Edit milestone', projectActions: 'Available actions', privateNote: 'Only you can access projects you own. Team membership and contribution tracking are part of the next roadmap phase.',
+    planned: 'Planned', inProgress: 'In progress', completed: 'Completed', cancelled: 'Cancelled', draft: 'Draft', active: 'Active', onHold: 'On hold', archived: 'Archived', idea: 'Idea', planning: 'Planning', literatureReview: 'Literature review', dataCollection: 'Data collection', experimentation: 'Experimentation', analysis: 'Analysis', writing: 'Writing', other: 'Other', dateNotSet: 'Not set', page: 'Page', of: 'of', previous: 'Previous', next: 'Next', editMilestone: 'Edit milestone', projectActions: 'Available actions', privateNote: 'Project details and collaboration records are available only to the owner and active team members.',
   },
   bn: {
     eyebrow: 'গবেষণা কর্মক্ষেত্র', title: 'আমার গবেষণা প্রজেক্ট', subtitle: 'নিজের গবেষণা প্রজেক্ট তৈরি ও পরিচালনা করুন, lifecycle update করুন এবং milestone এক জায়গায় রাখুন।',
@@ -33,7 +40,7 @@ const COPY = {
     status: 'অবস্থা', stage: 'গবেষণার ধাপ', area: 'গবেষণার ক্ষেত্র', dates: 'সময়সীমা', created: 'তৈরি হয়েছে', updated: 'সর্বশেষ আপডেট', version: 'ভার্সন', open: 'Workspace খুলুন', source: 'যে opportunity থেকে তৈরি', noArea: 'গবেষণার ক্ষেত্র দেওয়া হয়নি', noGoal: 'এখনো গবেষণার লক্ষ্য যোগ করা হয়নি।',
     details: 'প্রজেক্টের সারসংক্ষেপ', goal: 'গবেষণার লক্ষ্য', affiliation: 'Owner affiliation', edit: 'প্রজেক্ট সম্পাদনা', close: 'বন্ধ', recruitment: 'সহযোগী নিয়োগ', recruitmentText: 'আপনার Project private থাকবে। collaborator খুঁজতে আলাদা campus Opportunity প্রকাশ করুন।', findCollaborators: 'সহযোগী খুঁজুন', postOpportunity: 'Opportunity পোস্ট করুন', manageRecruitment: 'Recruitment পরিচালনা', continueDraft: 'Draft চালিয়ে যান', activeCampaign: 'এই Project-এর সঙ্গে একটি চলমান recruitment campaign যুক্ত আছে।', noCampaign: 'এই Project-এর জন্য এখনো কোনো Opportunity প্রকাশ করা হয়নি।', recruitmentHistory: 'Campaign history', terminalRecruitment: 'শুধু Draft বা Active Project থেকে recruitment শুরু করা যাবে।', projectPrivateRecruitment: 'শুধু Opportunity brief আবিষ্কারযোগ্য হবে। Project details, milestone ও private workspace তথ্য private থাকবে।', lifecycle: 'Project lifecycle', milestones: 'Milestone', addMilestone: 'Milestone যোগ করুন', noMilestones: 'এখনো কোনো milestone নেই', noMilestonesText: 'গবেষণার পরবর্তী ধাপ পরিষ্কার করতে একটি milestone যোগ করুন।', milestoneTitle: 'Milestone-এর নাম', description: 'বিবরণ', dueDate: 'শেষ তারিখ', displayOrder: 'ক্রম', milestoneStatus: 'Milestone-এর অবস্থা', save: 'পরিবর্তন সংরক্ষণ', createProject: 'প্রজেক্ট তৈরি', cancel: 'বাতিল', saving: 'সংরক্ষণ হচ্ছে…', adding: 'যোগ হচ্ছে…', projectTitle: 'প্রজেক্টের নাম', projectTitleHint: '৫–১৮০ অক্ষর ব্যবহার করুন।', researchGoal: 'গবেষণার লক্ষ্য', researchArea: 'গবেষণার ক্ষেত্র', projectStage: 'গবেষণার ধাপ', startDate: 'শুরুর সম্ভাব্য তারিখ', endDate: 'শেষের সম্ভাব্য তারিখ', chooseAffiliation: 'বর্তমান DIU affiliation নির্বাচন করুন', pendingNote: 'Affiliation verification pending থাকলেও project তৈরি করা যাবে। তবে server নিশ্চিত করবে affiliation-টি আপনার বর্তমান DIU record এবং account role-এর সঙ্গে সামঞ্জস্যপূর্ণ।', selectAffiliation: 'Affiliation নির্বাচন করুন', noAffOption: 'উপযুক্ত current DIU affiliation নেই', sourceOpportunity: 'বিদ্যমান Opportunity থেকে তৈরি করুন (ঐচ্ছিক)', noSourceOpportunity: 'উপযুক্ত standalone published Opportunity নেই', sourceOpportunityHint: 'Recruitment-first workflow রাখতে নিজের প্রকাশিত Opportunity নির্বাচন করুন। একই affiliation ব্যবহার করতে হবে।',
     transition: 'পরিবর্তন করুন', confirmTransition: 'প্রজেক্টের অবস্থা পরিবর্তন করে', statusUpdated: 'প্রজেক্টের অবস্থা আপডেট হয়েছে।', projectCreated: 'প্রজেক্ট তৈরি হয়েছে।', projectUpdated: 'প্রজেক্ট আপডেট হয়েছে।', milestoneCreated: 'Milestone যোগ হয়েছে।', milestoneUpdated: 'Milestone আপডেট হয়েছে।', retryConflict: 'প্রজেক্টটি পরিবর্তিত হয়েছে। সর্বশেষ version লোড করা হয়েছে; দেখে আবার চেষ্টা করুন।', errorTitle: 'অনুরোধটি সম্পন্ন করা যায়নি',
-    planned: 'পরিকল্পিত', inProgress: 'চলমান', completed: 'সম্পন্ন', cancelled: 'বাতিল', draft: 'খসড়া', active: 'চলমান', onHold: 'স্থগিত', archived: 'আর্কাইভ', idea: 'ধারণা', planning: 'পরিকল্পনা', literatureReview: 'সাহিত্য পর্যালোচনা', dataCollection: 'তথ্য সংগ্রহ', experimentation: 'পরীক্ষা-নিরীক্ষা', analysis: 'বিশ্লেষণ', writing: 'লেখালেখি', other: 'অন্যান্য', dateNotSet: 'নির্ধারিত নয়', page: 'পৃষ্ঠা', of: '/', previous: 'আগের', next: 'পরের', editMilestone: 'Milestone সম্পাদনা', projectActions: 'সম্ভাব্য কাজ', privateNote: 'আপনার নিজের প্রজেক্ট শুধু আপনিই দেখতে পারবেন। Team membership ও contribution tracking পরবর্তী roadmap phase-এর অংশ।',
+    planned: 'পরিকল্পিত', inProgress: 'চলমান', completed: 'সম্পন্ন', cancelled: 'বাতিল', draft: 'খসড়া', active: 'চলমান', onHold: 'স্থগিত', archived: 'আর্কাইভ', idea: 'ধারণা', planning: 'পরিকল্পনা', literatureReview: 'সাহিত্য পর্যালোচনা', dataCollection: 'তথ্য সংগ্রহ', experimentation: 'পরীক্ষা-নিরীক্ষা', analysis: 'বিশ্লেষণ', writing: 'লেখালেখি', other: 'অন্যান্য', dateNotSet: 'নির্ধারিত নয়', page: 'পৃষ্ঠা', of: '/', previous: 'আগের', next: 'পরের', editMilestone: 'Milestone সম্পাদনা', projectActions: 'সম্ভাব্য কাজ', privateNote: 'Project details ও collaboration records শুধু owner এবং active team members দেখতে পারবেন।',
   },
 };
 
@@ -231,10 +238,11 @@ function MilestoneEditorModal({ milestone, nextOrder, onClose, onSubmit, submitt
   );
 }
 
-function ProjectDetailsDialog({ project, loading, error, onClose, onRefresh, onEdit, onTransition, onAddMilestone, onEditMilestone, onPostOpportunity, onManageOpportunity, busy, language }) {
+function ProjectDetailsDialog({ project, loading, error, onClose, onRefresh, onEdit, onTransition, onAddMilestone, onEditMilestone, onPostOpportunity, onManageOpportunity, currentUsername, currentUserId, busy, language }) {
   const bn = language === 'bn';
   const locked = projectIsLocked(project?.status);
-  const canRecruit = project?.status === 'DRAFT' || project?.status === 'ACTIVE';
+  const isOwner = Boolean(project?.ownerUserId && currentUserId && project.ownerUserId === currentUserId);
+  const canRecruit = isOwner && (project?.status === 'DRAFT' || project?.status === 'ACTIVE');
   const recruitmentOpportunities = project?.recruitmentOpportunities || [];
   const activeRecruitment = recruitmentOpportunities.filter((item) => ['OPEN', 'PAUSED'].includes(item.status));
   const draftRecruitment = recruitmentOpportunities.filter((item) => item.status === 'DRAFT');
@@ -247,19 +255,25 @@ function ProjectDetailsDialog({ project, loading, error, onClose, onRefresh, onE
         {loading && <div className="rgp-detail-loading"><span className="rgp-spinner"/>{textFor('loading', language)}</div>}
         {error && <div className="rgp-alert rgp-alert-error rgp-detail-error">{error}<button data-ico="refresh" type="button" onClick={onRefresh}>{textFor('retry', language)}</button></div>}
         {!loading && project && <div className="rgp-details-body">
-          <div className="rgp-detail-toolbar"><button type="button" className="rgp-button rgp-button-quiet" onClick={onRefresh} disabled={busy}><ProjectGlyph name="refresh" size={15}/>{textFor('refresh', language)}</button><button type="button" className="rgp-button rgp-button-primary" onClick={onEdit} disabled={locked || busy}><ProjectGlyph name="edit" size={15}/>{textFor('edit', language)}</button></div>
+          <div className="rgp-detail-toolbar"><button type="button" className="rgp-button rgp-button-quiet" onClick={onRefresh} disabled={busy}><ProjectGlyph name="refresh" size={15}/>{textFor('refresh', language)}</button><button type="button" className="rgp-button rgp-button-primary" onClick={onEdit} disabled={!isOwner || locked || busy} title={!isOwner ? (bn ? 'শুধু Project owner edit করতে পারবেন।' : 'Only the project owner can edit project details.') : undefined}><ProjectGlyph name="edit" size={15}/>{textFor('edit', language)}</button></div>
           <section className="rgp-detail-section"><div className="rgp-section-title"><h3>{textFor('details', language)}</h3><span>v{project.version}</span></div><div className="rgp-detail-grid"><div><small>{textFor('area', language)}</small><b>{project.researchArea || textFor('noArea', language)}</b></div><div><small>{textFor('stage', language)}</small><b>{stageText(project.projectStage, language)}</b></div><div><small>{textFor('dates', language)}</small><b>{formatDate(project.targetStartDate, language)} – {formatDate(project.targetEndDate, language)}</b></div><div><small>{textFor('affiliation', language)}</small><b>{currentAffiliation || 'DIU'}</b></div><div><small>{textFor('created', language)}</small><b>{formatDateTime(project.createdAt, language)}</b></div><div><small>{textFor('updated', language)}</small><b>{formatDateTime(project.updatedAt, language)}</b></div></div>{project.researchGoal ? <div className="rgp-goal-block"><small>{textFor('goal', language)}</small><p>{project.researchGoal}</p></div> : <p className="rgp-muted-line">{textFor('noGoal', language)}</p>}{project.sourceOpportunityTitle && <div className="rgp-source-note"><small>{textFor('source', language)}</small><b>{project.sourceOpportunityTitle}</b></div>}</section>
           <section className="rgp-detail-section rgp-recruitment-section">
             <div className="rgp-section-title"><div><h3>{textFor('recruitment', language)}</h3><small>{textFor('recruitmentText', language)}</small></div><span className="rgp-recruitment-count">{recruitmentOpportunities.length}</span></div>
-            {recruitmentOpportunities.length > 0 ? <div className="rgp-recruitment-list">{recruitmentOpportunities.map((campaign) => <article className="rgp-recruitment-item" key={campaign.id}><div className="rgp-recruitment-mark"><ProjectGlyph name="megaphone" size={17}/></div><div className="rgp-recruitment-copy"><b>{campaign.title}</b><small>{statusText(campaign.status, language)} · {campaign.publishedAt ? formatDateTime(campaign.publishedAt, language) : (bn ? 'এখনো প্রকাশ হয়নি' : 'Not published yet')}</small></div><button type="button" className="rgp-button rgp-button-quiet rgp-button-small" onClick={() => onManageOpportunity?.({ ...campaign, researchProjectId: project.id, researchProjectTitle: project.title, ownerAffiliationId: project.ownerAffiliationId })} disabled={busy}>{campaign.status === 'DRAFT' ? textFor('continueDraft', language) : textFor('manageRecruitment', language)} <ProjectGlyph name="arrow" size={13}/></button></article>)}</div> : <p className="rgp-muted-line">{textFor('noCampaign', language)}</p>}
+            {recruitmentOpportunities.length > 0 ? <div className="rgp-recruitment-list">{recruitmentOpportunities.map((campaign) => <article className="rgp-recruitment-item" key={campaign.id}><div className="rgp-recruitment-mark"><ProjectGlyph name="megaphone" size={17}/></div><div className="rgp-recruitment-copy"><b>{campaign.title}</b><small>{statusText(campaign.status, language)} · {campaign.publishedAt ? formatDateTime(campaign.publishedAt, language) : (bn ? 'এখনো প্রকাশ হয়নি' : 'Not published yet')}</small></div><button type="button" className="rgp-button rgp-button-quiet rgp-button-small" onClick={() => onManageOpportunity?.({ ...campaign, researchProjectId: project.id, researchProjectTitle: project.title, ownerAffiliationId: project.ownerAffiliationId })} disabled={!isOwner || busy}>{campaign.status === 'DRAFT' ? textFor('continueDraft', language) : textFor('manageRecruitment', language)} <ProjectGlyph name="arrow" size={13}/></button></article>)}</div> : <p className="rgp-muted-line">{textFor('noCampaign', language)}</p>}
             {activeRecruitment.length > 0 && <div className="rgp-recruitment-active-note"><ProjectGlyph name="users" size={15}/>{textFor('activeCampaign', language)}</div>}
             {canRecruit && activeRecruitment.length === 0 && draftRecruitment.length === 0 && <button type="button" className="rgp-recruitment-cta" onClick={() => onPostOpportunity?.(project)} disabled={busy}><span className="rgp-recruitment-cta-icon"><ProjectGlyph name="users" size={20}/></span><span><b>{textFor('findCollaborators', language)}</b><small>{textFor('postOpportunity', language)}</small></span><span className="rgp-recruitment-cta-arrow"><ProjectGlyph name="arrow" size={16}/></span></button>}
             {!canRecruit && <p className="rgp-muted-line">{textFor('terminalRecruitment', language)}</p>}
             <div className="rgp-recruitment-private-note"><ProjectGlyph name="lock" size={14}/>{textFor('projectPrivateRecruitment', language)}</div>
           </section>
-          <section className="rgp-detail-section"><div className="rgp-section-title"><h3>{textFor('lifecycle', language)}</h3><StatusPill value={project.status} language={language}/></div>{NEXT_STATUSES[project.status]?.length ? <div className="rgp-transition-row">{NEXT_STATUSES[project.status].map((nextStatus) => <button type="button" key={nextStatus} className={`rgp-transition-button rgp-transition-${nextStatus.toLowerCase().replaceAll('_', '-')}`} onClick={() => onTransition(nextStatus)} disabled={busy}>{textFor('transition', language)} <b>{statusText(nextStatus, language)}</b></button>)}</div> : <p className="rgp-muted-line">{bn ? 'এই lifecycle state থেকে আর কোনো status transition নেই।' : 'This project is in a terminal lifecycle state. No further status transitions are available.'}</p>}</section>
-          <section className="rgp-detail-section rgp-milestones-section"><div className="rgp-section-title"><div><h3>{textFor('milestones', language)}</h3><small>{milestones.length} {bn ? 'টি milestone' : milestones.length === 1 ? 'milestone' : 'milestones'}</small></div><button type="button" className="rgp-button rgp-button-primary rgp-button-small" onClick={onAddMilestone} disabled={locked || busy}><ProjectGlyph name="plus" size={14}/>{textFor('addMilestone', language)}</button></div>
-            {milestones.length ? <div className="rgp-milestone-list">{milestones.map((milestone) => <article className="rgp-milestone-item" key={milestone.id}><div className="rgp-milestone-order">{String(milestone.displayOrder + 1).padStart(2, '0')}</div><div className="rgp-milestone-copy"><div className="rgp-milestone-title"><b>{milestone.title}</b><StatusPill value={milestone.status} language={language}/></div>{milestone.description && <p>{milestone.description}</p>}<small><ProjectGlyph name="calendar" size={13}/>{formatDate(milestone.dueDate, language)}{milestone.completedAt ? ` · ${bn ? 'সম্পন্ন' : 'Completed'} ${formatDateTime(milestone.completedAt, language)}` : ''}</small></div><button type="button" className="rgp-icon-button" onClick={() => onEditMilestone(milestone)} disabled={locked || busy} aria-label={textFor('editMilestone', language)}><ProjectGlyph name="edit" size={15}/></button></article>)}</div> : <div className="rgp-inline-empty"><div className="rgp-empty-symbol"><ProjectGlyph name="calendar" size={21}/></div><b>{textFor('noMilestones', language)}</b><p>{textFor('noMilestonesText', language)}</p>{!locked && <button type="button" className="rgp-text-button" onClick={onAddMilestone}>{textFor('addMilestone', language)} <ProjectGlyph name="arrow" size={14}/></button>}</div>}
+          <ProjectTeamPanel projectId={project.id} currentUsername={currentUsername} currentUserId={currentUserId} projectStatus={project.status} language={language}/>
+          <ProjectResponsibilitiesPanel projectId={project.id} projectStatus={project.status} currentUserId={currentUserId} language={language}/>
+          <ProjectTasksPanel projectId={project.id} projectStatus={project.status} currentUserId={currentUserId} language={language}/>
+          <ProjectContributionsPanel projectId={project.id} currentUserId={currentUserId} language={language}/>
+          <ProjectWorkingAgreementPanel projectId={project.id} currentUserId={currentUserId} language={language}/>
+          <section className="rgp-detail-section"><div className="rgp-section-title"><h3>{textFor('lifecycle', language)}</h3><StatusPill value={project.status} language={language}/></div>{isOwner ? (NEXT_STATUSES[project.status]?.length ? <div className="rgp-transition-row">{NEXT_STATUSES[project.status].map((nextStatus) => <button type="button" key={nextStatus} className={`rgp-transition-button rgp-transition-${nextStatus.toLowerCase().replaceAll('_', '-')}`} onClick={() => onTransition(nextStatus)} disabled={busy}>{textFor('transition', language)} <b>{statusText(nextStatus, language)}</b></button>)}</div> : <p className="rgp-muted-line">{bn ? 'এই lifecycle state থেকে আর কোনো status transition নেই।' : 'This project is in a terminal lifecycle state. No further status transitions are available.'}</p>) : <p className="rgp-muted-line">{bn ? 'Project lifecycle পরিবর্তন করতে owner-এর অনুমতি প্রয়োজন।' : 'Only the project owner can change the project lifecycle.'}</p>}</section>
+          {!isOwner && <p className="rgp-phase8-readonly-note">{bn ? 'আপনি এই project-এর active team member। Project-এর মূল details ও lifecycle owner পরিচালনা করেন।' : 'You are an active team member. The project owner manages core project details and lifecycle.'}</p>}
+          <section className="rgp-detail-section rgp-milestones-section"><div className="rgp-section-title"><div><h3>{textFor('milestones', language)}</h3><small>{milestones.length} {bn ? 'টি milestone' : milestones.length === 1 ? 'milestone' : 'milestones'}</small></div>{isOwner && <button type="button" className="rgp-button rgp-button-primary rgp-button-small" onClick={onAddMilestone} disabled={locked || busy}><ProjectGlyph name="plus" size={14}/>{textFor('addMilestone', language)}</button>}</div>
+            {milestones.length ? <div className="rgp-milestone-list">{milestones.map((milestone) => <article className="rgp-milestone-item" key={milestone.id}><div className="rgp-milestone-order">{String(milestone.displayOrder + 1).padStart(2, '0')}</div><div className="rgp-milestone-copy"><div className="rgp-milestone-title"><b>{milestone.title}</b><StatusPill value={milestone.status} language={language}/></div>{milestone.description && <p>{milestone.description}</p>}<small><ProjectGlyph name="calendar" size={13}/>{formatDate(milestone.dueDate, language)}{milestone.completedAt ? ` · ${bn ? 'সম্পন্ন' : 'Completed'} ${formatDateTime(milestone.completedAt, language)}` : ''}</small></div>{isOwner && <button type="button" className="rgp-icon-button" onClick={() => onEditMilestone(milestone)} disabled={locked || busy} aria-label={textFor('editMilestone', language)}><ProjectGlyph name="edit" size={15}/></button>}</article>)}</div> : <div className="rgp-inline-empty"><div className="rgp-empty-symbol"><ProjectGlyph name="calendar" size={21}/></div><b>{textFor('noMilestones', language)}</b><p>{textFor('noMilestonesText', language)}</p>{isOwner && !locked && <button type="button" className="rgp-text-button" onClick={onAddMilestone}>{textFor('addMilestone', language)} <ProjectGlyph name="arrow" size={14}/></button>}</div>}
           </section>
           <div className="rgp-private-note"><ProjectGlyph name="lock" size={15}/>{textFor('privateNote', language)}</div>
         </div>}
@@ -268,9 +282,15 @@ function ProjectDetailsDialog({ project, loading, error, onClose, onRefresh, onE
   );
 }
 
-export default function ResearchProjectsPage({ affiliations = [], accountRoles = [], affiliationsLoading = false, onRefreshAffiliations, onNavigate, onPostOpportunity, onManageOpportunity, language = 'en' }) {
+export default function ResearchProjectsPage({ affiliations = [], accountRoles = [], currentUsername = '', currentUserId = '', affiliationsLoading = false, onRefreshAffiliations, onNavigate, onPostOpportunity, onManageOpportunity, language = 'en' }) {
   const bn = language === 'bn';
   const [projects, setProjects] = useState([]);
+  const [sharedProjects, setSharedProjects] = useState([]);
+  const [sharedPage, setSharedPage] = useState(0);
+  const [sharedTotalPages, setSharedTotalPages] = useState(0);
+  const [sharedTotalElements, setSharedTotalElements] = useState(0);
+  const [sharedLoading, setSharedLoading] = useState(true);
+  const [sharedError, setSharedError] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [searchDraft, setSearchDraft] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -313,6 +333,25 @@ export default function ResearchProjectsPage({ affiliations = [], accountRoles =
     }
   }, [statusFilter, searchQuery, bn]);
 
+  const loadSharedProjects = useCallback(async (targetPage = 0, silent = false) => {
+    if (!silent) setSharedLoading(true);
+    setSharedError('');
+    try {
+      const result = await api.getSharedResearchProjects({ status: statusFilter || undefined, query: searchQuery || undefined, page: targetPage, size: 12 });
+      setSharedProjects(Array.isArray(result?.content) ? result.content : []);
+      setSharedPage(Number.isInteger(result?.page) ? result.page : targetPage);
+      setSharedTotalPages(Number(result?.totalPages || 0));
+      setSharedTotalElements(Number(result?.totalElements || 0));
+    } catch (requestError) {
+      setSharedError(requestError?.message || (bn ? 'আপনার সঙ্গে share করা project লোড করা যায়নি।' : 'Shared projects could not be loaded.'));
+      setSharedProjects([]);
+      setSharedTotalElements(0);
+      setSharedTotalPages(0);
+    } finally {
+      if (!silent) setSharedLoading(false);
+    }
+  }, [statusFilter, searchQuery, bn]);
+
   useEffect(() => {
     let active = true;
     const run = async () => {
@@ -334,6 +373,29 @@ export default function ResearchProjectsPage({ affiliations = [], accountRoles =
     run();
     return () => { active = false; };
   }, [statusFilter, searchQuery, page, refreshKey, bn]);
+
+  useEffect(() => {
+    let active = true;
+    setSharedLoading(true);
+    setSharedError('');
+    api.getSharedResearchProjects({ status: statusFilter || undefined, query: searchQuery || undefined, page: sharedPage, size: 12 })
+      .then((result) => {
+        if (!active) return;
+        setSharedProjects(Array.isArray(result?.content) ? result.content : []);
+        setSharedPage(Number.isInteger(result?.page) ? result.page : sharedPage);
+        setSharedTotalPages(Number(result?.totalPages || 0));
+        setSharedTotalElements(Number(result?.totalElements || 0));
+      })
+      .catch((requestError) => {
+        if (!active) return;
+        setSharedError(requestError?.message || (bn ? 'আপনার সঙ্গে share করা project লোড করা যায়নি।' : 'Shared projects could not be loaded.'));
+        setSharedProjects([]);
+        setSharedTotalElements(0);
+        setSharedTotalPages(0);
+      })
+      .finally(() => { if (active) setSharedLoading(false); });
+    return () => { active = false; };
+  }, [statusFilter, searchQuery, sharedPage, refreshKey, bn]);
 
   useEffect(() => {
     let active = true;
@@ -411,6 +473,7 @@ export default function ResearchProjectsPage({ affiliations = [], accountRoles =
         setSearchDraft('');
         setSearchQuery('');
         setPage(0);
+        setSharedPage(0);
       }
       setNotice(textFor(editor?.mode === 'edit' ? 'projectUpdated' : 'projectCreated', language));
       refreshList();
@@ -479,18 +542,19 @@ export default function ResearchProjectsPage({ affiliations = [], accountRoles =
     }
   };
 
-  const applySearch = (event) => { event.preventDefault(); setPage(0); setSearchQuery(searchDraft.trim()); };
-  const clearFilters = () => { setSearchDraft(''); setSearchQuery(''); setStatusFilter(''); setPage(0); };
+  const applySearch = (event) => { event.preventDefault(); setPage(0); setSharedPage(0); setSearchQuery(searchDraft.trim()); };
+  const clearFilters = () => { setSearchDraft(''); setSearchQuery(''); setStatusFilter(''); setPage(0); setSharedPage(0); };
   const pageCount = Math.max(totalPages, 1);
 
   return (
     <div className="rgp-page">
       <header className="rgp-page-header"><div><span className="rgp-eyebrow">{textFor('eyebrow', language)}</span><h1>{textFor('title', language)}</h1><p>{textFor('subtitle', language)}</p></div><div className="rgp-header-actions"><button type="button" className="rgp-button rgp-button-quiet" onClick={() => { setRefreshKey((value) => value + 1); onRefreshAffiliations?.(); }} disabled={loading}><ProjectGlyph name="refresh" size={15}/>{textFor('refresh', language)}</button><button type="button" className="rgp-button rgp-button-primary" onClick={() => setEditor({ mode: 'create' })} disabled={affiliationsLoading || !eligibleAffiliations.length}><ProjectGlyph name="plus" size={16}/>{textFor('create', language)}</button></div></header>
-      <section className="rgp-workspace-banner"><div className="rgp-banner-icon"><ProjectGlyph name="folder" size={21}/></div><div><b>{bn ? 'Private by ownership' : 'Private by ownership'}</b><p>{bn ? 'এই workspace-এ আপনার নিজের project-গুলোই দেখানো হয়। অন্য researcher-এর project এখানে প্রকাশ করা হয় না।' : 'This workspace only returns projects you own. Projects belonging to other researchers are not exposed here.'}</p></div><span className="rgp-banner-count">{totalElements}</span></section>
+      <section className="rgp-workspace-banner"><div className="rgp-banner-icon"><ProjectGlyph name="folder" size={21}/></div><div><b>{bn ? 'Your research workspace' : 'Your research workspace'}</b><p>{bn ? 'আপনার নিজের project এবং team membership-এর মাধ্যমে আপনার সঙ্গে share করা project এখানে থাকবে।' : 'Access projects you own and projects shared with you through active team membership.'}</p></div><span className="rgp-banner-count">{totalElements + sharedTotalElements}</span></section>
+      <ProjectInvitationsInbox language={language} onMembershipChange={refreshList}/>
       {notice && <div className="rgp-toast" role="status">{notice}</div>}
       <form className="rgp-toolbar" onSubmit={applySearch}>
         <label className="rgp-search"><ProjectGlyph name="search" size={17}/><input value={searchDraft} onChange={(event) => setSearchDraft(event.target.value)} maxLength={180} placeholder={textFor('search', language)} aria-label={textFor('search', language)}/></label>
-        <select className="rgp-status-filter" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(0); }} aria-label={textFor('status', language)}><option value="">{textFor('allStatuses', language)}</option>{PROJECT_STATUSES.map((status) => <option value={status} key={status}>{statusText(status, language)}</option>)}</select>
+        <select className="rgp-status-filter" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(0); setSharedPage(0); }} aria-label={textFor('status', language)}><option value="">{textFor('allStatuses', language)}</option>{PROJECT_STATUSES.map((status) => <option value={status} key={status}>{statusText(status, language)}</option>)}</select>
         <button data-ico="search" type="submit" className="rgp-button rgp-button-secondary">{textFor('searchButton', language)}</button>
         {(searchDraft || searchQuery || statusFilter) && <button data-ico="x" type="button" className="rgp-clear-button" onClick={clearFilters}>{textFor('clear', language)}</button>}
       </form>
@@ -505,11 +569,25 @@ export default function ResearchProjectsPage({ affiliations = [], accountRoles =
         <div className="rgp-project-card-dates"><span><ProjectGlyph name="calendar" size={14}/>{formatDate(project.targetStartDate, language)}</span><span>→</span><span>{formatDate(project.targetEndDate, language)}</span></div>
         <div className="rgp-project-card-foot"><span>v{project.version} · {formatDateTime(project.updatedAt, language)}</span><button type="button" onClick={() => openDetails(project)}>{textFor('open', language)} <ProjectGlyph name="arrow" size={14}/></button></div>
       </article>)}</div> : !error && <div className="rgp-empty-state"><div className="rgp-empty-symbol"><ProjectGlyph name={searchQuery || statusFilter ? 'search' : 'folder'} size={24}/></div><h2>{searchQuery || statusFilter ? textFor('noMatch', language) : textFor('emptyTitle', language)}</h2><p>{searchQuery || statusFilter ? textFor('noMatchText', language) : textFor('emptyText', language)}</p>{eligibleAffiliations.length ? <button type="button" className="rgp-button rgp-button-primary" onClick={() => searchQuery || statusFilter ? clearFilters() : setEditor({ mode: 'create' })}>{searchQuery || statusFilter ? textFor('clear', language) : textFor('createFirst', language)}</button> : <button type="button" className="rgp-button rgp-button-secondary" onClick={() => onNavigate?.('profile')}>{textFor('openProfile', language)}</button>}</div>}
-      {totalPages > 1 && <nav className="rgp-pagination" aria-label="Project pages"><button type="button" className="rgp-button rgp-button-quiet" onClick={() => setPage((current) => Math.max(0, current - 1))} data-arrow="left" disabled={page <= 0 || loading}>{textFor('previous', language)}</button><span>{textFor('page', language)} <b>{page + 1}</b> {textFor('of', language)} <b>{totalPages}</b></span><button type="button" className="rgp-button rgp-button-quiet" onClick={() => setPage((current) => Math.min(totalPages - 1, current + 1))} data-arrow="right" disabled={page + 1 >= totalPages || loading}>{textFor('next', language)}</button></nav>}
+      {totalPages > 1 && <nav className="rgp-pagination" aria-label="Owned project pages"><button type="button" className="rgp-button rgp-button-quiet" onClick={() => setPage((current) => Math.max(0, current - 1))} data-arrow="left" disabled={page <= 0 || loading}>{textFor('previous', language)}</button><span>{textFor('page', language)} <b>{page + 1}</b> {textFor('of', language)} <b>{totalPages}</b></span><button type="button" className="rgp-button rgp-button-quiet" onClick={() => setPage((current) => Math.min(totalPages - 1, current + 1))} data-arrow="right" disabled={page + 1 >= totalPages || loading}>{textFor('next', language)}</button></nav>}
+
+      <section className="rgp-shared-projects">
+        <div className="rgp-shared-projects-head"><div><span className="rgp-eyebrow">TEAM MEMBERSHIP</span><h2>{bn ? 'আপনার সঙ্গে share করা project' : 'Shared with you'}</h2><p>{bn ? 'আপনি যেসব project-এর active team member, সেগুলো এখানে দেখানো হবে।' : 'Projects where you have an active team membership appear here.'}</p></div><span className="rgp-recruitment-count">{sharedTotalElements}</span></div>
+        {sharedError && <div className="rgp-alert rgp-alert-error" role="alert">{sharedError}<button type="button" onClick={() => loadSharedProjects(sharedPage)}>{bn ? 'আবার চেষ্টা' : 'Retry'}</button></div>}
+        {sharedLoading ? <div className="rgp-phase8-loading"><span className="rgp-spinner"/>{bn ? 'Shared project লোড হচ্ছে…' : 'Loading shared projects…'}</div> : sharedProjects.length ? <div className="rgp-project-grid">{sharedProjects.map((project) => <article className="rgp-project-card rgp-shared-project-card" key={project.id}>
+          <div className="rgp-project-card-top"><div className="rgp-project-icon"><ProjectGlyph name="users" size={20}/></div><StatusPill value={project.status} language={language}/></div>
+          <div className="rgp-project-meta"><span>{bn ? 'Shared team project' : 'Shared team project'}</span>{project.researchArea && <><i/> <span>{project.researchArea}</span></>}</div>
+          <h2>{project.title}</h2>
+          <p className="rgp-project-goal">{project.researchArea || textFor('noArea', language)}</p>
+          <div className="rgp-project-card-dates"><span><ProjectGlyph name="calendar" size={14}/>{formatDate(project.targetStartDate, language)}</span><span>→</span><span>{formatDate(project.targetEndDate, language)}</span></div>
+          <div className="rgp-project-card-foot"><span>v{project.version} · {formatDateTime(project.updatedAt, language)}</span><button type="button" onClick={() => openDetails(project)}>{textFor('open', language)} <ProjectGlyph name="arrow" size={14}/></button></div>
+        </article>)}</div> : <p className="rgp-phase8-muted rgp-shared-empty">{bn ? 'আপনাকে এখনো কোনো project-এ active member হিসেবে যুক্ত করা হয়নি। Invitation accept করলে project এখানে দেখা যাবে।' : 'You are not an active member of any shared project yet. Projects will appear here after you accept an invitation.'}</p>}
+        {sharedTotalPages > 1 && <nav className="rgp-pagination" aria-label="Shared project pages"><button type="button" className="rgp-button rgp-button-quiet" onClick={() => setSharedPage((current) => Math.max(0, current - 1))} data-arrow="left" disabled={sharedPage <= 0 || sharedLoading}>{textFor('previous', language)}</button><span>{textFor('page', language)} <b>{sharedPage + 1}</b> {textFor('of', language)} <b>{sharedTotalPages}</b></span><button type="button" className="rgp-button rgp-button-quiet" onClick={() => setSharedPage((current) => Math.min(sharedTotalPages - 1, current + 1))} data-arrow="right" disabled={sharedPage + 1 >= sharedTotalPages || sharedLoading}>{textFor('next', language)}</button></nav>}
+      </section>
       <div className="rgp-roadmap-note"><ProjectGlyph name="lock" size={15}/>{textFor('privateNote', language)}</div>
 
       {editor && <ProjectEditorModal mode={editor.mode} project={editor.project} affiliations={affiliations} accountRoles={accountRoles} affiliationsLoading={affiliationsLoading || sourceOpportunitiesLoading} sourceOpportunities={sourceOpportunities} onClose={() => !submitting && setEditor(null)} onSubmit={submitProject} submitting={submitting} language={language}/>}
-      {detailId && <ProjectDetailsDialog project={detail} loading={detailLoading} error={detailError} onClose={closeDetails} onRefresh={() => loadDetails(detailId)} onEdit={() => { if (detail && !projectIsLocked(detail.status)) setEditor({ mode: 'edit', project: detail }); }} onTransition={changeStatus} onAddMilestone={() => setMilestoneEditor({ mode: 'create' })} onEditMilestone={(milestone) => setMilestoneEditor({ mode: 'edit', milestone })} onPostOpportunity={onPostOpportunity} onManageOpportunity={onManageOpportunity} busy={busyAction || submitting} language={language}/>}
+      {detailId && <ProjectDetailsDialog project={detail} loading={detailLoading} error={detailError} onClose={closeDetails} onRefresh={() => loadDetails(detailId)} onEdit={() => { if (detail && detail.ownerUserId === currentUserId && !projectIsLocked(detail.status)) setEditor({ mode: 'edit', project: detail }); }} onTransition={changeStatus} onAddMilestone={() => { if (detail?.ownerUserId === currentUserId) setMilestoneEditor({ mode: 'create' }); }} onEditMilestone={(milestone) => { if (detail?.ownerUserId === currentUserId) setMilestoneEditor({ mode: 'edit', milestone }); }} onPostOpportunity={onPostOpportunity} onManageOpportunity={onManageOpportunity} currentUsername={currentUsername} currentUserId={currentUserId} busy={busyAction || submitting} language={language}/>}
       {milestoneEditor && <MilestoneEditorModal milestone={milestoneEditor.milestone} nextOrder={(detail?.milestones || []).reduce((max, item) => Math.max(max, item.displayOrder), -1) + 1} onClose={() => !submitting && setMilestoneEditor(null)} onSubmit={submitMilestone} submitting={submitting} language={language}/>}
     </div>
   );
