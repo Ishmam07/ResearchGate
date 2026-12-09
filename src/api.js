@@ -197,6 +197,15 @@ export const researchGateApi = {
   },
 
   // Authenticated researcher discovery
+  // Personal saved researchers and opportunities.
+  getSavedItems: ({ page = 0, size = 50 } = {}) => apiRequest(`/saved-items${queryString({ page, size })}`),
+  createSavedItem: (itemType, itemId) => apiRequest('/saved-items', {
+    method: 'POST', body: { itemType, itemId },
+  }),
+  deleteSavedItem: (savedItemId) => apiRequest(`/saved-items/${encodeURIComponent(savedItemId)}`, {
+    method: 'DELETE',
+  }),
+
   searchResearchers: (params = {}) => apiRequest(`/researchers${queryString(params)}`),
 
   // Research Project Workspace (Phase 7)

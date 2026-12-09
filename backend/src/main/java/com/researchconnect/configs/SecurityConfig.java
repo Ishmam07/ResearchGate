@@ -184,6 +184,12 @@ public class SecurityConfig {
                                 "/api/v1/project-invitations/**"
                         ).hasAnyRole("STUDENT", "FACULTY")
 
+            // Saved items are restricted to Student and Faculty accounts.
+            .requestMatchers(
+                    "/api/v1/saved-items",
+                    "/api/v1/saved-items/**"
+            ).hasAnyRole("STUDENT", "FACULTY")
+
                         // Applicant-owned application history and withdrawal.
                         .requestMatchers(
                                 "/api/v1/opportunity-applications/**"
