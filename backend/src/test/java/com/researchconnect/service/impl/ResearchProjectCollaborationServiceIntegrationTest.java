@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -82,8 +83,8 @@ class ResearchProjectCollaborationServiceIntegrationTest {
                         "Collect and curate speech samples for the research project.",
                         ProjectResponsibilityCategory.DATA_COLLECTION,
                         fixture.member().getId(),
-                        LocalDate.now().minusDays(1),
-                        LocalDate.now().plusDays(20)
+                        LocalDate.now(ZoneId.of("Asia/Dhaka")).minusDays(1),
+                        LocalDate.now(ZoneId.of("Asia/Dhaka")).plusDays(20)
                 )
         );
         assertEquals(ProjectResponsibilityStatus.ASSIGNED, responsibility.status());
@@ -112,7 +113,7 @@ class ResearchProjectCollaborationServiceIntegrationTest {
                         "Collect ten consented Bangla audio samples.",
                         responsibility.id(), null, fixture.member().getId(),
                         ProjectTaskPriority.HIGH,
-                        LocalDate.now(), LocalDate.now().plusDays(5)
+                        LocalDate.now(ZoneId.of("Asia/Dhaka")), LocalDate.now(ZoneId.of("Asia/Dhaka")).plusDays(5)
                 )
         );
         assertEquals(ProjectTaskStatus.TODO, task.status());
@@ -158,7 +159,7 @@ class ResearchProjectCollaborationServiceIntegrationTest {
                         ProjectContributionCategory.DATA_COLLECTION,
                         "Collected initial pilot speech samples",
                         "Collected and organized the first pilot batch of consented speech samples.",
-                        LocalDate.now(), null, null, null, "internal://pilot-batch-01"
+                        LocalDate.now(ZoneId.of("Asia/Dhaka")), null, null, null, "internal://pilot-batch-01"
                 )
         );
         assertEquals(ProjectContributionStatus.SUBMITTED, submitted.status());
@@ -173,7 +174,7 @@ class ResearchProjectCollaborationServiceIntegrationTest {
                         ProjectContributionCategory.DATA_COLLECTION,
                         "Collected initial pilot speech samples",
                         "Collected and organized the first pilot batch of consented speech samples with source references.",
-                        LocalDate.now(), null, submitted.version()
+                        LocalDate.now(ZoneId.of("Asia/Dhaka")), null, submitted.version()
                 )
         );
         assertEquals(1, outboxRepository.countByEventTypeAndDeliveryStatus(
@@ -324,7 +325,7 @@ class ResearchProjectCollaborationServiceIntegrationTest {
                 new ProjectResponsibilityCreateRequest(
                         "Literature review ownership", "Review the core literature for the study.",
                         ProjectResponsibilityCategory.LITERATURE_REVIEW,
-                        fixture.member().getId(), null, LocalDate.now().plusDays(10)
+                        fixture.member().getId(), null, LocalDate.now(ZoneId.of("Asia/Dhaka")).plusDays(10)
                 )
         );
         collaborationService.decideResponsibility(
@@ -336,7 +337,7 @@ class ResearchProjectCollaborationServiceIntegrationTest {
                 new ProjectTaskCreateRequest(
                         "Prepare literature matrix", "Prepare the initial literature comparison matrix.",
                         responsibility.id(), null, fixture.member().getId(), ProjectTaskPriority.MEDIUM,
-                        null, LocalDate.now().plusDays(5)
+                        null, LocalDate.now(ZoneId.of("Asia/Dhaka")).plusDays(5)
                 )
         );
         ProjectResponsibilityResponse declinedResponsibility = collaborationService.createResponsibility(
@@ -344,7 +345,7 @@ class ResearchProjectCollaborationServiceIntegrationTest {
                 new ProjectResponsibilityCreateRequest(
                         "Second literature responsibility", "A responsibility declined before removal.",
                         ProjectResponsibilityCategory.LITERATURE_REVIEW,
-                        fixture.member().getId(), null, LocalDate.now().plusDays(10)
+                        fixture.member().getId(), null, LocalDate.now(ZoneId.of("Asia/Dhaka")).plusDays(10)
                 )
         );
         collaborationService.decideResponsibility(
@@ -399,7 +400,7 @@ class ResearchProjectCollaborationServiceIntegrationTest {
                 new ProjectResponsibilityCreateRequest(
                         "Open methodology responsibility", "Prepare the methodology section.",
                         ProjectResponsibilityCategory.METHODOLOGY,
-                        fixture.member().getId(), null, LocalDate.now().plusDays(10)
+                        fixture.member().getId(), null, LocalDate.now(ZoneId.of("Asia/Dhaka")).plusDays(10)
                 )
         );
         collaborationService.decideResponsibility(
@@ -411,7 +412,7 @@ class ResearchProjectCollaborationServiceIntegrationTest {
                 new ProjectTaskCreateRequest(
                         "Open methodology task", "Prepare the first methodology outline.",
                         responsibility.id(), null, fixture.member().getId(), ProjectTaskPriority.MEDIUM,
-                        null, LocalDate.now().plusDays(5)
+                        null, LocalDate.now(ZoneId.of("Asia/Dhaka")).plusDays(5)
                 )
         );
         ResearchProjectResponse project = projectService.getMyProject(fixture.owner().getId(), fixture.projectId());
@@ -443,7 +444,7 @@ class ResearchProjectCollaborationServiceIntegrationTest {
                 new ProjectResponsibilityCreateRequest(
                         "Literature synthesis", "Synthesize the selected literature.",
                         ProjectResponsibilityCategory.LITERATURE_REVIEW,
-                        fixture.member().getId(), null, LocalDate.now().plusDays(10)
+                        fixture.member().getId(), null, LocalDate.now(ZoneId.of("Asia/Dhaka")).plusDays(10)
                 )
         );
         ProjectResponsibilityResponse accepted = collaborationService.decideResponsibility(
@@ -455,7 +456,7 @@ class ResearchProjectCollaborationServiceIntegrationTest {
                 new ProjectTaskCreateRequest(
                         "Prepare literature synthesis notes", "Create a structured synthesis document.",
                         created.id(), null, fixture.member().getId(), ProjectTaskPriority.MEDIUM,
-                        null, LocalDate.now().plusDays(5)
+                        null, LocalDate.now(ZoneId.of("Asia/Dhaka")).plusDays(5)
                 )
         );
 
@@ -487,7 +488,7 @@ class ResearchProjectCollaborationServiceIntegrationTest {
                         "Declined literature responsibility",
                         "This responsibility is intentionally declined for validation coverage.",
                         ProjectResponsibilityCategory.LITERATURE_REVIEW,
-                        fixture.member().getId(), null, LocalDate.now().plusDays(10)
+                        fixture.member().getId(), null, LocalDate.now(ZoneId.of("Asia/Dhaka")).plusDays(10)
                 )
         );
         collaborationService.decideResponsibility(
@@ -501,7 +502,7 @@ class ResearchProjectCollaborationServiceIntegrationTest {
                 new ProjectTaskCreateRequest(
                         "Task under declined responsibility", "This task must not be created.",
                         declinedResponsibility.id(), null, fixture.member().getId(),
-                        ProjectTaskPriority.MEDIUM, null, LocalDate.now().plusDays(3)
+                        ProjectTaskPriority.MEDIUM, null, LocalDate.now(ZoneId.of("Asia/Dhaka")).plusDays(3)
                 )
         ));
 
@@ -509,7 +510,7 @@ class ResearchProjectCollaborationServiceIntegrationTest {
                 fixture.owner().getId(), fixture.projectId(),
                 new ProjectMilestoneCreateRequest(
                         "Cancelled milestone", "A terminal milestone used by this validation test.",
-                        LocalDate.now().plusDays(4), 0
+                        LocalDate.now(ZoneId.of("Asia/Dhaka")).plusDays(4), 0
                 )
         );
         ProjectMilestoneResponse cancelledMilestone = projectService.updateMilestone(
@@ -526,7 +527,7 @@ class ResearchProjectCollaborationServiceIntegrationTest {
                 new ProjectTaskCreateRequest(
                         "Task under cancelled milestone", "This task must not be created.",
                         null, cancelledMilestone.id(), fixture.member().getId(),
-                        ProjectTaskPriority.MEDIUM, null, LocalDate.now().plusDays(3)
+                        ProjectTaskPriority.MEDIUM, null, LocalDate.now(ZoneId.of("Asia/Dhaka")).plusDays(3)
                 )
         ));
     }
