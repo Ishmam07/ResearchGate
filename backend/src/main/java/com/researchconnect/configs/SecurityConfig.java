@@ -194,6 +194,11 @@ public class SecurityConfig {
                                 "/api/v1/opportunity-invitations/**"
                         ).hasAnyRole("STUDENT", "FACULTY")
 
+                        // Direct messaging is restricted to Student/Faculty accounts.
+                        .requestMatchers(
+                                "/api/v1/messages/**"
+                        ).hasAnyRole("STUDENT", "FACULTY")
+
                         // Deny every endpoint not explicitly permitted.
 
                         .anyRequest().denyAll()

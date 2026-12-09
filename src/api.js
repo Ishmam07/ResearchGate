@@ -333,6 +333,23 @@ export const researchGateApi = {
   getProjectWorkingAgreementAcknowledgementHistory: (projectId, agreementId) =>
     apiRequest(`/research-projects/${encodeURIComponent(projectId)}/working-agreements/${encodeURIComponent(agreementId)}/acknowledgement-history`),
 
+  // Direct Messages (legacy accepted applications + active Project membership)
+  startMessageConversation: (target) => apiRequest('/messages/conversations', {
+    method: 'POST', body: target,
+  }),
+  getMessageConversations: ({ page = 0, size = 20 } = {}) =>
+    apiRequest(`/messages/conversations${queryString({ page, size })}`),
+  getConversationMessages: (conversationId, { page = 0, size = 50 } = {}) =>
+    apiRequest(`/messages/conversations/${encodeURIComponent(conversationId)}/messages${queryString({ page, size })}`),
+  sendConversationMessage: (conversationId, content) =>
+    apiRequest(`/messages/conversations/${encodeURIComponent(conversationId)}/messages`, {
+      method: 'POST', body: { content },
+    }),
+  markConversationRead: (conversationId) =>
+    apiRequest(`/messages/conversations/${encodeURIComponent(conversationId)}/read`, {
+      method: 'PATCH',
+    }),
+
   // Opportunity recruitment and collaboration workflow
   createOpportunityDraft: (draft) => apiRequest('/opportunities/drafts', {
     method: 'POST', body: draft,

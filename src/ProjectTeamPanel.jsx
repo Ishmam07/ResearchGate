@@ -10,7 +10,7 @@ function affiliationLabel(person) {
   return [person.affiliationType, person.departmentName, person.programName].filter(Boolean).join(' · ');
 }
 
-export default function ProjectTeamPanel({ projectId, currentUsername, currentUserId = '', projectStatus, language = 'en' }) {
+export default function ProjectTeamPanel({ projectId, currentUsername, currentUserId = '', projectStatus, onOpenMessage, language = 'en' }) {
   const bn = language === 'bn';
   const [team, setTeam] = useState(null);
   const [invitations, setInvitations] = useState([]);
@@ -141,6 +141,24 @@ export default function ProjectTeamPanel({ projectId, currentUsername, currentUs
     }
   };
 
+  const openMessageConversation = async (memberUserId = null) => {
+    const actionId = memberUserId || 'owner';
+    setBusyId(`message:${actionId}`);
+    setActionError('');
+    setNotice('');
+    try {
+      const conversation = await api.startMessageConversation({
+        projectId,
+        ...(memberUserId ? { memberUserId } : {}),
+      });
+      onOpenMessage?.(conversation);
+    } catch (requestError) {
+      setActionError(requestError?.message || (bn ? 'বার্তা খোলা যায়নি।' : 'Could not open this conversation.'));
+    } finally {
+      setBusyId('');
+    }
+  };
+
   const removeMember = async (member) => {
     const confirmed = window.confirm(bn
       ? `@${member.username}-কে project থেকে সরাবেন? তাঁর open responsibility/task owner-এর কাছে reassign হবে।`
@@ -174,12 +192,14 @@ export default function ProjectTeamPanel({ projectId, currentUsername, currentUs
               <span className="rgp-phase8-avatar">{initials(team.ownerDisplayName || team.ownerUsername)}</span>
               <div className="rgp-phase8-member-copy"><b>{team.ownerDisplayName || team.ownerUsername}</b><small>@{team.ownerUsername}</small></div>
               <span className="rgp-phase8-role-pill">{bn ? 'Project owner' : 'Project owner'}</span>
+              {!isOwner && isCurrentMember && <button type="button" className="rgp-button rgp-button-secondary rgp-button-small" onClick={() => openMessageConversation()} disabled={Boolean(busyId)}>{busyId === 'message:owner' ? (bn ? 'খুলছে…' : 'Opening…') : (bn ? 'বার্তা' : 'Message')}</button>}
             </article>
             {members.map((member) => (
               <article className="rgp-phase8-member-card" key={member.id}>
                 <span className="rgp-phase8-avatar">{initials(member.displayName || member.username)}</span>
                 <div className="rgp-phase8-member-copy"><b>{member.displayName || member.username}</b><small>@{member.username}{affiliationLabel(member) ? ` · ${affiliationLabel(member)}` : ''}</small></div>
                 <span className="rgp-phase8-role-pill">{bn ? 'Member' : 'Member'}</span>
+                {isOwner && member.status === 'ACTIVE' && <button type="button" className="rgp-button rgp-button-secondary rgp-button-small" onClick={() => openMessageConversation(member.userId)} disabled={Boolean(busyId)}>{busyId === `message:${member.userId}` ? (bn ? 'খুলছে…' : 'Opening…') : (bn ? 'বার্তা' : 'Message')}</button>}
                 {isOwner && member.status === 'ACTIVE' && <button type="button" className="rgp-button rgp-button-quiet rgp-button-small rgp-phase8-danger-button" onClick={() => removeMember(member)} disabled={Boolean(busyId)}>{busyId === member.id ? (bn ? 'অপেক্ষা…' : 'Working…') : (bn ? 'Remove' : 'Remove')}</button>}
               </article>
             ))}
