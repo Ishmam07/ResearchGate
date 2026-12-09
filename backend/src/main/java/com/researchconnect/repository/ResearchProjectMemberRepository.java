@@ -45,4 +45,33 @@ public interface ResearchProjectMemberRepository extends JpaRepository<ResearchP
             @Param("memberId") UUID memberId,
             @Param("projectId") UUID projectId
     );
+
+    // Active memberships backing Project-based Direct Messages.
+    // The locking variant serializes thread creation against member removal.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @EntityGraph(attributePaths = {"member", "project"})
+    @Query("""
+            SELECT member FROM ResearchProjectMember member
+            WHERE member.project.id = :projectId
+              AND member.member.id = :memberUserId
+              AND member.status = com.researchconnect.enums.ResearchProjectMembershipStatus.ACTIVE
+              AND member.member.accountStatus = com.researchconnect.enums.AccountStatus.ACTIVE
+            """)
+    Optional<ResearchProjectMember> findActiveMembershipForUpdate(
+            @Param("projectId") UUID projectId,
+            @Param("memberUserId") UUID memberUserId
+    );
+
+    @EntityGraph(attributePaths = {"member", "project"})
+    @Query("""
+            SELECT member FROM ResearchProjectMember member
+            WHERE member.project.id = :projectId
+              AND member.member.id = :memberUserId
+              AND member.status = com.researchconnect.enums.ResearchProjectMembershipStatus.ACTIVE
+              AND member.member.accountStatus = com.researchconnect.enums.AccountStatus.ACTIVE
+            """)
+    Optional<ResearchProjectMember> findActiveMembership(
+            @Param("projectId") UUID projectId,
+            @Param("memberUserId") UUID memberUserId
+    );
 }

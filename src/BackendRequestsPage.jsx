@@ -37,7 +37,7 @@ function Pagination({ page, totalPages, onChange, language }) {
   );
 }
 
-export default function BackendRequestsPage({ language = 'en' }) {
+export default function BackendRequestsPage({ language = 'en', onOpenMessage }) {
   const bn = language === 'bn';
   const [tab, setTab] = useState('received');
   const [status, setStatus] = useState('');
@@ -46,6 +46,7 @@ export default function BackendRequestsPage({ language = 'en' }) {
   const [sent, setSent] = useState(null);
   const [loading, setLoading] = useState(false);
   const [busyApplicationId, setBusyApplicationId] = useState('');
+  const [busyMessageApplicationId, setBusyMessageApplicationId] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -106,6 +107,21 @@ export default function BackendRequestsPage({ language = 'en' }) {
       setError(requestError?.message || (bn ? 'Application review করা যায়নি।' : 'Could not update this application.'));
     } finally {
       setBusyApplicationId('');
+    }
+  };
+
+  const openApplicationConversation = async (application) => {
+    if (application.status !== 'ACCEPTED') return;
+    setBusyMessageApplicationId(application.id);
+    setError('');
+    setNotice('');
+    try {
+      const conversation = await api.startMessageConversation({ applicationId: application.id });
+      onOpenMessage?.(conversation);
+    } catch (requestError) {
+      setError(requestError?.message || (bn ? 'এই application-এর conversation খোলা যায়নি।' : 'Could not open this application conversation.'));
+    } finally {
+      setBusyMessageApplicationId('');
     }
   };
 
@@ -187,10 +203,13 @@ export default function BackendRequestsPage({ language = 'en' }) {
 
                 {application.decisionNote && <div className="rgi-decision-note"><b>{bn ? 'Review note' : 'Review note'}</b><p>{application.decisionNote}</p></div>}
 
-                {canReview && <div className="rgi-actions">
-                  <button type="button" disabled={busy} onClick={() => updateApplication(application, 'UNDER_REVIEW')}>{busy ? '…' : (bn ? 'Under review' : 'Mark under review')}</button>
-                  <button data-ico="x" type="button" className="rgi-danger" disabled={busy} onClick={() => updateApplication(application, 'REJECTED')}>{bn ? 'Reject' : 'Reject'}</button>
-                  <button data-ico="check" type="button" className="rgi-primary" disabled={busy} onClick={() => updateApplication(application, 'ACCEPTED')}>{bn ? 'Accept' : 'Accept'}</button>
+                {(canReview || application.status === 'ACCEPTED') && <div className="rgi-actions">
+                  {application.status === 'ACCEPTED' && <button type="button" className="rgi-primary" disabled={busy || busyMessageApplicationId === application.id} onClick={() => openApplicationConversation(application)}>{busyMessageApplicationId === application.id ? (bn ? 'খুলছে…' : 'Opening…') : (bn ? 'বার্তা' : 'Message')}</button>}
+                  {canReview && <>
+                    <button type="button" disabled={busy} onClick={() => updateApplication(application, 'UNDER_REVIEW')}>{busy ? '…' : (bn ? 'Under review' : 'Mark under review')}</button>
+                    <button data-ico="x" type="button" className="rgi-danger" disabled={busy} onClick={() => updateApplication(application, 'REJECTED')}>{bn ? 'Reject' : 'Reject'}</button>
+                    <button data-ico="check" type="button" className="rgi-primary" disabled={busy} onClick={() => updateApplication(application, 'ACCEPTED')}>{bn ? 'Accept' : 'Accept'}</button>
+                  </>}
                 </div>}
               </article>
             );
@@ -210,7 +229,7 @@ export default function BackendRequestsPage({ language = 'en' }) {
 
       <aside className="rgi-phase-note">
         <b>{bn ? 'Collaboration requests আলাদা workflow' : 'Direct collaboration requests are a separate workflow'}</b>
-        <p>{bn ? 'এই page-এ Opportunity applications দেখানো হয়। Direct team invitation, membership ও responsibility management Phase 8-এর অংশ; application accept হলেই applicant Project member হবে না।' : 'This page shows Opportunity applications. Direct team invitations, membership and responsibility management belong to Phase 8; accepting an application does not automatically make the applicant a Project member.'}</p>
+        <p>{bn ? 'Accepted application থেকে applicant ও Opportunity owner ব্যক্তিগত Message করতে পারবেন। তবে application accept হলেই applicant Project member হবেন না; Project membership-এর জন্য আলাদা team invitation গ্রহণ করতে হবে।' : 'An accepted application lets the applicant and Opportunity owner start a private conversation. It does not make the applicant a Project member; Project membership still requires a separate team invitation.'}</p>
       </aside>
     </section>
   );

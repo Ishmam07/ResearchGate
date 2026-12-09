@@ -238,7 +238,7 @@ function MilestoneEditorModal({ milestone, nextOrder, onClose, onSubmit, submitt
   );
 }
 
-function ProjectDetailsDialog({ project, loading, error, onClose, onRefresh, onEdit, onTransition, onAddMilestone, onEditMilestone, onPostOpportunity, onManageOpportunity, currentUsername, currentUserId, busy, language }) {
+function ProjectDetailsDialog({ project, loading, error, onClose, onRefresh, onEdit, onTransition, onAddMilestone, onEditMilestone, onPostOpportunity, onManageOpportunity, onOpenMessage, currentUsername, currentUserId, busy, language }) {
   const bn = language === 'bn';
   const locked = projectIsLocked(project?.status);
   const isOwner = Boolean(project?.ownerUserId && currentUserId && project.ownerUserId === currentUserId);
@@ -265,7 +265,7 @@ function ProjectDetailsDialog({ project, loading, error, onClose, onRefresh, onE
             {!canRecruit && <p className="rgp-muted-line">{textFor('terminalRecruitment', language)}</p>}
             <div className="rgp-recruitment-private-note"><ProjectGlyph name="lock" size={14}/>{textFor('projectPrivateRecruitment', language)}</div>
           </section>
-          <ProjectTeamPanel projectId={project.id} currentUsername={currentUsername} currentUserId={currentUserId} projectStatus={project.status} language={language}/>
+          <ProjectTeamPanel projectId={project.id} currentUsername={currentUsername} currentUserId={currentUserId} projectStatus={project.status} onOpenMessage={onOpenMessage} language={language}/>
           <ProjectResponsibilitiesPanel projectId={project.id} projectStatus={project.status} currentUserId={currentUserId} language={language}/>
           <ProjectTasksPanel projectId={project.id} projectStatus={project.status} currentUserId={currentUserId} language={language}/>
           <ProjectContributionsPanel projectId={project.id} currentUserId={currentUserId} language={language}/>
@@ -282,7 +282,7 @@ function ProjectDetailsDialog({ project, loading, error, onClose, onRefresh, onE
   );
 }
 
-export default function ResearchProjectsPage({ affiliations = [], accountRoles = [], currentUsername = '', currentUserId = '', affiliationsLoading = false, onRefreshAffiliations, onNavigate, onPostOpportunity, onManageOpportunity, language = 'en' }) {
+export default function ResearchProjectsPage({ affiliations = [], accountRoles = [], currentUsername = '', currentUserId = '', affiliationsLoading = false, onRefreshAffiliations, onNavigate, onPostOpportunity, onManageOpportunity, onOpenMessage, language = 'en' }) {
   const bn = language === 'bn';
   const [projects, setProjects] = useState([]);
   const [sharedProjects, setSharedProjects] = useState([]);
@@ -587,7 +587,7 @@ export default function ResearchProjectsPage({ affiliations = [], accountRoles =
       <div className="rgp-roadmap-note"><ProjectGlyph name="lock" size={15}/>{textFor('privateNote', language)}</div>
 
       {editor && <ProjectEditorModal mode={editor.mode} project={editor.project} affiliations={affiliations} accountRoles={accountRoles} affiliationsLoading={affiliationsLoading || sourceOpportunitiesLoading} sourceOpportunities={sourceOpportunities} onClose={() => !submitting && setEditor(null)} onSubmit={submitProject} submitting={submitting} language={language}/>}
-      {detailId && <ProjectDetailsDialog project={detail} loading={detailLoading} error={detailError} onClose={closeDetails} onRefresh={() => loadDetails(detailId)} onEdit={() => { if (detail && detail.ownerUserId === currentUserId && !projectIsLocked(detail.status)) setEditor({ mode: 'edit', project: detail }); }} onTransition={changeStatus} onAddMilestone={() => { if (detail?.ownerUserId === currentUserId) setMilestoneEditor({ mode: 'create' }); }} onEditMilestone={(milestone) => { if (detail?.ownerUserId === currentUserId) setMilestoneEditor({ mode: 'edit', milestone }); }} onPostOpportunity={onPostOpportunity} onManageOpportunity={onManageOpportunity} currentUsername={currentUsername} currentUserId={currentUserId} busy={busyAction || submitting} language={language}/>}
+      {detailId && <ProjectDetailsDialog project={detail} loading={detailLoading} error={detailError} onClose={closeDetails} onRefresh={() => loadDetails(detailId)} onEdit={() => { if (detail && detail.ownerUserId === currentUserId && !projectIsLocked(detail.status)) setEditor({ mode: 'edit', project: detail }); }} onTransition={changeStatus} onAddMilestone={() => { if (detail?.ownerUserId === currentUserId) setMilestoneEditor({ mode: 'create' }); }} onEditMilestone={(milestone) => { if (detail?.ownerUserId === currentUserId) setMilestoneEditor({ mode: 'edit', milestone }); }} onPostOpportunity={onPostOpportunity} onManageOpportunity={onManageOpportunity} onOpenMessage={onOpenMessage} currentUsername={currentUsername} currentUserId={currentUserId} busy={busyAction || submitting} language={language}/>}
       {milestoneEditor && <MilestoneEditorModal milestone={milestoneEditor.milestone} nextOrder={(detail?.milestones || []).reduce((max, item) => Math.max(max, item.displayOrder), -1) + 1} onClose={() => !submitting && setMilestoneEditor(null)} onSubmit={submitMilestone} submitting={submitting} language={language}/>}
     </div>
   );

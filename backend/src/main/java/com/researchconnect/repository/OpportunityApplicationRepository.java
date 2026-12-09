@@ -152,4 +152,12 @@ public interface OpportunityApplicationRepository
             @Param("applicationId") UUID applicationId,
             @Param("applicantId") UUID applicantId
     );
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @EntityGraph(attributePaths = {
+            "opportunity", "opportunity.creator", "applicant", "opportunityRole", "applicantAffiliation"
+    })
+    @Query("SELECT application FROM OpportunityApplication application WHERE application.id = :applicationId")
+    Optional<OpportunityApplication> findByIdForUpdate(
+            @Param("applicationId") UUID applicationId
+    );
 }
