@@ -55,6 +55,46 @@ public class ResearcherDiscoveryServiceImpl
             researcherProfileFocusAreaRepository;
 
     // ==========================================
+    // GET A DISCOVERABLE RESEARCHER
+    // ==========================================
+
+    @Override
+    @Transactional(readOnly = true)
+    public ResearcherDiscoveryResponse getResearcherDetails(
+            UUID authenticatedViewerId,
+            UUID researcherUserId
+    ) {
+        userRepository.findById(authenticatedViewerId)
+                .filter(user -> user.getAccountStatus() == AccountStatus.ACTIVE)
+                .orElseThrow(() -> new AccessDeniedException(
+                        "Only active accounts can use researcher discovery."
+                ));
+
+        boolean viewerHasVerifiedDiuAffiliation =
+                affiliationRepository.existsCurrentVerifiedAffiliation(
+                        authenticatedViewerId,
+                        DIU_INSTITUTION_CODE,
+                        AffiliationVerificationStatus.VERIFIED
+                );
+
+        ResearcherProfile visibleProfile = researcherProfileRepository.findVisibleResearcherByUserId(
+                researcherUserId,
+                AccountStatus.ACTIVE,
+                ProfileVisibility.PUBLIC,
+                ProfileVisibility.CAMPUS,
+                viewerHasVerifiedDiuAffiliation,
+                DIU_INSTITUTION_CODE,
+                AffiliationVerificationStatus.VERIFIED
+        ).orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.NOT_FOUND, "Researcher not found."
+        ));
+
+        Map<UUID, List<ResearcherDiscoveryResponse.FocusArea>> focusAreas =
+                loadFocusAreas(List.of(researcherUserId));
+        return toDiscoveryResponse(visibleProfile, focusAreas);
+    }
+
+    // ==========================================
     // SEARCH RESEARCHERS
     // ==========================================
 

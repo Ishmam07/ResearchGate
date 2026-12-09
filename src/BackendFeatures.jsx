@@ -8,6 +8,7 @@ function FeatureIcon({ name = 'search', size = 16 }) {
     search: <><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4 4"/></>,
     layers: <><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></>,
     target: <><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></>,
+    bookmark: <path d="M6 4.75A1.75 1.75 0 0 1 7.75 3h8.5A1.75 1.75 0 0 1 18 4.75V21l-6-3.5L6 21V4.75Z"/>,
     x: <path d="m6 6 12 12M18 6 6 18"/>,
     'chevron-down': <path d="m6 9 6 6 6-6"/>,
   };
@@ -284,7 +285,7 @@ export function BackendResearcherDashboard({ profile, affiliations = [], availab
   );
 }
 
-export function BackendDiscoveryPage({ language = 'en' }) {
+export function BackendDiscoveryPage({ language = 'en', savedResearcherIds = new Set(), savingItemKeys = new Set(), onToggleSavedItem }) {
   const bn = isBn(language);
   const [keyword, setKeyword] = useState('');
   const [focusName, setFocusName] = useState('');
@@ -361,7 +362,7 @@ export function BackendDiscoveryPage({ language = 'en' }) {
         <div className="rc-backend-researcher-grid">
           {results.map((person) => (
             <article className="rc-backend-researcher-card" key={person.userId}>
-              <div className="rc-backend-researcher-card-head"><span className="rc-backend-avatar">{(person.displayName || person.username || 'R').split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('')}</span><span className="rc-backend-profile-tag">DIU researcher</span></div>
+              <div className="rc-backend-researcher-card-head"><span className="rc-backend-avatar">{(person.displayName || person.username || 'R').split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('')}</span><span className="rc-backend-profile-tag">DIU researcher</span><button type="button" className={`rc-backend-save-button ${savedResearcherIds.has(person.userId) ? 'is-saved' : ''}`} disabled={savingItemKeys.has(`RESEARCHER:${person.userId}`)} aria-busy={savingItemKeys.has(`RESEARCHER:${person.userId}`)} aria-pressed={savedResearcherIds.has(person.userId)} aria-label={savedResearcherIds.has(person.userId) ? (bn ? 'সংরক্ষিত' : 'Saved researcher') : (bn ? 'গবেষক সংরক্ষণ করুন' : 'Save researcher')} onClick={() => onToggleSavedItem?.('RESEARCHER', person.userId)}><FeatureIcon name="bookmark" size={16}/></button></div>
               <h2>{person.displayName || person.username}</h2>
               <p className="rc-backend-username">@{person.username}</p>
               <p className="rc-backend-bio">{person.biography || (bn ? 'এই গবেষক এখনো profile biography যোগ করেননি।' : 'This researcher has not added a profile biography yet.')}</p>

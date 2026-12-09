@@ -30,6 +30,69 @@ public interface ResearcherProfileRepository
     // RESEARCHER DISCOVERY
     // ==========================================
 
+    // ==========================================
+    // EXACT VISIBILITY-AWARE RESEARCHER LOOKUP
+    // ==========================================
+
+    @EntityGraph(attributePaths = {"user", "focusAreas"})
+    @Query("""
+            SELECT profile
+            FROM ResearcherProfile profile
+            JOIN profile.user account
+            WHERE profile.userId = :researcherUserId
+              AND account.accountStatus = :activeStatus
+              AND (
+                    profile.profileVisibility = :publicVisibility
+                    OR (
+                        profile.profileVisibility = :campusVisibility
+                        AND :viewerHasVerifiedDiuAffiliation = true
+                        AND EXISTS (
+                            SELECT targetAffiliation.id
+                            FROM Affiliation targetAffiliation
+                            WHERE targetAffiliation.user.id = account.id
+                              AND targetAffiliation.institutionCode = :institutionCode
+                              AND targetAffiliation.verificationStatus = :verifiedStatus
+                              AND targetAffiliation.isCurrent = true
+                              AND targetAffiliation.verifiedAt IS NOT NULL
+                              AND targetAffiliation.verifiedBy IS NOT NULL
+                              AND EXISTS (
+                                  SELECT targetVerificationRecord.id
+                                  FROM VerificationRecord targetVerificationRecord
+                                  WHERE targetVerificationRecord.affiliation.id = targetAffiliation.id
+                                    AND targetVerificationRecord.user.id = account.id
+                                    AND targetVerificationRecord.status = com.researchconnect.enums.VerificationStatus.VERIFIED
+                                    AND targetVerificationRecord.verificationMethod = 'ADMIN_ID_CARD_REVIEW'
+                                    AND targetVerificationRecord.reviewedAt IS NOT NULL
+                                    AND targetVerificationRecord.reviewer.id = targetAffiliation.verifiedBy.id
+                                    AND (
+                                        (targetAffiliation.affiliationType = com.researchconnect.enums.AffiliationType.STUDENT
+                                         AND targetVerificationRecord.claimType = com.researchconnect.enums.VerificationClaimType.STUDENT_AFFILIATION)
+                                        OR
+                                        (targetAffiliation.affiliationType = com.researchconnect.enums.AffiliationType.FACULTY
+                                         AND targetVerificationRecord.claimType = com.researchconnect.enums.VerificationClaimType.FACULTY_AFFILIATION)
+                                    )
+                                    AND EXISTS (
+                                        SELECT targetReviewerRole.user.id
+                                        FROM UserRole targetReviewerRole
+                                        JOIN targetReviewerRole.role targetReviewerRoleDefinition
+                                        WHERE targetReviewerRole.user.id = targetVerificationRecord.reviewer.id
+                                          AND targetReviewerRoleDefinition.code = 'ADMIN'
+                                    )
+                              )
+                        )
+                    )
+              )
+            """)
+    Optional<ResearcherProfile> findVisibleResearcherByUserId(
+            @Param("researcherUserId") UUID researcherUserId,
+            @Param("activeStatus") AccountStatus activeStatus,
+            @Param("publicVisibility") ProfileVisibility publicVisibility,
+            @Param("campusVisibility") ProfileVisibility campusVisibility,
+            @Param("viewerHasVerifiedDiuAffiliation") boolean viewerHasVerifiedDiuAffiliation,
+            @Param("institutionCode") String institutionCode,
+            @Param("verifiedStatus") AffiliationVerificationStatus verifiedStatus
+    );
+
     @EntityGraph(attributePaths = "user")
     @Query(
             value = """

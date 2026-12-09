@@ -39,6 +39,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             @Param("accountStatus") AccountStatus accountStatus
     );
 
+    Optional<User> findByIdAndAccountStatus(UUID userId, AccountStatus accountStatus);
+
     /** Locks a password-reset owner before the reset-token row is locked. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""

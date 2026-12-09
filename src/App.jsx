@@ -15,7 +15,9 @@ import { AnimatedNumber, AnimatedProgress } from './AnimatedMetric.jsx';
 const ResearchProjectsPage = React.lazy(() => import('./ResearchProjectsPage.jsx'));
 import { OpportunityCardView, fromMockOpportunity } from './OpportunityCards.jsx';
 import './opportunity-cards.css';
+import './saved-items.css';
 const BackendOpportunitiesPage = React.lazy(() => import('./BackendOpportunitiesPage.jsx'));
+const BackendSavedItemsPage = React.lazy(() => import('./BackendSavedItemsPage.jsx'));
 const BackendMessagesPage = React.lazy(() => import('./BackendMessagesPage.jsx'));
 const BackendRequestsPage = React.lazy(() => import('./BackendRequestsPage.jsx'));
 
@@ -446,6 +448,11 @@ export default function App() {
   const [theme,setTheme]=useState(()=>localStorage.getItem('rc-theme')||'dark'), [lang,setLang]=useState(()=>localStorage.getItem('rc-lang')||'en');
   const [query,setQuery]=useState(''), [researcherFilter,setResearcherFilter]=useState('All departments'), [roleFilter,setRoleFilter]=useState('All roles'), [oppFilter,setOppFilter]=useState('All');
   const [savedIds,setSavedIds]=useState(['r3','o4']), [appliedIds,setAppliedIds]=useState(['o6']);
+  const [backendSavedItems,setBackendSavedItems]=useState([]), [backendSavedLoading,setBackendSavedLoading]=useState(false), [backendSavedError,setBackendSavedError]=useState('');
+  const [backendSavedActionKeys,setBackendSavedActionKeys]=useState(()=>new Set());
+  const backendSavedGenerationRef=useRef(0);
+  const backendSavedMutationVersionRef=useRef(0);
+  const backendSavedActionKeysRef=useRef(new Set());
   const [savedSearches,setSavedSearches]=useState([{id:'ss1',query:'Medical AI',dept:'All departments',role:'All roles',alerts:true,created:'Nov 15, 2026'}]);
   const [requestRows,setRequestRows]=useState(seedRequests.map(x=>({...x}))), [opportunities,setOpportunities]=useState(seedOpportunities), [projects,setProjects]=useState(seedProjects), [feedbackRows,setFeedbackRows]=useState(seedFeedback);
   const [opportunityProjectDraft,setOpportunityProjectDraft]=useState(null), [opportunityCampaignToManage,setOpportunityCampaignToManage]=useState(null);
@@ -458,6 +465,8 @@ export default function App() {
   const t=(key)=>strings[lang]?.[key]||strings.en[key]||key;
   const isAdmin=mode==='admin';
   const backendUser=authSession?.kind==='backend';
+  const backendSavedResearcherIds=useMemo(()=>new Set(backendSavedItems.filter((item)=>item.itemType==='RESEARCHER').map((item)=>item.itemId)),[backendSavedItems]);
+  const backendSavedOpportunityIds=useMemo(()=>new Set(backendSavedItems.filter((item)=>item.itemType==='OPPORTUNITY').map((item)=>item.itemId)),[backendSavedItems]);
   const backendDisplayName=researchProfile?.displayName||authSession?.username||'Student researcher';
   const backendInitials=backendDisplayName.split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]?.toUpperCase()).join('')||'RG';
   const currentUser=backendUser?{name:backendDisplayName,initials:backendInitials,role:authSession?.roles?.includes('ADMIN')?'Platform administrator':authSession?.roles?.includes('FACULTY')?'Faculty researcher':'Student researcher',dept:'DIU',color:'sage'}:mode==='faculty'?{name:'Faculty Demo',initials:'FD',role:'Faculty demo workspace',dept:'CSE',color:'sage'}:{name:'Researcher',initials:'RG',role:'Public visitor',dept:'DIU',color:'sage'};
@@ -466,13 +475,75 @@ export default function App() {
   useEffect(()=>{if(!toast)return;const id=window.setTimeout(()=>setToast(''),3400);return()=>clearTimeout(id);},[toast]);
   useEffect(()=>{if(guideState?.role===mode&&guideState.phase==='navigate'&&mode!=='public'&&window.innerWidth<=820)setMobileNavOpen(true);},[guideState?.role,guideState?.phase,guideState?.index,mode]);
   const notify=(msg=t('success'))=>setToast(msg);
-  const clearLocalSession=()=>{clearCsrfToken();sessionStorage.removeItem('research-gate-session');setAuthSession(null);setResearchProfile(null);setAvailability({availabilityTimezone:'Asia/Dhaka',slots:[]});setAffiliations([]);setAffiliationsLoading(false);setAdminQueue({items:[],page:0,size:20,totalElements:0,totalPages:0,hasNext:false});setAdminKnownCases([]);setProfileMissing(false);setProfileDraftName('');setOpportunityProjectDraft(null);setOpportunityCampaignToManage(null);};
+  const resetBackendSavedWorkspace=()=>{
+    const generation=++backendSavedGenerationRef.current;
+    backendSavedMutationVersionRef.current+=1;
+    backendSavedActionKeysRef.current=new Set();
+    setBackendSavedItems([]);setBackendSavedError('');setBackendSavedLoading(false);setBackendSavedActionKeys(new Set());
+    return generation;
+  };
+  const loadBackendSavedItems=async(generation=backendSavedGenerationRef.current)=>{
+    if(generation!==backendSavedGenerationRef.current)return [];
+    const mutationVersion=backendSavedMutationVersionRef.current;
+    setBackendSavedLoading(true);setBackendSavedError('');
+    try{
+      const firstPage=await api.getSavedItems({page:0,size:50});
+      const allItems=[...(firstPage?.content||[])];
+      const totalPages=Math.max(1,Number(firstPage?.totalPages||1));
+      for(let pageNumber=1;pageNumber<totalPages;pageNumber++){
+        const nextPage=await api.getSavedItems({page:pageNumber,size:50});
+        allItems.push(...(nextPage?.content||[]));
+      }
+      if(generation!==backendSavedGenerationRef.current)return [];
+      // A save/remove that completed while pagination was in flight wins over
+      // this older snapshot; do not overwrite the newer local state.
+      if(mutationVersion===backendSavedMutationVersionRef.current)setBackendSavedItems(allItems);
+      return allItems;
+    }catch(error){
+      if(generation===backendSavedGenerationRef.current)setBackendSavedError(error?.message||'Your saved items could not be loaded.');
+      throw error;
+    }finally{
+      if(generation===backendSavedGenerationRef.current)setBackendSavedLoading(false);
+    }
+  };
+  const toggleBackendSavedItem=async(itemType,itemId)=>{
+    const generation=backendSavedGenerationRef.current;
+    const actionKey=`${itemType}:${itemId}`;
+    if(backendSavedActionKeysRef.current.has(actionKey))return false;
+    const existing=backendSavedItems.find((item)=>item.itemType===itemType&&item.itemId===itemId);
+    const nextActionKeys=new Set(backendSavedActionKeysRef.current);nextActionKeys.add(actionKey);
+    backendSavedActionKeysRef.current=nextActionKeys;setBackendSavedActionKeys(nextActionKeys);
+    setBackendSavedError('');
+    try{
+      let created=null;
+      if(existing)await api.deleteSavedItem(existing.id);
+      else created=await api.createSavedItem(itemType,itemId);
+      if(generation!==backendSavedGenerationRef.current)return false;
+      backendSavedMutationVersionRef.current+=1;
+      if(existing)setBackendSavedItems((current)=>current.filter((item)=>item.id!==existing.id));
+      else setBackendSavedItems((current)=>[created,...current.filter((item)=>!(item.itemType===itemType&&item.itemId===itemId))]);
+      return true;
+    }catch(error){
+      if(generation===backendSavedGenerationRef.current){
+        setBackendSavedError(error?.message||'The saved item could not be updated.');
+        notify(error?.message||(lang==='bn'?'সংরক্ষিত আইটেম আপডেট করা যায়নি।':'The saved item could not be updated.'));
+      }
+      return false;
+    }finally{
+      if(generation===backendSavedGenerationRef.current){
+        const next=new Set(backendSavedActionKeysRef.current);next.delete(actionKey);
+        backendSavedActionKeysRef.current=next;setBackendSavedActionKeys(next);
+      }
+    }
+  };
+  const clearLocalSession=()=>{resetBackendSavedWorkspace();clearCsrfToken();sessionStorage.removeItem('research-gate-session');setAuthSession(null);setResearchProfile(null);setAvailability({availabilityTimezone:'Asia/Dhaka',slots:[]});setAffiliations([]);setAffiliationsLoading(false);setAdminQueue({items:[],page:0,size:20,totalElements:0,totalPages:0,hasNext:false});setAdminKnownCases([]);setProfileMissing(false);setProfileDraftName('');setOpportunityProjectDraft(null);setOpportunityCampaignToManage(null);};
   const roleNavigate=(next)=>{
     if(next==='public'){
       clearLocalSession();setMode('public');setAuthView(null);setMobileNavOpen(false);setQuery('');setPage('home');setGuideState(null);return;
     }
     // Only the Faculty prototype is locally previewable; Admin access requires a real backend ADMIN role.
     if(next!=='faculty') return;
+    resetBackendSavedWorkspace();
     const demo={kind:'demo',mode:'faculty'};sessionStorage.setItem('research-gate-session',JSON.stringify(demo));setAuthSession(demo);setMode('faculty');setAuthView(null);setMobileNavOpen(false);setQuery('');setPage('dashboard');
     const completed=localStorage.getItem('research-gate-guide-v2-faculty-completed')==='1';setGuideState(completed?null:{role:'faculty',index:0,phase:'welcome',automatic:true});
   };
@@ -529,6 +600,7 @@ export default function App() {
     const roles=Array.isArray(user?.roles)?user.roles:[];
     const nextMode=roles.includes('ADMIN')?'admin':roles.includes('FACULTY')?'faculty':'student';
     const session={kind:'backend',mode:nextMode,userId:user.userId,username:user.username,roles};
+    const savedGeneration=resetBackendSavedWorkspace();
     sessionStorage.setItem('research-gate-session',JSON.stringify(session));setAuthSession(session);setMode(nextMode);setAuthView(null);setMobileNavOpen(false);setProfileDraftName(displayNameHint||'');
 
     // An Admin has an operational workspace, not a researcher profile requirement.
@@ -553,6 +625,7 @@ export default function App() {
     catch(error){setAvailability({availabilityTimezone:'Asia/Dhaka',slots:[]});if(error?.status===401||error?.status===403){clearLocalSession();setMode('public');setPage('home');setAuthView('login');return;}}
     try{const currentAffiliations=await api.getMyAffiliations();setAffiliations(Array.isArray(currentAffiliations)?currentAffiliations:[]);}
     catch(error){setAffiliations([]);if(error?.status===401||error?.status===403){clearLocalSession();setMode('public');setPage('home');setAuthView('login');return;}}
+    await loadBackendSavedItems(savedGeneration).catch(()=>{});
     setPage(missingProfile?'profile':'dashboard');
     if(showWelcome)notify(missingProfile?(lang==='bn'?'Account ready. এখন researcher profile সম্পূর্ণ করুন।':'Account ready. Complete your researcher profile.'):(lang==='bn'?'সফলভাবে লগইন হয়েছে।':'You are signed in to Research Gate.'));
   };
@@ -620,15 +693,15 @@ export default function App() {
   return <div className={`app-root ${compactMode?'compact-mode':''} ${sidebarCollapsed?'sidebar-is-collapsed':''}`}><Sidebar t={t} mode={mode} user={currentUser} groups={navGroups} page={page} guideTargetPage={guideTargetPage} navigate={handleGuideNavigation} mobileOpen={mobileNavOpen} closeMobile={()=>setMobileNavOpen(false)} onSignOut={handleSignOut} collapsed={sidebarCollapsed} onToggleCollapsed={()=>setSidebarCollapsed(v=>!v)}/><div className="app-main"><AppTopbar t={t} lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} mode={mode} activePage={page} title={titles[page]||page} query={query} setQuery={setQuery} navigate={handleGuideNavigation} user={currentUser} backendUser={backendUser} unread={backendUser?0:unread} openMobile={()=>setMobileNavOpen(true)}/><div className={`demo-strip ${backendUser?'backend-connected-strip':''}`}><span className="demo-dot"/><strong>{backendUser?(isAdmin?'Admin backend session':'Backend connected'):'Faculty demo workspace'}</strong><span className="strip-separator">·</span><span>{backendUser?(isAdmin?'Admin login, searchable Student/Faculty directories, account deactivation/reactivation/pseudonymization, lifecycle audit history, affiliation queue, private ID-card access, approve/reject decisions and per-case audit history use protected backend APIs.': 'Authentication, researcher profile, availability, affiliations, discovery, Opportunities, applications, private Project Workspace, Project team collaboration and Messages use protected backend APIs. Feedback and other modules without APIs remain clearly marked prototypes.'):'This faculty role is a local preview with sample data; it is not a real faculty account.'}</span><button onClick={()=>setModal({type:'prototype-info'})}>{t('showDetails')} <Icon name="arrow-up-right" size={13}/></button></div><main className="page-content" key={page} data-guide-page={page}>
     {page==='profile'&&<><ResearcherProfilePage profile={researchProfile} availability={availability} initialDisplayName={profileDraftName} profileMissing={profileMissing} saving={profileSaving} onSaveProfile={saveResearchProfile} onSaveAvailability={saveResearchAvailability} lang={lang}/><StudentAffiliationsPanel affiliations={affiliations} loading={affiliationsLoading} onRefresh={loadMyAffiliations} language={lang}/></>}
     {page==='dashboard'&&(backendUser?<BackendResearcherDashboard profile={researchProfile} affiliations={affiliations} availability={availability} onNavigate={navigate} language={lang}/>:<DashboardPage t={t} lang={lang} user={currentUser} mode={mode} navigate={navigate} opportunities={opportunities} projects={projects} onShowResearcher={showResearcher} onShowOpportunity={showOpportunity} onConnect={sendRequest} onApply={applyToOpportunity} savedIds={savedIds} toggleSaved={toggleSaved} activities={activities} requestRows={requestRows}/>)}
-    {page==='discover'&& (backendUser?<BackendDiscoveryPage language={lang}/>:<DiscoverPage t={t} mode={mode} lang={lang} query={query} setQuery={setQuery} people={filteredPeople} researcherFilter={researcherFilter} setResearcherFilter={setResearcherFilter} roleFilter={roleFilter} setRoleFilter={setRoleFilter} savedSearches={savedSearches} setSavedSearches={setSavedSearches} notify={notify} onShow={showResearcher} onConnect={sendRequest} savedIds={savedIds} toggleSaved={toggleSaved}/>)}
-    {page==='opportunities'&&(backendUser?<React.Suspense fallback={<div className="rgp-project-route-loading" role="status">{lang==='bn'?'Opportunity workspace লোড হচ্ছে…':'Loading Opportunity workspace…'}</div>}><BackendOpportunitiesPage affiliations={affiliations} accountRoles={authSession?.roles || []} profile={researchProfile} initialProject={opportunityProjectDraft} onConsumeInitialProject={()=>setOpportunityProjectDraft(null)} initialOpportunity={opportunityCampaignToManage} onConsumeInitialOpportunity={()=>setOpportunityCampaignToManage(null)} onNavigate={navigate} language={lang}/></React.Suspense>:<OpportunitiesPage t={t} mode={mode} lang={lang} query={query} setQuery={setQuery} items={filteredOpps} filter={oppFilter} setFilter={setOppFilter} onShow={showOpportunity} onApply={applyToOpportunity} appliedIds={appliedIds} onCreate={()=>setModal({type:'create-opportunity'})} savedIds={savedIds} toggleSaved={toggleSaved}/>)}
+    {page==='discover'&& (backendUser?<BackendDiscoveryPage language={lang} savedResearcherIds={backendSavedResearcherIds} savingItemKeys={backendSavedActionKeys} onToggleSavedItem={toggleBackendSavedItem}/>:<DiscoverPage t={t} mode={mode} lang={lang} query={query} setQuery={setQuery} people={filteredPeople} researcherFilter={researcherFilter} setResearcherFilter={setResearcherFilter} roleFilter={roleFilter} setRoleFilter={setRoleFilter} savedSearches={savedSearches} setSavedSearches={setSavedSearches} notify={notify} onShow={showResearcher} onConnect={sendRequest} savedIds={savedIds} toggleSaved={toggleSaved}/>)}
+    {page==='opportunities'&&(backendUser?<React.Suspense fallback={<div className="rgp-project-route-loading" role="status">{lang==='bn'?'Opportunity workspace লোড হচ্ছে…':'Loading Opportunity workspace…'}</div>}><BackendOpportunitiesPage affiliations={affiliations} accountRoles={authSession?.roles || []} profile={researchProfile} initialProject={opportunityProjectDraft} onConsumeInitialProject={()=>setOpportunityProjectDraft(null)} initialOpportunity={opportunityCampaignToManage} onConsumeInitialOpportunity={()=>setOpportunityCampaignToManage(null)} onNavigate={navigate} savedOpportunityIds={backendSavedOpportunityIds} savingItemKeys={backendSavedActionKeys} onToggleSavedItem={toggleBackendSavedItem} language={lang}/></React.Suspense>:<OpportunitiesPage t={t} mode={mode} lang={lang} query={query} setQuery={setQuery} items={filteredOpps} filter={oppFilter} setFilter={setOppFilter} onShow={showOpportunity} onApply={applyToOpportunity} appliedIds={appliedIds} onCreate={()=>setModal({type:'create-opportunity'})} savedIds={savedIds} toggleSaved={toggleSaved}/>)}
     {page==='matches'&&<>{backendUser&&<PrototypePageNotice page={page} language={lang}/>}<MatchesPage t={t} mode={mode} lang={lang} people={peopleSeed.filter(p=>p.id!==(mode==='faculty'?'r1':'r2')).slice(0,6)} opportunities={opportunities.slice(0,4)} onShow={showResearcher} onConnect={sendRequest} onShowOpportunity={showOpportunity} onApply={applyToOpportunity} appliedIds={appliedIds} savedIds={savedIds} toggleSaved={toggleSaved} onTune={()=>navigate('settings')}/></>}
     {page==='projects'&&(backendUser?<React.Suspense fallback={<div className="rgp-project-route-loading" role="status">{lang==='bn'?'Project Workspace লোড হচ্ছে…':'Loading Project Workspace…'}</div>}><ResearchProjectsPage affiliations={affiliations} accountRoles={authSession?.roles || []} currentUsername={authSession?.username || ''} currentUserId={authSession?.userId || ''} affiliationsLoading={affiliationsLoading} onRefreshAffiliations={()=>loadMyAffiliations().catch(()=>{})} onNavigate={navigate} onPostOpportunity={startProjectRecruitment} onManageOpportunity={manageProjectRecruitment} onOpenMessage={openMessageConversation} language={lang}/></React.Suspense>:<ProjectsPage t={t} projects={projects} onCreate={()=>setModal({type:'create-project'})} notify={notify}/>)}
     {page==='requests'&&(backendUser?<React.Suspense fallback={<div className="rgp-project-route-loading" role="status">{lang==='bn'?'Applications inbox লোড হচ্ছে…':'Loading applications inbox…'}</div>}><BackendRequestsPage language={lang} onOpenMessage={openMessageConversation}/></React.Suspense>:<RequestsPage t={t} rows={requestRows} onStatus={setRequestStatus} notify={notify}/>)}
     {page==='messages'&&(backendUser&&!isAdmin?<React.Suspense fallback={<div className="rgp-project-route-loading" role="status">{lang==='bn'?'Messages লোড হচ্ছে…':'Loading Messages…'}</div>}><BackendMessagesPage language={lang} initialConversation={initialMessageConversation} onNavigate={navigate}/></React.Suspense>:<MessagesPage t={t} messages={messages} setMessages={setMessages} active={activeConversation} setActive={setActiveConversation} draft={messageDraft} setDraft={setMessageDraft} notify={notify}/>)}
     {page==='feedback'&&<>{backendUser&&<PrototypePageNotice page={page} language={lang}/>}<FeedbackPage t={t} rows={feedbackRows} onStart={f=>setModal({type:'feedback',data:f})}/></>}
     {page==='portfolio'&&<>{backendUser&&<PrototypePageNotice page={page} language={lang}/>}<PortfolioPage t={t} user={currentUser} projects={projects} notify={notify} affiliationVerified={affiliations.some((item)=>item.current&&item.verificationStatus==='VERIFIED')} onEdit={()=>backendUser?navigate('profile'):notify('Profile editing through the backend is available after account sign-in.')} onSettings={()=>navigate('settings')}/></>}
-    {page==='saved'&&<>{backendUser&&<PrototypePageNotice page={page} language={lang}/>}<SavedPage t={t} lang={lang} mode={mode} people={savedPeople} opportunities={savedOpps} onShow={showResearcher} onShowOpportunity={showOpportunity} toggleSaved={toggleSaved} onNavigate={navigate}/></>}
+    {page==='saved'&&(backendUser&&!isAdmin?<React.Suspense fallback={<div className="rgp-project-route-loading" role="status">{lang==='bn'?'Saved Items লোড হচ্ছে…':'Loading Saved Items…'}</div>}><BackendSavedItemsPage items={backendSavedItems} loading={backendSavedLoading} error={backendSavedError} onRetry={()=>loadBackendSavedItems().catch(()=>{})} onRemoveItem={toggleBackendSavedItem} onNavigate={navigate} language={lang}/></React.Suspense>:<>{backendUser&&<PrototypePageNotice page={page} language={lang}/>}<SavedPage t={t} lang={lang} mode={mode} people={savedPeople} opportunities={savedOpps} onShow={showResearcher} onShowOpportunity={showOpportunity} toggleSaved={toggleSaved} onNavigate={navigate}/></>)}
     {page==='notifications'&&(backendUser?<BackendNotificationsNotice language={lang} isAdmin={isAdmin}/>:<NotificationsPage t={t} rows={notifications} setRows={setNotifications} navigate={navigate}/>) }
     {page==='settings'&&<SettingsPage t={t} lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} profileVisible={profileVisible} setProfileVisible={setProfileVisible} backendUser={backendUser} isAdmin={isAdmin} profileVisibility={researchProfile?.profileVisibility} affiliationVerified={affiliations.some((item)=>item.current&&item.verificationStatus==='VERIFIED')} onUpdateProfileVisibility={saveProfileVisibility} emailAlerts={emailAlerts} setEmailAlerts={setEmailAlerts} matchAlerts={matchAlerts} setMatchAlerts={setMatchAlerts} projectReminders={projectReminders} setProjectReminders={setProjectReminders} compactMode={compactMode} setCompactMode={setCompactMode} notify={notify}/>}
     {page==='admin-overview'&&<AdminControlCenter queue={adminQueue} loading={adminQueueLoading} error={adminQueueError} onNavigate={navigate} adminUsername={authSession?.username} language={lang}/>}

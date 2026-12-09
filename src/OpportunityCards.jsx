@@ -155,7 +155,7 @@ function deadlineInfo(ms, raw, lang) {
 }
 
 /* ── the card ──────────────────────────────────────────────────────── */
-export function OpportunityCardView({ view, lang = 'en', index = 0, saved = false, onSave, onOpen, onCta, ctaLabel, applied = false, busy = false, compact = false, detailsLoading = false, onCompleteProfile }) {
+export function OpportunityCardView({ view, lang = 'en', index = 0, saved = false, onSave, saveBusy = false, onOpen, onCta, ctaLabel, applied = false, busy = false, compact = false, detailsLoading = false, onCompleteProfile }) {
   const t = L[lang] || L.en; const [ref, seen] = useInView(0.15); const [open, setOpen] = useState(false);
   const pub = view.publisher || {}; const pc = publisherColor(pub.name); const dl = deadlineInfo(view.deadlineMs, view.deadline, lang);
   const spot = (e) => { const b = e.currentTarget.getBoundingClientRect(); e.currentTarget.style.setProperty('--sx', `${e.clientX - b.left}px`); e.currentTarget.style.setProperty('--sy', `${e.clientY - b.top}px`); };
@@ -172,7 +172,7 @@ export function OpportunityCardView({ view, lang = 'en', index = 0, saved = fals
         <span className="oc-chip oc-chip-status"><i />{view.status}</span>
         {view.area && <span className="oc-chip">{view.area}</span>}
         {view.stage && <span className="oc-chip oc-chip-ghost">{view.stage}</span>}
-        <button type="button" className={`oc-save ${saved ? 'is-saved' : ''}`} onClick={onSave} aria-pressed={saved} aria-label={saved ? t.saved : t.save} title={saved ? t.saved : t.save}><I n="bookmark" s={17} /></button>
+        <button type="button" className={`oc-save ${saved ? 'is-saved' : ''}`} onClick={onSave} disabled={saveBusy} aria-busy={saveBusy} aria-pressed={saved} aria-label={saved ? t.saved : t.save} title={saved ? t.saved : t.save}><I n="bookmark" s={17} /></button>
       </header>
 
       <div className="oc-publisher">
