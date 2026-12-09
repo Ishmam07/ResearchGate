@@ -202,6 +202,8 @@ export const researchGateApi = {
   // Research Project Workspace (Phase 7)
   getMyResearchProjects: ({ status, query, page = 0, size = 12 } = {}) =>
     apiRequest(`/research-projects${queryString({ status, query, page, size })}`),
+  getSharedResearchProjects: ({ status, query, page = 0, size = 12 } = {}) =>
+    apiRequest(`/research-projects/shared${queryString({ status, query, page, size })}`),
   getMyResearchProject: (projectId) =>
     apiRequest(`/research-projects/${encodeURIComponent(projectId)}`),
   createResearchProject: (project) => apiRequest('/research-projects', {
@@ -220,6 +222,116 @@ export const researchGateApi = {
     apiRequest(`/research-projects/${encodeURIComponent(projectId)}/milestones/${encodeURIComponent(milestoneId)}`, {
       method: 'PUT', body: milestone,
     }),
+
+  // Project team membership and invitations (Phase 8.1)
+  getProjectTeam: (projectId) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/team`),
+  createProjectInvitation: (projectId, invitation) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/invitations`, {
+      method: 'POST', body: invitation,
+    }),
+  getMyProjectInvitations: ({ status, page = 0, size = 20 } = {}) =>
+    apiRequest(`/project-invitations/me${queryString({ status, page, size })}`),
+  decideProjectInvitation: (invitationId, status) =>
+    apiRequest(`/project-invitations/${encodeURIComponent(invitationId)}/decision`, {
+      method: 'POST', body: { status },
+    }),
+  getProjectInvitations: (projectId, { status, page = 0, size = 20 } = {}) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/invitations${queryString({ status, page, size })}`),
+  cancelProjectInvitation: (projectId, invitationId) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/invitations/${encodeURIComponent(invitationId)}/cancel`, {
+      method: 'POST',
+    }),
+  getSentProjectInvitations: ({ status, page = 0, size = 20 } = {}) =>
+    apiRequest(`/project-invitations/sent${queryString({ status, page, size })}`),
+  removeProjectMember: (projectId, memberId) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(memberId)}`, {
+      method: 'DELETE',
+    }),
+
+  // Project responsibilities (Phase 8.2)
+  getProjectResponsibilities: (projectId, { status, assigneeId, page = 0, size = 20 } = {}) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/responsibilities${queryString({ status, assigneeId, page, size })}`),
+  getProjectResponsibility: (projectId, responsibilityId) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/responsibilities/${encodeURIComponent(responsibilityId)}`),
+  createProjectResponsibility: (projectId, responsibility) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/responsibilities`, {
+      method: 'POST', body: responsibility,
+    }),
+  updateProjectResponsibility: (projectId, responsibilityId, responsibility) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/responsibilities/${encodeURIComponent(responsibilityId)}`, {
+      method: 'PUT', body: responsibility,
+    }),
+  reassignProjectResponsibility: (projectId, responsibilityId, assignment) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/responsibilities/${encodeURIComponent(responsibilityId)}/assignee`, {
+      method: 'PATCH', body: assignment,
+    }),
+  decideProjectResponsibility: (projectId, responsibilityId, decision) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/responsibilities/${encodeURIComponent(responsibilityId)}/decision`, {
+      method: 'POST', body: decision,
+    }),
+  updateProjectResponsibilityStatus: (projectId, responsibilityId, update) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/responsibilities/${encodeURIComponent(responsibilityId)}/status`, {
+      method: 'PATCH', body: update,
+    }),
+  cancelProjectResponsibility: (projectId, responsibilityId) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/responsibilities/${encodeURIComponent(responsibilityId)}/cancel`, {
+      method: 'POST',
+    }),
+  getProjectResponsibilityHistory: (projectId, responsibilityId) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/responsibilities/${encodeURIComponent(responsibilityId)}/history`),
+
+  // Project tasks (Phase 8.3)
+  getProjectTasks: (projectId, { status, priority, assigneeId, responsibilityId, milestoneId, page = 0, size = 20 } = {}) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/tasks${queryString({ status, priority, assigneeId, responsibilityId, milestoneId, page, size })}`),
+  getProjectTask: (projectId, taskId) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}`),
+  createProjectTask: (projectId, task) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/tasks`, { method: 'POST', body: task }),
+  updateProjectTask: (projectId, taskId, task) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}`, { method: 'PUT', body: task }),
+  reassignProjectTask: (projectId, taskId, assignment) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/assignee`, { method: 'PATCH', body: assignment }),
+  updateProjectTaskStatus: (projectId, taskId, update) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/status`, { method: 'PATCH', body: update }),
+  getProjectTaskHistory: (projectId, taskId) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/history`),
+
+  // Project contribution ledger (Phase 8.4)
+  getProjectContributionSummary: (projectId) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/contributions/summary`),
+  getProjectContributions: (projectId, { status, category, contributorId, page = 0, size = 20 } = {}) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/contributions${queryString({ status, category, contributorId, page, size })}`),
+  getProjectContribution: (projectId, contributionId) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/contributions/${encodeURIComponent(contributionId)}`),
+  createProjectContribution: (projectId, contribution) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/contributions`, { method: 'POST', body: contribution }),
+  updateProjectContribution: (projectId, contributionId, contribution) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/contributions/${encodeURIComponent(contributionId)}`, { method: 'PUT', body: contribution }),
+  reviewProjectContribution: (projectId, contributionId, review) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/contributions/${encodeURIComponent(contributionId)}/review`, { method: 'POST', body: review }),
+  disputeProjectContribution: (projectId, contributionId, dispute) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/contributions/${encodeURIComponent(contributionId)}/dispute`, { method: 'POST', body: dispute }),
+  getProjectContributionHistory: (projectId, contributionId) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/contributions/${encodeURIComponent(contributionId)}/history`),
+
+  // Project working agreements (Phase 8.5)
+  getProjectWorkingAgreement: (projectId) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/working-agreement`),
+  getProjectWorkingAgreementVersions: (projectId) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/working-agreements/versions`),
+  createProjectWorkingAgreement: (projectId, agreement) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/working-agreements`, { method: 'POST', body: agreement }),
+  updateProjectWorkingAgreement: (projectId, agreementId, agreement) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/working-agreements/${encodeURIComponent(agreementId)}`, { method: 'PUT', body: agreement }),
+  publishProjectWorkingAgreement: (projectId, agreementId) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/working-agreements/${encodeURIComponent(agreementId)}/publish`, { method: 'POST' }),
+  acknowledgeProjectWorkingAgreement: (projectId, agreementId, acknowledgement) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/working-agreements/${encodeURIComponent(agreementId)}/acknowledgement`, { method: 'POST', body: acknowledgement }),
+  getProjectWorkingAgreementAcknowledgements: (projectId, agreementId) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/working-agreements/${encodeURIComponent(agreementId)}/acknowledgements`),
+  getProjectWorkingAgreementAcknowledgementHistory: (projectId, agreementId) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/working-agreements/${encodeURIComponent(agreementId)}/acknowledgement-history`),
 
   // Opportunity recruitment and collaboration workflow
   createOpportunityDraft: (draft) => apiRequest('/opportunities/drafts', {
