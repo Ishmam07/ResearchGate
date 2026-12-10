@@ -399,6 +399,26 @@ export const researchGateApi = {
   withdrawOpportunityApplication: (applicationId) =>
     apiRequest(`/opportunity-applications/${encodeURIComponent(applicationId)}/withdraw`, { method: 'POST' }),
 
+  // Opportunity invitations (owner-issued, role-specific recruitment)
+  createOpportunityInvitation: (opportunityId, invitation) =>
+    apiRequest(`/opportunities/${encodeURIComponent(opportunityId)}/invitations`, {
+      method: 'POST', body: invitation,
+    }),
+  getMyOpportunityInvitations: ({ status, page = 0, size = 20 } = {}) =>
+    apiRequest(`/opportunity-invitations/me${queryString({ status, page, size })}`),
+  getMyOpportunityInvitation: (invitationId) =>
+    apiRequest(`/opportunity-invitations/me/${encodeURIComponent(invitationId)}`),
+  getOpportunityInvitations: (opportunityId, { status, page = 0, size = 20 } = {}) =>
+    apiRequest(`/opportunities/${encodeURIComponent(opportunityId)}/invitations${queryString({ status, page, size })}`),
+  decideOpportunityInvitation: (invitationId, status) =>
+    apiRequest(`/opportunity-invitations/${encodeURIComponent(invitationId)}/decision`, {
+      method: 'POST', body: { status },
+    }),
+  cancelOpportunityInvitation: (opportunityId, invitationId) =>
+    apiRequest(`/opportunities/${encodeURIComponent(opportunityId)}/invitations/${encodeURIComponent(invitationId)}/cancel`, {
+      method: 'POST',
+    }),
+
   // Admin-only Student/Faculty and separate Admin directories
   getAdminUserDirectory: ({ accountType, query, accountStatus, verificationStatus, page = 0, size = 20 } = {}) => apiRequest(`/admin/users${queryString({ accountType, query, accountStatus, verificationStatus, page, size })}`),
   getAdminMonitoringOverview: () => apiRequest(`/admin/monitoring/overview`),

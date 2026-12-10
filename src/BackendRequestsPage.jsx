@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { researchGateApi as api } from './api.js';
+import { OpportunityInvitationsInbox } from './OpportunityInvitations.jsx';
 import './backend-requests.css';
 import './ui-controls.css';
 
@@ -70,7 +71,7 @@ export default function BackendRequestsPage({ language = 'en', onOpenMessage }) 
   }, [tab, page, status, bn]);
 
   useEffect(() => {
-    load(tab, page, status);
+    if (tab !== 'invitations') load(tab, page, status);
   }, [tab, page, status, load]);
 
   const changeTab = (nextTab) => {
@@ -133,10 +134,10 @@ export default function BackendRequestsPage({ language = 'en', onOpenMessage }) 
       <header className="rgi-heading">
         <div>
           <span className="rgi-eyebrow">RESEARCH COLLABORATION</span>
-          <h1>{bn ? 'অনুরোধ ও আবেদন' : 'Requests & applications'}</h1>
-          <p>{bn ? 'আপনার Opportunity-তে আসা application পর্যালোচনা করুন এবং নিজের জমা দেওয়া application track করুন।' : 'Review applications received on your Opportunities and track the applications you have submitted.'}</p>
+          <h1>{bn ? 'অনুরোধ, আবেদন ও আমন্ত্রণ' : 'Requests, applications & invitations'}</h1>
+          <p>{bn ? 'Opportunity-তে পাওয়া আবেদন পর্যালোচনা করুন, নিজের আবেদন track করুন এবং সরাসরি পাওয়া role invitation-এর উত্তর দিন।' : 'Review applications, track your submissions and respond to role-specific Opportunity invitations.'}</p>
         </div>
-        <button data-ico="refresh" type="button" className="rgi-refresh" onClick={() => load(tab, page, status)} disabled={loading}>
+        <button data-ico="refresh" type="button" className="rgi-refresh" onClick={() => load(tab, page, status)} disabled={loading || tab === 'invitations'} hidden={tab === 'invitations'}>
           {loading ? (bn ? 'লোড হচ্ছে…' : 'Loading…') : (bn ? 'Refresh' : 'Refresh')}
         </button>
       </header>
@@ -144,16 +145,20 @@ export default function BackendRequestsPage({ language = 'en', onOpenMessage }) 
       {error && <div className="rgi-alert rgi-alert-error" role="alert">{error}</div>}
       {notice && <div className="rgi-alert rgi-alert-success" role="status">{notice}</div>}
 
-      <div className="rgi-tabs" role="tablist" aria-label={bn ? 'Application views' : 'Application views'}>
+      <div className="rgi-tabs" role="tablist" aria-label={bn ? 'Request views' : 'Request views'}>
         <button type="button" role="tab" aria-selected={tab === 'received'} className={tab === 'received' ? 'active' : ''} onClick={() => changeTab('received')}>
-          {bn ? 'যে আবেদনগুলো পেয়েছেন' : 'Received applications'}
+          {bn ? 'প্রাপ্ত আবেদন' : 'Received applications'}
           {tab === 'received' && received?.totalElements > 0 && <span>{received.totalElements}</span>}
         </button>
         <button type="button" role="tab" aria-selected={tab === 'sent'} className={tab === 'sent' ? 'active' : ''} onClick={() => changeTab('sent')}>
-          {bn ? 'আপনার আবেদন' : 'My applications'}
+          {bn ? 'আমার আবেদন' : 'My applications'}
+        </button>
+        <button type="button" role="tab" aria-selected={tab === 'invitations'} className={tab === 'invitations' ? 'active' : ''} onClick={() => changeTab('invitations')}>
+          {bn ? 'প্রাপ্ত আমন্ত্রণ' : 'Invitations to you'}
         </button>
       </div>
 
+      {tab === 'invitations' ? <OpportunityInvitationsInbox language={language}/> : <>
       <div className="rgi-toolbar">
         <div>
           <strong>{tab === 'received' ? (bn ? 'Received applications' : 'Applications received') : (bn ? 'My applications' : 'Applications submitted')}</strong>
@@ -228,9 +233,10 @@ export default function BackendRequestsPage({ language = 'en', onOpenMessage }) 
       <Pagination page={data?.page || 0} totalPages={data?.totalPages || 0} onChange={setPage} language={language}/>
 
       <aside className="rgi-phase-note">
-        <b>{bn ? 'Collaboration requests আলাদা workflow' : 'Direct collaboration requests are a separate workflow'}</b>
-        <p>{bn ? 'Accepted application থেকে applicant ও Opportunity owner ব্যক্তিগত Message করতে পারবেন। তবে application accept হলেই applicant Project member হবেন না; Project membership-এর জন্য আলাদা team invitation গ্রহণ করতে হবে।' : 'An accepted application lets the applicant and Opportunity owner start a private conversation. It does not make the applicant a Project member; Project membership still requires a separate team invitation.'}</p>
+        <b>{bn ? 'Application ও Opportunity invitation আলাদা' : 'Applications and Opportunity invitations are separate'}</b>
+        <p>{bn ? 'Application হলো researcher-এর পক্ষ থেকে করা আবেদন; Opportunity invitation হলো owner-এর পাঠানো নির্দিষ্ট role-এর আমন্ত্রণ। Linked Opportunity invitation গ্রহণ করলে role-এর opening reserve হয় এবং linked Project team-এ membership তৈরি হয়। Project Workspace থেকে আলাদা Project invitation ব্যবহার করে পরবর্তীতে আরও collaborator যুক্ত করা যায়।' : 'An application is researcher-initiated; an Opportunity invitation is an owner-issued offer for a specific role. Accepting an invitation for a Project-linked Opportunity reserves the role and adds the researcher to that Project team. Use a separate Project invitation from the Workspace to recruit additional collaborators later.'}</p>
       </aside>
+      </>}
     </section>
   );
 }
