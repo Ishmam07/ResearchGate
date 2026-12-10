@@ -32,6 +32,7 @@ import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +40,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -53,6 +56,9 @@ class ResearchProjectInvitationServiceIntegrationTest {
 
     @PersistenceContext
     private EntityManager entityManager;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Autowired
     private ResearchProjectService projectService;
@@ -99,6 +105,17 @@ class ResearchProjectInvitationServiceIntegrationTest {
         assertTrue(memberRepository.existsByProject_IdAndMember_IdAndStatus(
                 fixture.projectId(), fixture.invitee().getId(), ResearchProjectMembershipStatus.ACTIVE
         ));
+
+        List<Map<String, Object>> auditRows = loadAuditRows(
+                "research_project_invitation_id", sent.id()
+        );
+        assertEquals(2, auditRows.size());
+        assertNull(auditRows.get(0).get("from_status"));
+        assertEquals("PENDING", auditRows.get(0).get("to_status"));
+        assertEquals(fixture.owner().getId(), auditRows.get(0).get("actor_user_id"));
+        assertEquals("PENDING", auditRows.get(1).get("from_status"));
+        assertEquals("ACCEPTED", auditRows.get(1).get("to_status"));
+        assertEquals(fixture.invitee().getId(), auditRows.get(1).get("actor_user_id"));
 
         ResearchProjectResponse sharedProject = projectService.getMyProject(
                 fixture.invitee().getId(), fixture.projectId()
@@ -214,6 +231,16 @@ class ResearchProjectInvitationServiceIntegrationTest {
         assertFalse(memberRepository.existsByProject_IdAndMember_IdAndStatus(
                 fixture.projectId(), fixture.invitee().getId(), ResearchProjectMembershipStatus.ACTIVE
         ));
+
+        List<Map<String, Object>> auditRows = loadAuditRows(
+                "research_project_invitation_id", sent.id()
+        );
+        assertEquals(2, auditRows.size());
+        assertNull(auditRows.get(0).get("from_status"));
+        assertEquals("PENDING", auditRows.get(0).get("to_status"));
+        assertEquals("PENDING", auditRows.get(1).get("from_status"));
+        assertEquals("REJECTED", auditRows.get(1).get("to_status"));
+        assertEquals(fixture.invitee().getId(), auditRows.get(1).get("actor_user_id"));
     }
 
     @Test
@@ -263,6 +290,16 @@ class ResearchProjectInvitationServiceIntegrationTest {
                 new ResearchProjectStatusUpdateRequest(ResearchProjectStatus.CANCELLED, project.version()));
         assertEquals(ResearchProjectInvitationStatus.CANCELLED,
                 invitationRepository.findById(sent.id()).orElseThrow().getStatus());
+
+        List<Map<String, Object>> auditRows = loadAuditRows(
+                "research_project_invitation_id", sent.id()
+        );
+        assertEquals(2, auditRows.size());
+        assertNull(auditRows.get(0).get("from_status"));
+        assertEquals("PENDING", auditRows.get(0).get("to_status"));
+        assertEquals("PENDING", auditRows.get(1).get("from_status"));
+        assertEquals("CANCELLED", auditRows.get(1).get("to_status"));
+        assertEquals(fixture.owner().getId(), auditRows.get(1).get("actor_user_id"));
     }
 
     @Test
@@ -400,6 +437,20 @@ class ResearchProjectInvitationServiceIntegrationTest {
         assertEquals(
                 otherOwnerInvitation.id(),
                 otherOwnerList.content().get(0).id()
+        );
+    }
+
+    private List<Map<String, Object>> loadAuditRows(
+            String requestColumn,
+            UUID requestId
+    ) {
+        entityManager.flush();
+        return jdbcTemplate.queryForList(
+                "SELECT from_status, to_status, actor_user_id, note "
+                        + "FROM collaboration_request_audit_events "
+                        + "WHERE " + requestColumn + " = ? "
+                        + "ORDER BY occurred_at ASC, id ASC",
+                requestId
         );
     }
 

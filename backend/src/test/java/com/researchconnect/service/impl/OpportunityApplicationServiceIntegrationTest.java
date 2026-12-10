@@ -35,6 +35,7 @@ import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
@@ -43,10 +44,13 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -60,6 +64,9 @@ class OpportunityApplicationServiceIntegrationTest {
 
     @PersistenceContext
     private EntityManager entityManager;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Autowired
     private OpportunityApplicationService applicationService;
@@ -308,6 +315,17 @@ class OpportunityApplicationServiceIntegrationTest {
         );
 
         assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+
+        List<Map<String, Object>> auditRows = loadAuditRows(
+                "opportunity_application_id", submitted.id()
+        );
+        assertEquals(2, auditRows.size());
+        assertNull(auditRows.get(0).get("from_status"));
+        assertEquals("SUBMITTED", auditRows.get(0).get("to_status"));
+        assertEquals(fixture.applicant().getId(), auditRows.get(0).get("actor_user_id"));
+        assertEquals("SUBMITTED", auditRows.get(1).get("from_status"));
+        assertEquals("WITHDRAWN", auditRows.get(1).get("to_status"));
+        assertEquals(fixture.applicant().getId(), auditRows.get(1).get("actor_user_id"));
     }
 
     @Test
@@ -492,6 +510,22 @@ class OpportunityApplicationServiceIntegrationTest {
                         NotificationDeliveryStatus.PENDING
                 )
         );
+
+        List<Map<String, Object>> auditRows = loadAuditRows(
+                "opportunity_application_id", submitted.id()
+        );
+        assertEquals(3, auditRows.size());
+        assertNull(auditRows.get(0).get("from_status"));
+        assertEquals("SUBMITTED", auditRows.get(0).get("to_status"));
+        assertEquals(fixture.applicant().getId(), auditRows.get(0).get("actor_user_id"));
+        assertEquals("SUBMITTED", auditRows.get(1).get("from_status"));
+        assertEquals("UNDER_REVIEW", auditRows.get(1).get("to_status"));
+        assertEquals(fixture.creator().getId(), auditRows.get(1).get("actor_user_id"));
+        assertEquals("Reviewing the applicant's research experience.", auditRows.get(1).get("note"));
+        assertEquals("UNDER_REVIEW", auditRows.get(2).get("from_status"));
+        assertEquals("REJECTED", auditRows.get(2).get("to_status"));
+        assertEquals(fixture.creator().getId(), auditRows.get(2).get("actor_user_id"));
+        assertEquals("The current openings require a different skill set.", auditRows.get(2).get("note"));
     }
 
     @Test
@@ -676,6 +710,20 @@ class OpportunityApplicationServiceIntegrationTest {
                 applicationRepository.findById(submitted.id())
                         .orElseThrow()
                         .getStatus()
+        );
+    }
+
+    private List<Map<String, Object>> loadAuditRows(
+            String requestColumn,
+            UUID requestId
+    ) {
+        entityManager.flush();
+        return jdbcTemplate.queryForList(
+                "SELECT from_status, to_status, actor_user_id, note "
+                        + "FROM collaboration_request_audit_events "
+                        + "WHERE " + requestColumn + " = ? "
+                        + "ORDER BY occurred_at ASC, id ASC",
+                requestId
         );
     }
 
