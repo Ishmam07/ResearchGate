@@ -61,6 +61,7 @@ public class ResearchProjectInvitationServiceImpl implements ResearchProjectInvi
     private final ResearchProjectInvitationRepository invitationRepository;
     private final ResearchProjectMemberRepository memberRepository;
     private final CollaborationEmailNotificationService emailNotificationService;
+    private final CollaborationRequestAuditTrailService collaborationRequestAuditTrailService;
     private final ResearchProjectCollaborationService projectCollaborationService;
     private final Clock clock;
 
@@ -73,6 +74,7 @@ public class ResearchProjectInvitationServiceImpl implements ResearchProjectInvi
             ResearchProjectInvitationRepository invitationRepository,
             ResearchProjectMemberRepository memberRepository,
             CollaborationEmailNotificationService emailNotificationService,
+            CollaborationRequestAuditTrailService collaborationRequestAuditTrailService,
             ResearchProjectCollaborationService projectCollaborationService,
             Clock clock
     ) {
@@ -84,6 +86,7 @@ public class ResearchProjectInvitationServiceImpl implements ResearchProjectInvi
         this.invitationRepository = invitationRepository;
         this.memberRepository = memberRepository;
         this.emailNotificationService = emailNotificationService;
+        this.collaborationRequestAuditTrailService = collaborationRequestAuditTrailService;
         this.projectCollaborationService = projectCollaborationService;
         this.clock = clock;
     }
@@ -131,6 +134,9 @@ public class ResearchProjectInvitationServiceImpl implements ResearchProjectInvi
         invitation.setSentAt(clock.instant());
 
         ResearchProjectInvitation saved = invitationRepository.saveAndFlush(invitation);
+        collaborationRequestAuditTrailService.recordProjectInvitationTransition(
+                saved, saved.getInviter(), null, saved.getStatus(), saved.getInvitationMessage()
+        );
         emailNotificationService.queueProjectInvitationReceived(saved);
         return toResponse(saved, profileMap(List.of(ownerId, inviteeId)));
     }
@@ -227,6 +233,7 @@ public class ResearchProjectInvitationServiceImpl implements ResearchProjectInvi
         if (invitation.getStatus() != ResearchProjectInvitationStatus.PENDING) {
             throw conflict("Only a pending Project invitation can be accepted or rejected.");
         }
+        ResearchProjectInvitationStatus previousStatus = invitation.getStatus();
 
         if (target == ResearchProjectInvitationStatus.ACCEPTED) {
             ensureRecruitmentAndInvitationsAllowed(project);
@@ -254,6 +261,9 @@ public class ResearchProjectInvitationServiceImpl implements ResearchProjectInvi
         invitation.setStatus(target);
         invitation.setRespondedAt(clock.instant());
         ResearchProjectInvitation saved = invitationRepository.saveAndFlush(invitation);
+        collaborationRequestAuditTrailService.recordProjectInvitationTransition(
+                saved, invitation.getInvitee(), previousStatus, saved.getStatus(), null
+        );
         emailNotificationService.queueProjectInvitationDecision(saved);
         return toResponse(saved, profileMap(List.of(ownerId, inviteeId)));
     }
@@ -274,9 +284,13 @@ public class ResearchProjectInvitationServiceImpl implements ResearchProjectInvi
         if (invitation.getStatus() != ResearchProjectInvitationStatus.PENDING) {
             throw conflict("Only a pending Project invitation can be cancelled.");
         }
+        ResearchProjectInvitationStatus previousStatus = invitation.getStatus();
         invitation.setStatus(ResearchProjectInvitationStatus.CANCELLED);
         invitation.setRespondedAt(clock.instant());
         ResearchProjectInvitation saved = invitationRepository.saveAndFlush(invitation);
+        collaborationRequestAuditTrailService.recordProjectInvitationTransition(
+                saved, invitation.getInviter(), previousStatus, saved.getStatus(), null
+        );
         emailNotificationService.queueProjectInvitationCancelled(saved);
         return toResponse(saved, profileMap(List.of(ownerId, invitation.getInvitee().getId())));
     }
@@ -336,9 +350,14 @@ public class ResearchProjectInvitationServiceImpl implements ResearchProjectInvi
     public void cancelPendingInvitationsForProject(UUID projectId) {
         List<ResearchProjectInvitation> pending = invitationRepository.findPendingByProjectForUpdate(projectId);
         for (ResearchProjectInvitation invitation : pending) {
+            ResearchProjectInvitationStatus previousStatus = invitation.getStatus();
             invitation.setStatus(ResearchProjectInvitationStatus.CANCELLED);
             invitation.setRespondedAt(clock.instant());
             ResearchProjectInvitation saved = invitationRepository.save(invitation);
+            collaborationRequestAuditTrailService.recordProjectInvitationTransition(
+                    saved, saved.getProject().getOwner(), previousStatus,
+                    saved.getStatus(), null
+            );
             emailNotificationService.queueProjectInvitationCancelled(saved);
         }
     }

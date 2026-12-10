@@ -81,6 +81,9 @@ public class OpportunityApplicationServiceImpl
     private CollaborationEmailNotificationService collaborationEmailNotificationService;
 
     @Autowired
+    private CollaborationRequestAuditTrailService collaborationRequestAuditTrailService;
+
+    @Autowired
     private ResearcherProfileRepository researcherProfileRepository;
 
 
@@ -209,6 +212,9 @@ public class OpportunityApplicationServiceImpl
                         application
                 );
 
+        collaborationRequestAuditTrailService.recordApplicationTransition(
+                saved, applicantContext.user(), null, saved.getStatus(), null
+        );
         collaborationEmailNotificationService.queueApplicationSubmitted(saved);
 
         return toResponse(saved, loadProfile(saved.getApplicant().getId()));
@@ -368,6 +374,7 @@ public class OpportunityApplicationServiceImpl
             );
         }
 
+        OpportunityApplicationStatus previousStatus = application.getStatus();
         application.setStatus(OpportunityApplicationStatus.WITHDRAWN);
 
         OpportunityApplication saved =
@@ -375,6 +382,9 @@ public class OpportunityApplicationServiceImpl
                         application
                 );
 
+        collaborationRequestAuditTrailService.recordApplicationTransition(
+                saved, application.getApplicant(), previousStatus, saved.getStatus(), null
+        );
         collaborationEmailNotificationService.queueApplicationWithdrawn(saved);
 
         return toResponse(saved, loadProfile(saved.getApplicant().getId()));
@@ -551,7 +561,8 @@ public class OpportunityApplicationServiceImpl
             );
         }
 
-        validateReviewTransition(application.getStatus(), targetStatus);
+        OpportunityApplicationStatus previousStatus = application.getStatus();
+        validateReviewTransition(previousStatus, targetStatus);
 
         if (targetStatus == OpportunityApplicationStatus.ACCEPTED) {
 
@@ -608,6 +619,10 @@ public class OpportunityApplicationServiceImpl
                         application
                 );
 
+        collaborationRequestAuditTrailService.recordApplicationTransition(
+                saved, creatorContext.user(), previousStatus,
+                saved.getStatus(), saved.getDecisionNote()
+        );
         collaborationEmailNotificationService.queueApplicationStatusChanged(saved);
 
         return toResponse(

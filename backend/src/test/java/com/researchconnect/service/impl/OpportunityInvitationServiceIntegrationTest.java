@@ -40,6 +40,7 @@ import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
@@ -48,10 +49,13 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -65,6 +69,9 @@ class OpportunityInvitationServiceIntegrationTest {
 
     @PersistenceContext
     private EntityManager entityManager;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Autowired
     private OpportunityInvitationService invitationService;
@@ -184,6 +191,17 @@ class OpportunityInvitationServiceIntegrationTest {
                 CollaborationEmailEventType.OPPORTUNITY_INVITATION_DECIDED,
                 NotificationDeliveryStatus.PENDING
         ));
+
+        List<Map<String, Object>> auditRows = loadAuditRows(
+                "opportunity_invitation_id", sent.id()
+        );
+        assertEquals(2, auditRows.size());
+        assertNull(auditRows.get(0).get("from_status"));
+        assertEquals("PENDING", auditRows.get(0).get("to_status"));
+        assertEquals(fixture.creator().getId(), auditRows.get(0).get("actor_user_id"));
+        assertEquals("PENDING", auditRows.get(1).get("from_status"));
+        assertEquals("REJECTED", auditRows.get(1).get("to_status"));
+        assertEquals(fixture.invitee().getId(), auditRows.get(1).get("actor_user_id"));
     }
 
     @Test
@@ -208,6 +226,16 @@ class OpportunityInvitationServiceIntegrationTest {
                 CollaborationEmailEventType.OPPORTUNITY_INVITATION_CANCELLED,
                 NotificationDeliveryStatus.PENDING
         ));
+
+        List<Map<String, Object>> auditRows = loadAuditRows(
+                "opportunity_invitation_id", sent.id()
+        );
+        assertEquals(2, auditRows.size());
+        assertNull(auditRows.get(0).get("from_status"));
+        assertEquals("PENDING", auditRows.get(0).get("to_status"));
+        assertEquals("PENDING", auditRows.get(1).get("from_status"));
+        assertEquals("CANCELLED", auditRows.get(1).get("to_status"));
+        assertEquals(fixture.creator().getId(), auditRows.get(1).get("actor_user_id"));
     }
 
     @Test
@@ -401,6 +429,20 @@ class OpportunityInvitationServiceIntegrationTest {
 
         assertTrue(exception.getMessage().contains("Administrator"));
         assertEquals(0, invitationRepository.count());
+    }
+
+    private List<Map<String, Object>> loadAuditRows(
+            String requestColumn,
+            UUID requestId
+    ) {
+        entityManager.flush();
+        return jdbcTemplate.queryForList(
+                "SELECT from_status, to_status, actor_user_id, note "
+                        + "FROM collaboration_request_audit_events "
+                        + "WHERE " + requestColumn + " = ? "
+                        + "ORDER BY occurred_at ASC, id ASC",
+                requestId
+        );
     }
 
     private Fixture createFixture(int openings, ProfileVisibility inviteeVisibility) {

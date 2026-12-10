@@ -81,6 +81,7 @@ public class OpportunityInvitationServiceImpl
     private final OpportunityInvitationRepository invitationRepository;
     private final ResearcherProfileRepository profileRepository;
     private final CollaborationEmailNotificationService emailNotificationService;
+    private final CollaborationRequestAuditTrailService collaborationRequestAuditTrailService;
     private final Clock clock;
 
     public OpportunityInvitationServiceImpl(
@@ -94,6 +95,7 @@ public class OpportunityInvitationServiceImpl
             OpportunityInvitationRepository invitationRepository,
             ResearcherProfileRepository profileRepository,
             CollaborationEmailNotificationService emailNotificationService,
+            CollaborationRequestAuditTrailService collaborationRequestAuditTrailService,
             Clock clock
     ) {
         this.userRepository = userRepository;
@@ -106,6 +108,7 @@ public class OpportunityInvitationServiceImpl
         this.invitationRepository = invitationRepository;
         this.profileRepository = profileRepository;
         this.emailNotificationService = emailNotificationService;
+        this.collaborationRequestAuditTrailService = collaborationRequestAuditTrailService;
         this.clock = clock;
     }
 
@@ -184,6 +187,9 @@ public class OpportunityInvitationServiceImpl
         invitation.setSentAt(clock.instant());
 
         OpportunityInvitation saved = invitationRepository.saveAndFlush(invitation);
+        collaborationRequestAuditTrailService.recordOpportunityInvitationTransition(
+                saved, saved.getInviter(), null, saved.getStatus(), saved.getInvitationMessage()
+        );
         emailNotificationService.queueInvitationReceived(saved);
 
         return toResponse(saved);
@@ -292,6 +298,7 @@ public class OpportunityInvitationServiceImpl
         if (invitation.getStatus() != OpportunityInvitationStatus.PENDING) {
             throw conflict("Only a pending invitation can be accepted or rejected.");
         }
+        OpportunityInvitationStatus previousStatus = invitation.getStatus();
 
         if (targetStatus == OpportunityInvitationStatus.ACCEPTED) {
             Affiliation inviterAffiliation = requireEligibleAffiliationForUpdate(
@@ -318,6 +325,9 @@ public class OpportunityInvitationServiceImpl
         invitation.setStatus(targetStatus);
         invitation.setRespondedAt(clock.instant());
         OpportunityInvitation saved = invitationRepository.saveAndFlush(invitation);
+        collaborationRequestAuditTrailService.recordOpportunityInvitationTransition(
+                saved, invitation.getInvitee(), previousStatus, saved.getStatus(), null
+        );
         emailNotificationService.queueInvitationDecision(saved);
 
         return toResponse(saved);
@@ -357,10 +367,14 @@ public class OpportunityInvitationServiceImpl
         if (invitation.getStatus() != OpportunityInvitationStatus.PENDING) {
             throw conflict("Only a pending invitation can be cancelled.");
         }
+        OpportunityInvitationStatus previousStatus = invitation.getStatus();
 
         invitation.setStatus(OpportunityInvitationStatus.CANCELLED);
         invitation.setRespondedAt(clock.instant());
         OpportunityInvitation saved = invitationRepository.saveAndFlush(invitation);
+        collaborationRequestAuditTrailService.recordOpportunityInvitationTransition(
+                saved, invitation.getInviter(), previousStatus, saved.getStatus(), null
+        );
         emailNotificationService.queueInvitationCancelled(saved);
         return toResponse(saved);
     }
