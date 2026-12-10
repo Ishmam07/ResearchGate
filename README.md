@@ -14,16 +14,19 @@ The frontend now uses the authenticated Spring Boot backend for the features tha
 - **Opportunity recruitment:** authenticated campus opportunity discovery, detail view, role-based applications, applicant application history/withdrawal, owner posting management, draft editing, publish/pause/reopen/cancel lifecycle and owner-side application review. Opportunity owners can send role-specific invitations to discoverable researchers while an Opportunity is a draft or open, review invitations sent for each Opportunity and cancel pending invitations. Invitees can review the complete brief from Requests & applications; they may decline while it is a draft, but can accept only after it is published. Accepting an invitation for a Project-linked Opportunity reserves the selected role and creates Project membership in the same transaction. Direct Project invitations remain available from the Project Workspace for adding additional collaborators. The same page includes paginated received applications and the user's own submitted applications.
 - **Project ↔ Opportunity workflow:** create a private Project and start a linked recruitment campaign from its detail view, or create a Project from one of your standalone Opportunities. Only safe context (title, research area, stage and target start date) is prefilled into the public Opportunity brief; private research goals, milestones and internal notes are not copied. Project and Opportunity ownership/affiliation are enforced by service rules and a composite database foreign key.
 - **Recruitment lifecycle consistency:** at most one OPEN/PAUSED campaign can be linked to a Project at a time. Putting a Project ON_HOLD pauses open recruitment; terminal Project states cancel its draft/active campaigns. An accepted application does not automatically become Project membership. Accepting a role-specific invitation for a Project-linked Opportunity does create Project membership; direct Project invitations remain available for additional collaborators.
-- **Admin verification:** backend-issued `ADMIN` role login, pending verification queue, protected private document preview, reasoned approve/reject decisions and per-verification-record audit history.
+- **Direct Messages:** persistent one-to-one conversations for eligible accepted Opportunity applications and permitted Project team members; paginated history and read handling are integrated in the backend and `src/BackendMessagesPage.jsx`.
+- **Saved Items:** authenticated users can save, list and remove both researchers and opportunities; the backend rechecks target visibility and the Saved page is connected through `src/BackendSavedItemsPage.jsx`.
+- **Admin verification:** backend-issued `ADMIN` role login, pending verification queue, protected private document preview, reasoned approve/reject decisions and per-verification-record affiliation audit history.
+- **Collaboration Request Audit History:** the new read-only Admin API and separate Admin screen search append-only state-transition events for Opportunity Applications, Opportunity Invitations and Project Invitations. This is separate from affiliation-verification and account-lifecycle audit history.
 - **Email notifications:** Admin affiliation decisions enqueue server-managed decision emails. Delivery is handled by the backend outbox worker and SMTP configuration.
 
 Admin sign-in is **not a local demo**. There is no Admin role selector, mock Admin credential or public Admin signup. The account must already exist and have the backend `ADMIN` role assigned by an authorized operator. Student and faculty accounts use the same sign-in form; the role returned by the backend determines the workspace.
 
 ## Backend features that do not yet have frontend/API support
 
-Smart matching, team membership, responsibilities, task assignment, contribution records, collaboration requests, messages, feedback, portfolio records and saved items remain prototype/deferred areas for signed-in backend users. Team membership, responsibilities, tasks and contribution tracking are intentionally deferred to Phase 8. Accepted Opportunity applications do not silently create Project membership.
+Smart matching, automated matching explanations, some broader team-management workflows, feedback, portfolio records and moderation remain prototype/deferred areas for signed-in backend users. Project team membership and invitations are implemented in the backend; Responsibilities, Tasks, Contribution Ledger and Working Agreements remain distinct Phase 8 modules. Accepted Opportunity applications do not silently create Project membership.
 
-The current backend also does not expose a notification inbox/read-state or notification-preference API, a global audit search endpoint, user blocking/management, reports/appeals, opportunity moderation or taxonomy management. Opportunity posting and application APIs are available to Student/Faculty owners and applicants; they are not an Admin moderation console. The Admin workspace therefore only presents the available affiliation-verification and per-case audit operations. It does not show fabricated Admin controls or fake server data.
+The current backend still does not expose an in-app notification inbox/read-state or notification-preference API. Migration V37 creates the notification table, but no notification entity/service/controller or connected inbox UI is present in this snapshot. The transactional email outbox is separate. User blocking, reports/appeals, opportunity moderation and taxonomy management are also not yet available as full backend workflows. Opportunity posting and application APIs are available to Student/Faculty owners and applicants; they are not an Admin moderation console. The Admin workspace exposes account lifecycle, affiliation-verification/per-case audit, and collaboration-request audit operations only.
 
 Backend-only controls such as private file storage, upload rate limits, retention/deletion scheduling, transactional email outbox and database audit persistence are enforced by the backend. They do not require separate user-facing frontend actions.
 
@@ -83,7 +86,10 @@ The frontend client is in `src/api.js`; backend-connected screens are in `src/Ba
 | Admin queue | `GET /api/v1/admin/affiliation-verifications` |
 | Admin private document | `GET /api/v1/admin/affiliation-verifications/{verificationRecordId}/document` |
 | Admin decision | `PUT /api/v1/admin/affiliation-verifications/{verificationRecordId}/decision` |
-| Per-case audit | `GET /api/v1/admin/affiliation-verifications/{verificationRecordId}/audit-events` |
+| Per-case affiliation audit | `GET /api/v1/admin/affiliation-verifications/{verificationRecordId}/audit-events` |
+| Direct Messages | `POST/GET /api/v1/messages/conversations`, `GET/POST /api/v1/messages/conversations/{conversationId}/messages`, `PATCH /api/v1/messages/conversations/{conversationId}/read` |
+| Saved Items | `POST/GET /api/v1/saved-items`, `DELETE /api/v1/saved-items/{savedItemId}` |
+| Collaboration request audit search (Admin) | `GET /api/v1/admin/collaboration-request-audit-events` with request type/ID, actor and timestamp filters plus pagination |
 
 ## Verification and smoke-test checklist
 
@@ -104,6 +110,8 @@ cd backend
 
 The backend test profile must point to the dedicated `researchconnect_test` database. Flyway applies the new `V28__link_projects_and_opportunities.sql` migration as part of backend startup/test context initialization. Do not point the test profile at a development or production database. The backend integration suite exercises ownership, both Project/Opportunity entry paths, lifecycle synchronization and authorization, alongside the pre-existing backend regression tests. The service checks and PostgreSQL partial unique index enforce the one-active-campaign rule. A live browser end-to-end test additionally requires a running Spring Boot backend, test database and Student/Faculty accounts.
 
+Automated tests for the collaboration audit API wrapper are added in `tests/collaboration-audit-api.test.js`. Backend audit service and Admin security coverage are added to the related integration suites; run the local commands above before relying on these tests.
+
 After starting the backend and frontend, verify with accounts and email addresses you control:
 
 1. Student email-OTP signup, login, browser refresh/session restoration and logout.
@@ -117,6 +125,8 @@ After starting the backend and frontend, verify with accounts and email addresse
 9. Opportunity lifecycle: review applications, move a Project to ON_HOLD and verify OPEN recruitment pauses; return Project to ACTIVE and manually reopen only after checking a future deadline. Verify terminal Project states cancel draft/active linked campaigns. An accepted applicant must not appear as a Project member automatically.
 10. Admin login using the real provisioned `ADMIN` account; verify queue pagination, private image preview, approve/reject with a valid reason, audit history and decision email delivery.
 11. Confirm a non-Admin user receives a backend authorization denial on Admin endpoints.
+12. As an active Admin, open **Collaboration audit**, filter by request type/ID, actor and time range, verify pagination and confirm the page is read-only.
+13. Confirm the user-facing Notifications page still clearly reports that the in-app inbox is not implemented; email outbox messages must not be represented as inbox items.
 
 Do not use real student identity documents in screenshots, test fixtures or Git commits. The backend stores verification documents privately and serves them only through the authorized Admin endpoint.
 
@@ -124,14 +134,17 @@ Do not use real student identity documents in screenshots, test fixtures or Git 
 
 - `src/App.jsx` — primary application state, role routing, login/signup/reset flows and page composition.
 - `src/api.js` — authenticated API client, CSRF handling, JSON/multipart/binary requests.
-- `src/BackendFeatures.jsx` — affiliation, discovery, Admin verification/audit and notification UI.
+- `src/BackendFeatures.jsx` / `src/collaboration-audit.css` — affiliation, discovery, Admin verification/audit, collaboration request audit and notification status UI.
 - `src/ResearchProjectsPage.jsx` / `src/research-projects.css` — API-connected Phase 7 Project Workspace, lifecycle, milestone UI and recruitment entry points.
 - `src/BackendOpportunitiesPage.jsx` / `src/backend-opportunities.css` — Opportunity discovery, posting, draft/publish lifecycle, applications and owner review.
 - `src/OpportunityInvitations.jsx` / `src/opportunity-invitations.css` — incoming Opportunity invitation inbox and owner-side role-specific invitation management.
 - `backend/src/main/resources/db/migration/V28__link_projects_and_opportunities.sql` — owner/affiliation-safe Project–Opportunity relationship and one-active-campaign database constraint.
+- `backend/src/main/resources/db/migration/V39__create_collaboration_request_audit_events.sql` — append-only application/invitation state-transition history.
 - `tests/research-project-api.test.js` — Project API route, payload, session-cookie and CSRF contract test.
 - `tests/opportunity-workflow-api.test.js` — Opportunity discovery, draft/publish, applications and Project-link API contract test.
 - `tests/opportunity-invitations-api.test.js` — Opportunity invitation endpoint, payload, session-cookie and CSRF contract test.
+- `tests/direct-messaging-api.test.js` / `tests/saved-items-api.test.js` — Messages and Saved Items frontend API contracts.
+- `tests/collaboration-audit-api.test.js` — Admin collaboration audit history filter/pagination API contract.
 - `src/backend-integration.css` — styling for backend-connected screens and status notices.
 - `src/data.js` and `src/matching.js` — local illustrative prototype data and matching demonstration used by modules whose backend APIs are not available yet.
 - `backend/` — Spring Boot API, Flyway schema migrations, service/repository layers and integration tests.

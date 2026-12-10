@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { researchGateApi as api } from './api.js';
 import { AnimatedNumber } from './AnimatedMetric.jsx';
+import './collaboration-audit.css';
 
 const isBn = (language) => language === 'bn';
 function FeatureIcon({ name = 'search', size = 16 }) {
@@ -561,6 +562,107 @@ export function AdminAuditBackend({ cases = [], language = 'en', onNavigate }) {
         {loading ? <div className="rc-admin-audit-skeleton" aria-busy="true" role="status" aria-label={bn ? 'Audit event লোড হচ্ছে' : 'Loading audit events'}>{Array.from({ length: 4 }, (_, index) => <article className="rc-admin-audit-skeleton-row" key={index}><i className="rc-admin-skeleton-shape rc-admin-audit-skeleton-badge"/><div><i className="rc-admin-skeleton-shape rc-admin-skeleton-line rc-admin-skeleton-line-medium"/><i className="rc-admin-skeleton-shape rc-admin-skeleton-line rc-admin-skeleton-line-wide"/><i className="rc-admin-skeleton-shape rc-admin-skeleton-line rc-admin-skeleton-line-short"/></div></article>)}<span className="rc-admin-sr-only">{bn ? 'নিরাপদ backend থেকে audit event আনা হচ্ছে।' : 'Audit events are being fetched from the protected backend.'}</span></div> : result?.items?.length ? <div className="rc-admin-audit-list">{result.items.map((event) => <article className="rc-admin-audit-row" key={event.auditEventId}><span className={`rc-feature-status rc-status-${event.eventType === 'DECISION_APPROVED' ? 'verified' : event.eventType === 'DECISION_REJECTED' ? 'rejected' : 'pending'}`}>{event.eventType?.replaceAll('_', ' ')}</span><div><b>{event.actorUsername}</b><p>{event.reason || (bn ? 'কোনো কারণ সংরক্ষিত নেই।' : 'No reason attached to this event.')}</p><small>{dateTime(event.occurredAt, language)} · Event ID {event.auditEventId}</small></div></article>)}</div> : !error ? <div className="rc-feature-empty-inline">{bn ? 'এই verification record-এর জন্য audit event নেই।' : 'No audit events have been recorded for this verification record yet.'}</div> : null}
         <div className="rc-discovery-pagination"><button data-arrow="left" className="rc-feature-button rc-feature-button-quiet" type="button" onClick={() => setPage((current) => Math.max(0, current - 1))} disabled={loading || page <= 0}>{bn ? 'আগের' : 'Previous'}</button><span>{bn ? `Page ${page + 1} / ${Math.max(1, result?.totalPages || 1)}` : `Page ${page + 1} of ${Math.max(1, result?.totalPages || 1)}`}</span><button data-arrow="right" className="rc-feature-button rc-feature-button-quiet" type="button" onClick={() => setPage((current) => current + 1)} disabled={loading || !result?.hasNext}>{bn ? 'পরের' : 'Next'}</button></div>
       </section>}
+    </div>
+  );
+}
+
+
+export function AdminCollaborationRequestAuditPage({ language = 'en' }) {
+  const bn = isBn(language);
+  const emptyFilters = { requestType: '', requestId: '', actorUserId: '', actorUsername: '', occurredFrom: '', occurredTo: '' };
+  const [draftFilters, setDraftFilters] = useState(emptyFilters);
+  const [filters, setFilters] = useState(emptyFilters);
+  const [page, setPage] = useState(0);
+  const [refreshToken, setRefreshToken] = useState(0);
+  const [result, setResult] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError('');
+    const toIso = (value) => value ? new Date(value).toISOString() : undefined;
+    api.getAdminCollaborationRequestAuditHistory({
+      ...filters,
+      requestType: filters.requestType || undefined,
+      requestId: filters.requestId.trim() || undefined,
+      actorUserId: filters.actorUserId.trim() || undefined,
+      actorUsername: filters.actorUsername.trim() || undefined,
+      occurredFrom: toIso(filters.occurredFrom),
+      occurredTo: toIso(filters.occurredTo),
+      page,
+      size: 20,
+    }).then((data) => {
+      if (active) setResult(data);
+    }).catch((requestError) => {
+      if (active) {
+        setResult(null);
+        setError(requestError?.message || (bn ? 'Audit history load করা যায়নি।' : 'Could not load collaboration audit history.'));
+      }
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [filters, page, bn, refreshToken]);
+
+  const updateFilter = (field, value) => setDraftFilters((current) => ({ ...current, [field]: value }));
+  const applyFilters = () => {
+    if (draftFilters.occurredFrom && draftFilters.occurredTo && new Date(draftFilters.occurredFrom) > new Date(draftFilters.occurredTo)) return;
+    setPage(0);
+    setFilters({ ...draftFilters });
+    setRefreshToken((current) => current + 1);
+  };
+  const resetFilters = () => { setDraftFilters(emptyFilters); setFilters(emptyFilters); setPage(0); setRefreshToken((current) => current + 1); };
+  const requestLabel = (type) => ({
+    OPPORTUNITY_APPLICATION: bn ? 'Opportunity application' : 'Opportunity application',
+    OPPORTUNITY_INVITATION: bn ? 'Opportunity invitation' : 'Opportunity invitation',
+    RESEARCH_PROJECT_INVITATION: bn ? 'Project invitation' : 'Project invitation',
+  })[type] || type;
+  const statusLabel = (value) => value || (bn ? 'শুরু' : 'Initial event');
+
+  return (
+    <div className="rc-admin-collaboration-audit">
+      <header className="rc-feature-page-heading">
+        <div>
+          <span className="rc-feature-eyebrow">ADMIN · IMMUTABLE WORKFLOW HISTORY</span>
+          <h1>{bn ? 'Collaboration Request Audit History' : 'Collaboration Request Audit History'}</h1>
+          <p>{bn ? 'Application ও invitation-এর status পরিবর্তনের read-only ইতিহাস।' : 'Read-only history of Opportunity Application and invitation state transitions.'}</p>
+        </div>
+        <span className="rc-feature-live-indicator"><i />{bn ? 'Protected Admin API' : 'Protected Admin API'}</span>
+      </header>
+
+      <section className="rc-collab-audit-security" role="note">
+        <span aria-hidden="true">◆</span>
+        <div><b>{bn ? 'Append-only audit records' : 'Append-only audit records'}</b><p>{bn ? 'এখানে কোনো audit event edit বা delete করা যায় না। প্রতিটি record request-এর actor, status transition, timestamp ও optional note snapshot দেখায়।' : 'Audit events cannot be edited or deleted here. Each record shows the actor, status transition, timestamp and optional note snapshot.'}</p></div>
+      </section>
+
+      <section className="rc-collab-audit-filters" aria-label={bn ? 'Audit filters' : 'Audit filters'}>
+        <div className="rc-collab-audit-section-heading"><div><span className="rc-feature-eyebrow">SEARCH & FILTER</span><h2>{bn ? 'Audit records filter করুন' : 'Filter audit records'}</h2></div><button type="button" className="rc-feature-button rc-feature-button-quiet" onClick={resetFilters}>{bn ? 'সব filter মুছুন' : 'Clear filters'}</button></div>
+        <div className="rc-collab-audit-filter-grid">
+          <label><span>{bn ? 'Request type' : 'Request type'}</span><select value={draftFilters.requestType} onChange={(event) => updateFilter('requestType', event.target.value)}><option value="">{bn ? 'সব ধরনের request' : 'All request types'}</option><option value="OPPORTUNITY_APPLICATION">Opportunity application</option><option value="OPPORTUNITY_INVITATION">Opportunity invitation</option><option value="RESEARCH_PROJECT_INVITATION">Project invitation</option></select></label>
+          <label><span>{bn ? 'Request ID' : 'Request ID'}</span><input value={draftFilters.requestId} onChange={(event) => updateFilter('requestId', event.target.value)} placeholder="UUID" /></label>
+          <label><span>{bn ? 'Actor username' : 'Actor username'}</span><input value={draftFilters.actorUsername} onChange={(event) => updateFilter('actorUsername', event.target.value)} maxLength={32} placeholder={bn ? 'Username দিয়ে খুঁজুন' : 'Search by username'} /></label>
+          <label><span>{bn ? 'Actor user ID' : 'Actor user ID'}</span><input value={draftFilters.actorUserId} onChange={(event) => updateFilter('actorUserId', event.target.value)} placeholder="UUID" /></label>
+          <label><span>{bn ? 'From' : 'From'}</span><input type="datetime-local" value={draftFilters.occurredFrom} onChange={(event) => updateFilter('occurredFrom', event.target.value)} /></label>
+          <label><span>{bn ? 'To' : 'To'}</span><input type="datetime-local" value={draftFilters.occurredTo} onChange={(event) => updateFilter('occurredTo', event.target.value)} /></label>
+        </div>
+        {draftFilters.occurredFrom && draftFilters.occurredTo && new Date(draftFilters.occurredFrom) > new Date(draftFilters.occurredTo) && <p className="rc-collab-audit-inline-error" role="alert">{bn ? 'From সময় To সময়ের পরে হতে পারবে না।' : 'The start time cannot be later than the end time.'}</p>}
+        <div className="rc-collab-audit-filter-actions"><button type="button" className="rc-feature-button" onClick={applyFilters} disabled={!!(draftFilters.occurredFrom && draftFilters.occurredTo && new Date(draftFilters.occurredFrom) > new Date(draftFilters.occurredTo))}>{bn ? 'Filter apply করুন' : 'Apply filters'}</button></div>
+      </section>
+
+      <section className="rc-collab-audit-results">
+        <div className="rc-collab-audit-section-heading"><div><span className="rc-feature-eyebrow">AUDIT HISTORY</span><h2>{bn ? 'সংরক্ষিত event' : 'Recorded events'}</h2></div><span className="rc-collab-audit-total">{result?.totalElements ?? '—'} {bn ? 'টি event' : 'events'}</span></div>
+        {error && <div className="rc-feature-alert rc-feature-alert-error" role="alert">{error}<button type="button" onClick={() => setRefreshToken((current) => current + 1)}> {bn ? 'আবার চেষ্টা' : 'Retry'}</button></div>}
+        {loading ? <div className="rc-collab-audit-loading" role="status">{bn ? 'Audit history load হচ্ছে…' : 'Loading audit history…'}</div> : result?.items?.length ? <div className="rc-collab-audit-list">{result.items.map((event) => <article className="rc-collab-audit-card" key={event.auditEventId}>
+          <div className="rc-collab-audit-card-top"><span className="rc-feature-status rc-status-pending">{requestLabel(event.requestType)}</span><time>{dateTime(event.occurredAt, language)}</time></div>
+          <div className="rc-collab-audit-transition"><span>{statusLabel(event.fromStatus)}</span><b aria-hidden="true">→</b><strong>{event.toStatus}</strong></div>
+          <div className="rc-collab-audit-meta"><span><small>{bn ? 'Actor username snapshot' : 'Actor username snapshot'}</small><b>{event.actorUsername}</b><code>{event.actorUserId}</code></span><span><small>{bn ? 'Request ID' : 'Request ID'}</small><code>{event.requestId}</code></span></div>
+          {event.note && <div className="rc-collab-audit-note"><small>{bn ? 'সংরক্ষিত note' : 'Recorded note'}</small><p>{event.note}</p></div>}
+          <small className="rc-collab-audit-event-id">Event ID · {event.auditEventId}</small>
+        </article>)}</div> : !error ? <div className="rc-feature-empty-inline">{bn ? 'এই filter অনুযায়ী কোনো audit event পাওয়া যায়নি।' : 'No audit events match these filters.'}</div> : null}
+        <div className="rc-collab-audit-pagination"><button type="button" className="rc-feature-button rc-feature-button-quiet" onClick={() => setPage((current) => Math.max(0, current - 1))} disabled={loading || page <= 0}>{bn ? 'আগের' : 'Previous'}</button><span>{bn ? `Page ${page + 1} / ${Math.max(1, result?.totalPages || 1)}` : `Page ${page + 1} of ${Math.max(1, result?.totalPages || 1)}`}</span><button type="button" className="rc-feature-button rc-feature-button-quiet" onClick={() => setPage((current) => current + 1)} disabled={loading || !result || result.last}>{bn ? 'পরের' : 'Next'}</button></div>
+      </section>
     </div>
   );
 }

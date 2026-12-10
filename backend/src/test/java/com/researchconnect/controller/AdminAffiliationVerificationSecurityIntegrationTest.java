@@ -49,6 +49,9 @@ class AdminAffiliationVerificationSecurityIntegrationTest {
     private static final String ADMIN_QUEUE_URL =
             "/api/v1/admin/affiliation-verifications";
 
+    private static final String COLLABORATION_AUDIT_URL =
+            "/api/v1/admin/collaboration-request-audit-events";
+
     private static final String LOGIN_URL =
             "/api/v1/auth/login";
 
@@ -208,6 +211,12 @@ class AdminAffiliationVerificationSecurityIntegrationTest {
                                 .session(session)
                 )
                 .andExpect(status().isForbidden());
+
+        mockMvc.perform(
+                        get(COLLABORATION_AUDIT_URL)
+                                .session(session)
+                )
+                .andExpect(status().isForbidden());
     }
 
     // ==========================================
@@ -270,7 +279,41 @@ class AdminAffiliationVerificationSecurityIntegrationTest {
     }
 
     // ==========================================
-    // TEST 6: ROLE REVOCATION INVALIDATES OLD SESSION
+    // TEST 6: COLLABORATION AUDIT IS ADMIN-ONLY
+    // ==========================================
+
+    @Test
+    void unauthenticatedUserCannotAccessCollaborationRequestAudit() throws Exception {
+        mockMvc.perform(get(COLLABORATION_AUDIT_URL))
+                .andExpect(status().is4xxClientError());
+    }
+
+    @Test
+    void ordinaryStudentCannotAccessCollaborationRequestAudit() throws Exception {
+        TestAccount account = createAccount(false);
+        MockHttpSession session = login(account);
+
+        mockMvc.perform(get(COLLABORATION_AUDIT_URL).session(session))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void activeAdminCanSearchCollaborationRequestAudit() throws Exception {
+        TestAccount account = createAccount(true);
+        MockHttpSession session = login(account);
+
+        mockMvc.perform(
+                        get(COLLABORATION_AUDIT_URL)
+                                .session(session)
+                                .param("requestType", "RESEARCH_PROJECT_INVITATION")
+                                .param("page", "0")
+                                .param("size", "20")
+                )
+                .andExpect(status().isOk());
+    }
+
+    // ==========================================
+    // TEST 7: ROLE REVOCATION INVALIDATES OLD SESSION
     // ==========================================
 
     @Test

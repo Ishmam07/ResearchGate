@@ -1,0 +1,35 @@
+.rc-admin-collaboration-audit { display: grid; gap: 18px; max-width: 1180px; margin: 0 auto; }
+.rc-collab-audit-security, .rc-collab-audit-filters, .rc-collab-audit-results { border: 1px solid var(--border, rgba(148,163,184,.2)); border-radius: 20px; background: var(--panel, rgba(255,255,255,.035)); padding: 20px; }
+.rc-collab-audit-security { display: flex; gap: 14px; align-items: flex-start; }
+.rc-collab-audit-security > span { color: var(--accent, #8b7cf6); font-size: 20px; }
+.rc-collab-audit-security b, .rc-collab-audit-section-heading h2 { color: var(--text, inherit); }
+.rc-collab-audit-security p { margin: 5px 0 0; color: var(--muted, #8791a5); line-height: 1.55; }
+.rc-collab-audit-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 16px; }
+.rc-collab-audit-section-heading h2 { margin: 4px 0 0; font-size: 18px; }
+.rc-collab-audit-filter-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.rc-collab-audit-filter-grid label { display: grid; gap: 7px; color: var(--muted, #8791a5); font-size: 12px; font-weight: 650; }
+.rc-collab-audit-filter-grid input, .rc-collab-audit-filter-grid select { width: 100%; min-width: 0; border: 1px solid var(--border, rgba(148,163,184,.25)); border-radius: 11px; background: var(--surface, rgba(15,23,42,.24)); color: var(--text, inherit); padding: 11px 12px; font: inherit; color-scheme: dark; }
+.rc-collab-audit-inline-error { color: #f87171; font-size: 12px; margin: 12px 0 0; }
+.rc-collab-audit-total { color: var(--muted, #8791a5); font-size: 13px; }
+.rc-collab-audit-list { display: grid; gap: 12px; }
+.rc-collab-audit-card { min-width: 0; border: 1px solid var(--border, rgba(148,163,184,.18)); border-radius: 16px; padding: 16px; background: var(--surface, rgba(15,23,42,.18)); }
+.rc-collab-audit-card-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.rc-collab-audit-card-top time { color: var(--muted, #8791a5); font-size: 12px; }
+.rc-collab-audit-transition { display: flex; align-items: center; gap: 10px; margin: 15px 0; flex-wrap: wrap; }
+.rc-collab-audit-transition span, .rc-collab-audit-transition strong { border-radius: 8px; padding: 7px 10px; background: rgba(148,163,184,.1); font-size: 12px; }
+.rc-collab-audit-transition strong { color: var(--text, inherit); background: rgba(99,102,241,.13); }
+.rc-collab-audit-transition b { color: var(--muted, #8791a5); }
+.rc-collab-audit-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.rc-collab-audit-meta > span { display: grid; gap: 4px; min-width: 0; }
+.rc-collab-audit-meta small, .rc-collab-audit-note small { color: var(--muted, #8791a5); font-size: 11px; }
+.rc-collab-audit-meta b { font-size: 13px; }
+.rc-collab-audit-meta code, .rc-collab-audit-event-id { overflow-wrap: anywhere; color: var(--muted, #8791a5); font-size: 10px; }
+.rc-collab-audit-note { margin-top: 14px; border-top: 1px solid var(--border, rgba(148,163,184,.14)); padding-top: 12px; }
+.rc-collab-audit-note p { margin: 6px 0 0; color: var(--text, inherit); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; font-size: 13px; }
+.rc-collab-audit-event-id { display: block; margin-top: 12px; }
+.rc-collab-audit-loading { padding: 38px 12px; text-align: center; color: var(--muted, #8791a5); }
+.rc-collab-audit-pagination { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 18px; }
+.rc-collab-audit-pagination > span { color: var(--muted, #8791a5); font-size: 12px; }
+@media (max-width: 760px) { .rc-collab-audit-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rc-collab-audit-security, .rc-collab-audit-filters, .rc-collab-audit-results { padding: 15px; } }
+@media (max-width: 480px) { .rc-collab-audit-filter-grid, .rc-collab-audit-meta { grid-template-columns: 1fr; } .rc-collab-audit-section-heading, .rc-collab-audit-card-top { align-items: flex-start; flex-direction: column; } }
+.rc-collab-audit-filter-actions { display: flex; justify-content: flex-end; margin-top: 16px; }
