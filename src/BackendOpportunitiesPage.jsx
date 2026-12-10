@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { OpportunityCardView, buildBackendView, useOpportunityDetails, clearOpportunityDetails } from './OpportunityCards.jsx';
 import './opportunity-cards.css';
 import { researchGateApi as api } from './api.js';
+import { OpportunityInvitationManager } from './OpportunityInvitations.jsx';
 import './backend-opportunities.css';
 import './ui-controls.css';
 
@@ -71,7 +72,7 @@ function Pagination({ page, totalPages, onPage, language }) {
   return <div className="bop-pagination"><Button data-arrow="left" small disabled={page <= 0} onClick={() => onPage(page - 1)}>{bn ? 'আগের পৃষ্ঠা' : 'Previous'}</Button><span>{bn ? `পৃষ্ঠা ${page + 1} / ${totalPages}` : `Page ${page + 1} of ${totalPages}`}</span><Button data-arrow="right" small disabled={page + 1 >= totalPages} onClick={() => onPage(page + 1)}>{bn ? 'পরের পৃষ্ঠা' : 'Next'}</Button></div>;
 }
 
-function OpportunityEditor({ editor, affiliations, accountRoles, language, busy, onClose, onSave }) {
+function OpportunityEditor({ editor, affiliations, accountRoles, language, busy, onClose, onSave, onManageInvitations }) {
   const bn = language === 'bn';
   const eligible = currentDiuAffiliations(affiliations, accountRoles);
   const project = editor.project || null;
@@ -156,6 +157,7 @@ function OpportunityEditor({ editor, affiliations, accountRoles, language, busy,
       <header className="bop-modal-head"><div><span className="bop-eyebrow">{bn ? 'COLLABORATION RECRUITMENT' : 'COLLABORATION RECRUITMENT'}</span><h2 id="bop-editor-title">{editor.mode === 'edit' ? (bn ? 'Opportunity draft সম্পাদনা' : 'Edit opportunity draft') : (bn ? 'Collaborator খুঁজুন' : 'Find collaborators')}</h2><p>{bn ? 'এটি public recruitment post; আপনার Project ও milestone private থাকবে।' : 'This is a public recruitment post. Your Project workspace and milestones remain private.'}</p></div><button type="button" className="bop-icon-button" onClick={onClose} disabled={busy} aria-label={bn ? 'বন্ধ' : 'Close'}>×</button></header>
       <div className="bop-modal-body">
         {project && <div className="bop-project-link"><b>{bn ? 'Linked private Project' : 'Linked private Project'}</b><span>{project.title}</span><small>{bn ? 'Project-এর private তথ্য public হবে না।' : 'Private Project content will not be published.'}</small></div>}
+        {sourceOpportunity?.id && sourceOpportunity.status === 'DRAFT' && <div className="bop-private-callout"><b>{bn ? 'Draft invitation' : 'Invite before publishing'}</b><p>{bn ? 'এখনই role-specific invitation পাঠাতে পারবেন। Invitee Opportunity publish হওয়ার পর invitation Accept করতে পারবে।' : 'You can send role-specific invitations now. Invitees can accept only after this Opportunity is published.'}</p><Button type="button" onClick={() => onManageInvitations?.(sourceOpportunity)}>{bn ? 'Manage invitations' : 'Manage invitations'}</Button></div>}
         {editor.mode === 'edit' && <div className="bop-inline-warning">{bn ? 'Published Opportunity edit করা যাবে না। প্রয়োজন হলে pause/cancel করুন।' : 'Published opportunities cannot be edited. Pause or cancel the campaign if needed.'}</div>}
         <div className="bop-form-grid">
           <Field label={bn ? 'Opportunity title *' : 'Opportunity title *'} className="bop-span-2"><input value={form.title} maxLength={180} minLength={5} required disabled={!canEdit || busy} onChange={(e) => update('title', e.target.value)} /></Field>
@@ -235,6 +237,7 @@ export default function BackendOpportunitiesPage({ affiliations = [], accountRol
   const [editor, setEditor] = useState(null);
   const [selected, setSelected] = useState(null);
   const [manageTarget, setManageTarget] = useState(null);
+  const [draftInvitationTarget, setDraftInvitationTarget] = useState(null);
   const [ownerApplications, setOwnerApplications] = useState(null);
   const [applicationPage, setApplicationPage] = useState(0);
   const activeAffiliations = useMemo(() => currentDiuAffiliations(affiliations, accountRoles), [affiliations, accountRoles]);
@@ -276,10 +279,21 @@ export default function BackendOpportunitiesPage({ affiliations = [], accountRol
     finally { setBusy(false); }
   }, []);
   const openManage = useCallback(async (opportunity) => {
-    setManageTarget(opportunity); setOwnerApplications(null); setApplicationPage(0);
-    if (opportunity.status !== 'DRAFT') await reloadOwnerApplications(opportunity.id, 0);
-    else setOwnerApplications({ content: [], totalElements: 0, totalPages: 0, page: 0 });
-  }, [reloadOwnerApplications]);
+    setManageTarget(opportunity);
+    setOwnerApplications(null);
+    setApplicationPage(0);
+    if (opportunity.status !== 'DRAFT') {
+      const detailsPromise = api.getMyOpportunity(opportunity.id)
+        .then((details) => setManageTarget(details))
+        .catch((requestError) => {
+          setManageTarget(opportunity);
+          setError(requestError?.message || (bn ? 'Opportunity details load করা যায়নি।' : 'Could not load the full Opportunity details.'));
+        });
+      await Promise.all([reloadOwnerApplications(opportunity.id, 0), detailsPromise]);
+    } else {
+      setOwnerApplications({ content: [], totalElements: 0, totalPages: 0, page: 0 });
+    }
+  }, [reloadOwnerApplications, bn]);
 
   useEffect(() => {
     if (initialProject) {
@@ -459,9 +473,11 @@ export default function BackendOpportunitiesPage({ affiliations = [], accountRol
       <Pagination page={myApplications?.page || 0} totalPages={myApplications?.totalPages || 0} onPage={(next) => setMyApplicationPage(next)} language={language}/>
     </>}
 
-    {editor && <OpportunityEditor editor={editor} affiliations={affiliations} accountRoles={accountRoles} language={language} busy={busy} onClose={() => setEditor(null)} onSave={saveDraft}/>}
+    {editor && <OpportunityEditor editor={editor} affiliations={affiliations} accountRoles={accountRoles} language={language} busy={busy} onClose={() => setEditor(null)} onSave={saveDraft} onManageInvitations={(opportunity) => setDraftInvitationTarget(opportunity)}/>}
     {selected && <OpportunityDetails opportunity={selected} affiliations={affiliations} accountRoles={accountRoles} language={language} busy={busy} onClose={() => setSelected(null)} onApply={apply}/>}
+    {draftInvitationTarget && <div className="bop-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setDraftInvitationTarget(null); }}><section className="bop-modal bop-manage-modal" role="dialog" aria-modal="true" aria-labelledby="bop-draft-invitation-title"><header className="bop-modal-head"><div><span className="bop-eyebrow">DRAFT OPPORTUNITY</span><h2 id="bop-draft-invitation-title">{draftInvitationTarget.title}</h2><p>{bn ? 'Publish করার আগেই collaborator-কে role invitation পাঠান।' : 'Send role invitations before publishing.'}</p></div><button type="button" className="bop-icon-button" onClick={() => setDraftInvitationTarget(null)} aria-label={bn ? 'বন্ধ' : 'Close'}>×</button></header><div className="bop-modal-body"><OpportunityInvitationManager opportunity={draftInvitationTarget} language={language}/></div><footer className="bop-modal-actions"><Button onClick={() => setDraftInvitationTarget(null)}>{bn ? 'Close' : 'Close'}</Button></footer></section></div>}
     {manageTarget && <div className="bop-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setManageTarget(null); }}><section className="bop-modal bop-manage-modal" role="dialog" aria-modal="true" aria-labelledby="bop-manage-title"><header className="bop-modal-head"><div><span className="bop-eyebrow">OWNER RECRUITMENT MANAGEMENT</span><h2 id="bop-manage-title">{manageTarget.title}</h2><p>{manageTarget.researchProjectTitle ? `Linked Project · ${manageTarget.researchProjectTitle}` : 'Standalone opportunity'}</p></div><button type="button" className="bop-icon-button" onClick={() => setManageTarget(null)}>×</button></header><div className="bop-modal-body"><div className="bop-owner-title"><span>{bn ? 'Recruitment status' : 'Recruitment status'}</span><Status value={manageTarget.status}/></div>{manageTarget.status === 'DRAFT' ? <p>{bn ? 'Draft edit করার জন্য Continue draft ব্যবহার করুন।' : 'Use Continue draft to edit this opportunity.'}</p> : <><div className="bop-section-head"><h3>{bn ? 'Applications' : 'Applications'}</h3><b>{ownerApplications?.totalElements ?? 0}</b></div>{loading ? <div className="bop-shimmer"/> : ownerApplications?.content?.length ? <div className="bop-application-list">{ownerApplications.content.map((application) => <article className="bop-application-card" key={application.id}><div className="bop-application-head"><div><b>{application.applicantDisplayName || application.applicantUsername}</b><small>{application.applicantDepartment || 'DIU'} · {application.applicantProgram || ''} · {application.opportunityRoleName}</small></div><Status value={application.status}/></div><p>{application.applicationStatement}</p>{application.decisionNote && <div className="bop-decision-note">{application.decisionNote}</div>}{['SUBMITTED', 'UNDER_REVIEW'].includes(application.status) && <div className="bop-application-actions"><Button small onClick={() => reviewApplication(application, 'UNDER_REVIEW')} disabled={busy}>{bn ? 'Under review' : 'Mark under review'}</Button><Button data-ico="x" small onClick={() => reviewApplication(application, 'REJECTED')} disabled={busy}>{bn ? 'Reject' : 'Reject'}</Button><Button data-ico="check" small variant="primary" onClick={() => reviewApplication(application, 'ACCEPTED')} disabled={busy}>{bn ? 'Accept' : 'Accept'}</Button></div>}</article>)}</div> : <div className="bop-empty-small">{bn ? 'এখনো কোনো application জমা হয়নি।' : 'No applications have been submitted yet.'}</div>}<Pagination page={ownerApplications?.page || 0} totalPages={ownerApplications?.totalPages || 0} onPage={(next) => { setApplicationPage(next); reloadOwnerApplications(manageTarget.id, next); }} language={language}/></>}
-      <div className="bop-roadmap-note">{bn ? 'Accepted application applicant-কে Project member বানায় না। Phase 8-এ explicit team invitation ও acceptance প্রয়োজন হবে।' : 'Accepting an application does not add the researcher to the Project. Phase 8 will provide explicit team invitations and acceptance.'}</div></div><footer className="bop-modal-actions"><Button onClick={() => setManageTarget(null)}>{bn ? 'Close' : 'Close'}</Button>{(OWNER_TRANSITIONS[manageTarget.status] || []).map((status) => <Button key={status} variant={status === 'CANCELLED' ? 'secondary' : 'primary'} disabled={busy} onClick={() => changeOwnerStatus(manageTarget, status)}>{friendly(status)}</Button>)}</footer></section></div>}
+      <OpportunityInvitationManager opportunity={manageTarget} language={language}/>
+      <div className="bop-roadmap-note">{bn ? 'Linked Opportunity invitation গ্রহণ করলে role-এর opening reserve হয় এবং researcher Project Team-এর member হয়। Workspace থেকে পরে আরও collaborator যুক্ত করতে আলাদা Project Invitation ব্যবহার করুন।' : 'Accepting an invitation for a Project-linked Opportunity reserves the role and adds the researcher to the Project Team. Use a separate Project Invitation from the Workspace to add further collaborators later.'}</div></div><footer className="bop-modal-actions"><Button onClick={() => setManageTarget(null)}>{bn ? 'Close' : 'Close'}</Button>{(OWNER_TRANSITIONS[manageTarget.status] || []).map((status) => <Button key={status} variant={status === 'CANCELLED' ? 'secondary' : 'primary'} disabled={busy} onClick={() => changeOwnerStatus(manageTarget, status)}>{friendly(status)}</Button>)}</footer></section></div>}
   </div>;
 }

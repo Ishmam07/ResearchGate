@@ -11,6 +11,8 @@ import com.researchconnect.entity.OpportunityFocusArea;
 import com.researchconnect.entity.OpportunityInvitation;
 import com.researchconnect.entity.OpportunityRole;
 import com.researchconnect.entity.ResearchOpportunity;
+import com.researchconnect.entity.ResearchProject;
+import com.researchconnect.entity.ResearchProjectMember;
 import com.researchconnect.entity.ResearcherProfile;
 import com.researchconnect.entity.User;
 import com.researchconnect.enums.AccountStatus;
@@ -22,6 +24,8 @@ import com.researchconnect.enums.OpportunityInvitationStatus;
 import com.researchconnect.enums.OpportunityStatus;
 import com.researchconnect.enums.OpportunityVisibility;
 import com.researchconnect.enums.ProfileVisibility;
+import com.researchconnect.enums.ResearchProjectMembershipStatus;
+import com.researchconnect.enums.ResearchProjectStatus;
 import com.researchconnect.exceptions.ProfileFlowException;
 import com.researchconnect.repository.AffiliationRepository;
 import com.researchconnect.repository.OpportunityApplicationRepository;
@@ -29,11 +33,16 @@ import com.researchconnect.repository.OpportunityFocusAreaRepository;
 import com.researchconnect.repository.OpportunityInvitationRepository;
 import com.researchconnect.repository.OpportunityRoleRepository;
 import com.researchconnect.repository.ResearchOpportunityRepository;
+import com.researchconnect.repository.ResearchProjectMemberRepository;
+import com.researchconnect.repository.ResearchProjectRepository;
 import com.researchconnect.repository.ResearcherProfileRepository;
 import com.researchconnect.repository.UserRepository;
 import com.researchconnect.repository.UserRoleRepository;
 import com.researchconnect.service.CollaborationEmailNotificationService;
 import com.researchconnect.service.OpportunityInvitationService;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.PersistenceContext;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -79,10 +88,15 @@ public class OpportunityInvitationServiceImpl
     private final OpportunityFocusAreaRepository focusAreaRepository;
     private final OpportunityApplicationRepository applicationRepository;
     private final OpportunityInvitationRepository invitationRepository;
+    private final ResearchProjectRepository projectRepository;
+    private final ResearchProjectMemberRepository projectMemberRepository;
     private final ResearcherProfileRepository profileRepository;
     private final CollaborationEmailNotificationService emailNotificationService;
     private final CollaborationRequestAuditTrailService collaborationRequestAuditTrailService;
     private final Clock clock;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     public OpportunityInvitationServiceImpl(
             UserRepository userRepository,
@@ -93,6 +107,8 @@ public class OpportunityInvitationServiceImpl
             OpportunityFocusAreaRepository focusAreaRepository,
             OpportunityApplicationRepository applicationRepository,
             OpportunityInvitationRepository invitationRepository,
+            ResearchProjectRepository projectRepository,
+            ResearchProjectMemberRepository projectMemberRepository,
             ResearcherProfileRepository profileRepository,
             CollaborationEmailNotificationService emailNotificationService,
             CollaborationRequestAuditTrailService collaborationRequestAuditTrailService,
@@ -106,6 +122,8 @@ public class OpportunityInvitationServiceImpl
         this.focusAreaRepository = focusAreaRepository;
         this.applicationRepository = applicationRepository;
         this.invitationRepository = invitationRepository;
+        this.projectRepository = projectRepository;
+        this.projectMemberRepository = projectMemberRepository;
         this.profileRepository = profileRepository;
         this.emailNotificationService = emailNotificationService;
         this.collaborationRequestAuditTrailService = collaborationRequestAuditTrailService;
@@ -122,6 +140,9 @@ public class OpportunityInvitationServiceImpl
         ResearchOpportunity preliminaryOpportunity = opportunityRepository
                 .findByIdAndCreator_Id(opportunityId, authenticatedInviterId)
                 .orElseThrow(this::opportunityNotFound);
+        UUID preliminaryLinkedProjectId = preliminaryOpportunity.getResearchProject() == null
+                ? null
+                : preliminaryOpportunity.getResearchProject().getId();
 
         UUID inviteeId = request.inviteeUserId();
         if (authenticatedInviterId.equals(inviteeId)) {
@@ -131,6 +152,17 @@ public class OpportunityInvitationServiceImpl
         lockActiveUsersInOrder(authenticatedInviterId, inviteeId);
         validateResearcherRole(authenticatedInviterId);
         validateResearcherRole(inviteeId);
+
+        // Project lifecycle updates lock Project before its Opportunity rows.
+        // Keep the same lock order to avoid a Project/Opportunity deadlock.
+        ResearchProject linkedProject = null;
+        if (preliminaryLinkedProjectId != null) {
+            linkedProject = projectRepository.findOwnedByIdForUpdate(
+                    preliminaryLinkedProjectId,
+                    authenticatedInviterId
+            ).orElseThrow(this::opportunityNotFound);
+            requireProjectAcceptingRecruitmentMembership(linkedProject);
+        }
 
         Affiliation creatorAffiliation = requireEligibleAffiliationForUpdate(
                 authenticatedInviterId,
@@ -145,13 +177,21 @@ public class OpportunityInvitationServiceImpl
         ResearchOpportunity opportunity = opportunityRepository
                 .findOwnedByIdForUpdate(opportunityId, authenticatedInviterId)
                 .orElseThrow(this::opportunityNotFound);
+        entityManager.refresh(opportunity, LockModeType.PESSIMISTIC_WRITE);
 
         if (!opportunity.getCreatorAffiliation().getId().equals(creatorAffiliation.getId())) {
             throw new AccessDeniedException(
                     "The opportunity's original affiliation is no longer current."
             );
         }
-        validateOpportunityOpenForInvitation(opportunity);
+        UUID lockedLinkedProjectId = opportunity.getResearchProject() == null
+                ? null
+                : opportunity.getResearchProject().getId();
+        if (!java.util.Objects.equals(preliminaryLinkedProjectId, lockedLinkedProjectId)
+                || (linkedProject != null && !linkedProject.getId().equals(lockedLinkedProjectId))) {
+            throw conflict("The Opportunity's linked Project changed while the invitation was being created. Refresh and try again.");
+        }
+        validateOpportunityCanReceiveInvitation(opportunity);
 
         OpportunityRole role = roleRepository
                 .findOwnedByIdForUpdate(request.opportunityRoleId(), opportunityId)
@@ -264,10 +304,24 @@ public class OpportunityInvitationServiceImpl
         }
 
         UUID inviterId = preliminary.getInviter().getId();
+        UUID preliminaryLinkedProjectId = preliminary.getOpportunity().getResearchProject() == null
+                ? null
+                : preliminary.getOpportunity().getResearchProject().getId();
+        ResearchProject linkedProject = null;
         if (targetStatus == OpportunityInvitationStatus.ACCEPTED) {
             lockActiveUsersInOrder(authenticatedInviteeId, inviterId);
             validateResearcherRole(inviterId);
             validateResearcherRole(authenticatedInviteeId);
+
+            // Lock the linked Project before the Opportunity, matching the
+            // Project lifecycle service's lock order.
+            if (preliminaryLinkedProjectId != null) {
+                linkedProject = projectRepository.findOwnedByIdForUpdate(
+                        preliminaryLinkedProjectId,
+                        inviterId
+                ).orElseThrow(this::opportunityNotFound);
+                requireProjectAcceptingRecruitmentMembership(linkedProject);
+            }
         } else {
             requireActiveUserForUpdate(authenticatedInviteeId);
             validateResearcherRole(authenticatedInviteeId);
@@ -276,9 +330,22 @@ public class OpportunityInvitationServiceImpl
         ResearchOpportunity opportunity = opportunityRepository
                 .findByIdForUpdate(preliminary.getOpportunity().getId())
                 .orElseThrow(this::opportunityNotFound);
+        if (targetStatus == OpportunityInvitationStatus.ACCEPTED) {
+            entityManager.refresh(opportunity, LockModeType.PESSIMISTIC_WRITE);
+        }
 
         if (!opportunity.getCreator().getId().equals(inviterId)) {
             throw invitationNotFound();
+        }
+
+        if (targetStatus == OpportunityInvitationStatus.ACCEPTED) {
+            UUID lockedLinkedProjectId = opportunity.getResearchProject() == null
+                    ? null
+                    : opportunity.getResearchProject().getId();
+            if (!java.util.Objects.equals(preliminaryLinkedProjectId, lockedLinkedProjectId)
+                    || (linkedProject != null && !linkedProject.getId().equals(lockedLinkedProjectId))) {
+                throw conflict("The Opportunity's linked Project changed while the invitation was being accepted. Refresh and try again.");
+            }
         }
 
         OpportunityRole role = roleRepository
@@ -328,6 +395,26 @@ public class OpportunityInvitationServiceImpl
         collaborationRequestAuditTrailService.recordOpportunityInvitationTransition(
                 saved, invitation.getInvitee(), previousStatus, saved.getStatus(), null
         );
+
+        // An accepted role invitation also joins its researcher to the linked
+        // Project workspace. Standalone Opportunities have no Project team.
+        // An existing active membership from a direct Project invitation is
+        // retained and never duplicated.
+        if (targetStatus == OpportunityInvitationStatus.ACCEPTED && linkedProject != null
+                && !projectMemberRepository.existsByProject_IdAndMember_IdAndStatus(
+                        linkedProject.getId(), authenticatedInviteeId, ResearchProjectMembershipStatus.ACTIVE
+                )) {
+            ResearchProjectMember member = new ResearchProjectMember();
+            member.setProject(linkedProject);
+            member.setMember(saved.getInvitee());
+            member.setMemberAffiliation(saved.getInviteeAffiliation());
+            member.setOpportunity(opportunity);
+            member.setOpportunityInvitation(saved);
+            member.setStatus(ResearchProjectMembershipStatus.ACTIVE);
+            member.setJoinedAt(clock.instant());
+            projectMemberRepository.saveAndFlush(member);
+        }
+
         emailNotificationService.queueInvitationDecision(saved);
 
         return toResponse(saved);
@@ -511,9 +598,26 @@ public class OpportunityInvitationServiceImpl
         }
     }
 
+    private void validateOpportunityCanReceiveInvitation(ResearchOpportunity opportunity) {
+        if (opportunity.getStatus() != OpportunityStatus.DRAFT
+                && opportunity.getStatus() != OpportunityStatus.OPEN) {
+            throw conflict("Only DRAFT or OPEN opportunities can receive invitations.");
+        }
+        if (opportunity.getStatus() == OpportunityStatus.OPEN) {
+            validateOpportunityOpenForInvitation(opportunity);
+        }
+    }
+
+    private void requireProjectAcceptingRecruitmentMembership(ResearchProject project) {
+        if (project.getStatus() != ResearchProjectStatus.DRAFT
+                && project.getStatus() != ResearchProjectStatus.ACTIVE) {
+            throw conflict("The linked Project must be DRAFT or ACTIVE to receive recruitment members.");
+        }
+    }
+
     private void validateOpportunityOpenForInvitation(ResearchOpportunity opportunity) {
         if (opportunity.getStatus() != OpportunityStatus.OPEN) {
-            throw conflict("Only OPEN opportunities can receive invitations.");
+            throw conflict("Only OPEN opportunities can be accepted.");
         }
         Instant deadline = opportunity.getApplicationDeadlineAt();
         if (deadline == null || !deadline.isAfter(clock.instant())) {
@@ -706,6 +810,7 @@ public class OpportunityInvitationServiceImpl
                         opportunity.getVisibility(),
                         opportunity.getStatus(),
                         opportunity.getPublishedAt(),
+                        opportunity.getResearchProject() != null,
                         inviter.getUsername(),
                         creatorDisplayName,
                         creatorAffiliation.getDepartmentName(),

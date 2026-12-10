@@ -1,5 +1,7 @@
 package com.researchconnect.repository;
 
+import java.util.List;
+
 import com.researchconnect.entity.OpportunityInvitation;
 import com.researchconnect.enums.OpportunityInvitationStatus;
 import jakarta.persistence.LockModeType;
@@ -22,6 +24,11 @@ public interface OpportunityInvitationRepository
             UUID opportunityId,
             UUID inviteeId,
             Collection<OpportunityInvitationStatus> statuses
+    );
+
+    List<OpportunityInvitation> findAllByOpportunity_IdAndStatus(
+            UUID opportunityId,
+            OpportunityInvitationStatus status
     );
 
     @EntityGraph(attributePaths = {

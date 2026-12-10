@@ -86,6 +86,8 @@ public record OpportunityInvitationResponse(
 
             Instant publishedAt,
 
+            boolean linkedToProject,
+
             String creatorUsername,
 
             String creatorDisplayName,

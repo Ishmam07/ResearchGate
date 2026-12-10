@@ -23,7 +23,7 @@ public interface ResearchProjectMemberRepository extends JpaRepository<ResearchP
             UUID projectId, UUID memberId, ResearchProjectMembershipStatus status
     );
 
-    @EntityGraph(attributePaths = {"member", "memberAffiliation", "invitation", "project"})
+    @EntityGraph(attributePaths = {"member", "memberAffiliation", "invitation", "opportunityInvitation", "opportunity", "project"})
     @Query("""
             SELECT member FROM ResearchProjectMember member
             WHERE member.project.id = :projectId
@@ -34,7 +34,7 @@ public interface ResearchProjectMemberRepository extends JpaRepository<ResearchP
     List<ResearchProjectMember> findActiveMembersByProjectId(@Param("projectId") UUID projectId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @EntityGraph(attributePaths = {"member", "memberAffiliation", "invitation", "project"})
+    @EntityGraph(attributePaths = {"member", "memberAffiliation", "invitation", "opportunityInvitation", "opportunity", "project"})
     @Query("""
             SELECT member FROM ResearchProjectMember member
             WHERE member.id = :memberId

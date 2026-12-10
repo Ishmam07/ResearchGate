@@ -11,17 +11,23 @@ import com.researchconnect.dto.ResearchProjectStatusUpdateRequest;
 import com.researchconnect.dto.ResearchProjectSummaryResponse;
 import com.researchconnect.dto.ResearchProjectUpdateRequest;
 import com.researchconnect.entity.Affiliation;
+import com.researchconnect.entity.OpportunityInvitation;
 import com.researchconnect.entity.ResearchOpportunity;
 import com.researchconnect.entity.ResearchProject;
+import com.researchconnect.entity.ResearchProjectMember;
 import com.researchconnect.entity.ResearchProjectMilestone;
 import com.researchconnect.entity.User;
 import com.researchconnect.enums.AccountStatus;
 import com.researchconnect.enums.AffiliationType;
+import com.researchconnect.enums.OpportunityInvitationStatus;
 import com.researchconnect.enums.ProjectMilestoneStatus;
+import com.researchconnect.enums.ResearchProjectMembershipStatus;
 import com.researchconnect.enums.ResearchProjectStage;
 import com.researchconnect.enums.ResearchProjectStatus;
 import com.researchconnect.repository.AffiliationRepository;
+import com.researchconnect.repository.OpportunityInvitationRepository;
 import com.researchconnect.repository.ResearchOpportunityRepository;
+import com.researchconnect.repository.ResearchProjectMemberRepository;
 import com.researchconnect.repository.ResearchProjectMilestoneRepository;
 import com.researchconnect.repository.ResearchProjectRepository;
 import com.researchconnect.repository.UserRepository;
@@ -67,6 +73,12 @@ public class ResearchProjectServiceImpl implements ResearchProjectService {
 
     @Autowired
     private ResearchProjectMilestoneRepository milestoneRepository;
+
+    @Autowired
+    private OpportunityInvitationRepository opportunityInvitationRepository;
+
+    @Autowired
+    private ResearchProjectMemberRepository projectMemberRepository;
 
     @Autowired
     private ResearchProjectInvitationService projectInvitationService;
@@ -191,6 +203,31 @@ public class ResearchProjectServiceImpl implements ResearchProjectService {
         if (sourceOpportunity != null) {
             saved.addRecruitmentOpportunity(sourceOpportunity);
             researchOpportunityRepository.saveAndFlush(sourceOpportunity);
+
+            // If this Opportunity was recruited before it was converted into
+            // a Project, bring its already-accepted role invitees into the
+            // newly created workspace as members too.
+            List<OpportunityInvitation> acceptedInvitations = opportunityInvitationRepository
+                    .findAllByOpportunity_IdAndStatus(
+                            sourceOpportunity.getId(), OpportunityInvitationStatus.ACCEPTED
+                    );
+            for (OpportunityInvitation invitation : acceptedInvitations) {
+                if (projectMemberRepository.existsByProject_IdAndMember_IdAndStatus(
+                        saved.getId(), invitation.getInvitee().getId(), ResearchProjectMembershipStatus.ACTIVE
+                )) {
+                    continue;
+                }
+                ResearchProjectMember member = new ResearchProjectMember();
+                member.setProject(saved);
+                member.setMember(invitation.getInvitee());
+                member.setMemberAffiliation(invitation.getInviteeAffiliation());
+                member.setOpportunity(sourceOpportunity);
+                member.setOpportunityInvitation(invitation);
+                member.setStatus(ResearchProjectMembershipStatus.ACTIVE);
+                member.setJoinedAt(invitation.getRespondedAt() == null ? Instant.now() : invitation.getRespondedAt());
+                projectMemberRepository.save(member);
+            }
+            projectMemberRepository.flush();
         }
 
         return toProjectResponse(saved);

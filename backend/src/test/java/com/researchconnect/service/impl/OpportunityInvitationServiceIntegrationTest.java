@@ -4,10 +4,14 @@ import com.researchconnect.dto.OpportunityApplicationRequest;
 import com.researchconnect.dto.OpportunityInvitationCreateRequest;
 import com.researchconnect.dto.OpportunityInvitationDecisionRequest;
 import com.researchconnect.dto.OpportunityInvitationResponse;
+import com.researchconnect.dto.ResearchProjectCreateRequest;
+import com.researchconnect.dto.ResearchProjectResponse;
 import com.researchconnect.entity.Affiliation;
 import com.researchconnect.entity.OpportunityFocusArea;
 import com.researchconnect.entity.OpportunityRole;
 import com.researchconnect.entity.ResearchOpportunity;
+import com.researchconnect.entity.ResearchProject;
+import com.researchconnect.entity.ResearchProjectMember;
 import com.researchconnect.entity.ResearcherProfile;
 import com.researchconnect.entity.Role;
 import com.researchconnect.entity.User;
@@ -27,14 +31,19 @@ import com.researchconnect.enums.OpportunityRequirementType;
 import com.researchconnect.enums.OpportunityStatus;
 import com.researchconnect.enums.OpportunityVisibility;
 import com.researchconnect.enums.ProfileVisibility;
+import com.researchconnect.enums.ResearchProjectMembershipStatus;
+import com.researchconnect.enums.ResearchProjectStage;
+import com.researchconnect.enums.ResearchProjectStatus;
 import com.researchconnect.enums.VerificationClaimType;
 import com.researchconnect.enums.VerificationStatus;
 import com.researchconnect.repository.CollaborationEmailOutboxRepository;
 import com.researchconnect.repository.OpportunityInvitationRepository;
 import com.researchconnect.repository.OpportunityRoleRepository;
 import com.researchconnect.repository.ResearchOpportunityRepository;
+import com.researchconnect.repository.ResearchProjectMemberRepository;
 import com.researchconnect.service.OpportunityApplicationService;
 import com.researchconnect.service.OpportunityInvitationService;
+import com.researchconnect.service.ResearchProjectService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,6 +58,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -80,6 +90,9 @@ class OpportunityInvitationServiceIntegrationTest {
     private OpportunityApplicationService applicationService;
 
     @Autowired
+    private ResearchProjectService projectService;
+
+    @Autowired
     private OpportunityInvitationRepository invitationRepository;
 
     @Autowired
@@ -87,6 +100,9 @@ class OpportunityInvitationServiceIntegrationTest {
 
     @Autowired
     private ResearchOpportunityRepository opportunityRepository;
+
+    @Autowired
+    private ResearchProjectMemberRepository projectMemberRepository;
 
     @Autowired
     private CollaborationEmailOutboxRepository outboxRepository;
@@ -167,6 +183,115 @@ class OpportunityInvitationServiceIntegrationTest {
                 20
         );
         assertEquals(1, creatorInvitations.totalElements());
+    }
+
+    @Test
+    void draftOpportunityCanSendInvitationButInviteeMustWaitUntilPublication() {
+        Fixture fixture = createFixture(1, ProfileVisibility.CAMPUS);
+        fixture.opportunity().setStatus(OpportunityStatus.DRAFT);
+        fixture.opportunity().setPublishedAt(null);
+        entityManager.flush();
+
+        OpportunityInvitationResponse sent = invitationService.createInvitation(
+                fixture.creator().getId(),
+                fixture.opportunity().getId(),
+                createRequest(fixture.invitee(), fixture.role())
+        );
+        assertEquals(OpportunityInvitationStatus.PENDING, sent.status());
+        assertEquals(OpportunityStatus.DRAFT, sent.opportunity().status());
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> invitationService.decideInvitation(
+                        fixture.invitee().getId(),
+                        sent.id(),
+                        new OpportunityInvitationDecisionRequest(OpportunityInvitationStatus.ACCEPTED)
+                )
+        );
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+    }
+
+    @Test
+    void acceptingInvitationForProjectLinkedOpportunityCreatesProjectMembership() {
+        Fixture fixture = createFixture(2, ProfileVisibility.CAMPUS);
+        ResearchProject project = new ResearchProject();
+        project.setOwner(fixture.creator());
+        project.setOwnerAffiliation(fixture.creatorAffiliation());
+        project.setTitle("Linked Bengali Speech Research Project");
+        project.setResearchGoal("Evaluate code-mixed speech recognition.");
+        project.setResearchArea("Speech Recognition");
+        project.setProjectStage(ResearchProjectStage.PLANNING);
+        project.setStatus(ResearchProjectStatus.DRAFT);
+        entityManager.persist(project);
+        fixture.opportunity().setResearchProject(project);
+        entityManager.flush();
+
+        OpportunityInvitationResponse sent = invitationService.createInvitation(
+                fixture.creator().getId(),
+                fixture.opportunity().getId(),
+                createRequest(fixture.invitee(), fixture.role())
+        );
+        assertTrue(sent.opportunity().linkedToProject());
+        assertEquals(0, projectMemberRepository.countByProject_IdAndMember_IdAndStatus(
+                project.getId(), fixture.invitee().getId(), ResearchProjectMembershipStatus.ACTIVE
+        ));
+
+        OpportunityInvitationResponse accepted = invitationService.decideInvitation(
+                fixture.invitee().getId(),
+                sent.id(),
+                new OpportunityInvitationDecisionRequest(OpportunityInvitationStatus.ACCEPTED)
+        );
+
+        assertEquals(OpportunityInvitationStatus.ACCEPTED, accepted.status());
+        assertEquals(1, projectMemberRepository.countByProject_IdAndMember_IdAndStatus(
+                project.getId(), fixture.invitee().getId(), ResearchProjectMembershipStatus.ACTIVE
+        ));
+        List<ResearchProjectMember> activeMembers = projectMemberRepository.findActiveMembersByProjectId(project.getId());
+        assertEquals(sent.id(), activeMembers.get(0).getOpportunityInvitation().getId());
+        assertNull(activeMembers.get(0).getInvitation());
+    }
+
+    @Test
+    void convertingOpportunityToProjectAddsPreviouslyAcceptedInviteesAsMembers() {
+        Fixture fixture = createFixture(2, ProfileVisibility.CAMPUS);
+
+        OpportunityInvitationResponse sent = invitationService.createInvitation(
+                fixture.creator().getId(),
+                fixture.opportunity().getId(),
+                createRequest(fixture.invitee(), fixture.role())
+        );
+        OpportunityInvitationResponse accepted = invitationService.decideInvitation(
+                fixture.invitee().getId(),
+                sent.id(),
+                new OpportunityInvitationDecisionRequest(OpportunityInvitationStatus.ACCEPTED)
+        );
+        assertEquals(OpportunityInvitationStatus.ACCEPTED, accepted.status());
+
+        // The Opportunity was standalone when accepted, so no Project membership
+        // existed yet. Conversion must seed the already-accepted invitee.
+        ResearchProjectResponse project = projectService.createProject(
+                fixture.creator().getId(),
+                new ResearchProjectCreateRequest(
+                        fixture.creatorAffiliation().getId(),
+                        fixture.opportunity().getId(),
+                        "Converted Opportunity Research Project",
+                        "Add previously recruited researchers to the new workspace.",
+                        "Speech Recognition",
+                        ResearchProjectStage.PLANNING,
+                        LocalDate.of(2027, 1, 1),
+                        LocalDate.of(2027, 12, 31)
+                )
+        );
+
+        assertEquals(1, projectMemberRepository.countByProject_IdAndMember_IdAndStatus(
+                project.id(), fixture.invitee().getId(), ResearchProjectMembershipStatus.ACTIVE
+        ));
+        List<ResearchProjectMember> activeMembers = projectMemberRepository
+                .findActiveMembersByProjectId(project.id());
+        assertEquals(1, activeMembers.size());
+        assertEquals(sent.id(), activeMembers.get(0).getOpportunityInvitation().getId());
+        assertEquals(fixture.opportunity().getId(), activeMembers.get(0).getOpportunity().getId());
+        assertNull(activeMembers.get(0).getInvitation());
     }
 
     @Test
