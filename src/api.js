@@ -442,4 +442,8 @@ export const researchGateApi = {
     method: 'PUT', body: { decision, reason },
   }),
   getAdminVerificationAudit: (verificationRecordId, { page = 0, size = 20 } = {}) => apiRequest(`/admin/affiliation-verifications/${encodeURIComponent(verificationRecordId)}/audit-events${queryString({ page, size })}`),
+
+  // Read-only, Admin-only collaboration request audit history.
+  getAdminCollaborationRequestAuditHistory: ({ requestType, requestId, actorUserId, actorUsername, occurredFrom, occurredTo, page = 0, size = 20 } = {}) =>
+    apiRequest(`/admin/collaboration-request-audit-events${queryString({ requestType, requestId, actorUserId, actorUsername, occurredFrom, occurredTo, page, size })}`),
 };

@@ -1,6 +1,7 @@
 package com.researchconnect.service.impl;
 
 import com.researchconnect.dto.ResearchProjectCreateRequest;
+import com.researchconnect.dto.AdminCollaborationRequestAuditHistoryResponse;
 import com.researchconnect.dto.ResearchProjectInvitationCreateRequest;
 import com.researchconnect.dto.ResearchProjectInvitationDecisionRequest;
 import com.researchconnect.dto.ResearchProjectInvitationResponse;
@@ -23,9 +24,11 @@ import com.researchconnect.enums.ResearchProjectInvitationStatus;
 import com.researchconnect.enums.ResearchProjectMembershipStatus;
 import com.researchconnect.enums.ResearchProjectStage;
 import com.researchconnect.enums.ResearchProjectStatus;
+import com.researchconnect.enums.CollaborationRequestAuditRequestType;
 import com.researchconnect.repository.ResearchProjectInvitationRepository;
 import com.researchconnect.repository.ResearchProjectMemberRepository;
 import com.researchconnect.service.ResearchProjectInvitationService;
+import com.researchconnect.service.AdminCollaborationRequestAuditService;
 import com.researchconnect.service.ResearchProjectService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -68,6 +71,9 @@ class ResearchProjectInvitationServiceIntegrationTest {
 
     @Autowired
     private ResearchProjectInvitationRepository invitationRepository;
+
+    @Autowired
+    private AdminCollaborationRequestAuditService collaborationAuditService;
 
     @Autowired
     private ResearchProjectMemberRepository memberRepository;
@@ -133,6 +139,112 @@ class ResearchProjectInvitationServiceIntegrationTest {
                         LocalDate.of(2027, 1, 1), LocalDate.of(2027, 12, 31), sharedProject.version()
                 )
         ));
+    }
+
+    @Test
+    void activeAdminCanSearchCollaborationRequestAuditWithoutChangingAppendOnlyHistory() {
+        Fixture fixture = createFixture(ProfileVisibility.PUBLIC);
+
+        ResearchProjectInvitationResponse sent = invitationService.createInvitation(
+                fixture.owner().getId(),
+                fixture.projectId(),
+                new ResearchProjectInvitationCreateRequest(
+                        fixture.invitee().getId(),
+                        "Please join the Bangla speech evaluation workstream."
+                )
+        );
+        invitationService.decideInvitation(
+                fixture.invitee().getId(),
+                sent.id(),
+                new ResearchProjectInvitationDecisionRequest(
+                        ResearchProjectInvitationStatus.ACCEPTED
+                )
+        );
+        entityManager.flush();
+
+        // An ordinary active Student must not read the privileged audit feed.
+        assertThrows(ResponseStatusException.class, () ->
+                collaborationAuditService.searchAuditHistory(
+                        fixture.invitee().getId(),
+                        CollaborationRequestAuditRequestType.RESEARCH_PROJECT_INVITATION,
+                        sent.id(), null, null, null, null, 0, 20
+                )
+        );
+
+        // Promote the test owner to an active Admin for the privileged read.
+        Role adminRole = entityManager.find(Role.class, "ADMIN");
+        UserRole adminAssignment = new UserRole();
+        adminAssignment.setId(new UserRoleId(fixture.owner().getId(), "ADMIN"));
+        adminAssignment.setUser(fixture.owner());
+        adminAssignment.setRole(adminRole);
+        entityManager.persist(adminAssignment);
+        entityManager.flush();
+
+        AdminCollaborationRequestAuditHistoryResponse actorFiltered =
+                collaborationAuditService.searchAuditHistory(
+                        fixture.owner().getId(),
+                        CollaborationRequestAuditRequestType.RESEARCH_PROJECT_INVITATION,
+                        sent.id(),
+                        fixture.owner().getId(),
+                        fixture.owner().getUsername().substring(0, 4),
+                        null,
+                        null,
+                        0,
+                        20
+                );
+
+        assertEquals(1, actorFiltered.totalElements());
+        assertEquals(1, actorFiltered.items().size());
+        assertEquals("PENDING", actorFiltered.items().get(0).toStatus());
+        assertNull(actorFiltered.items().get(0).fromStatus());
+        assertEquals(fixture.owner().getId(), actorFiltered.items().get(0).actorUserId());
+        assertEquals(fixture.owner().getUsername(), actorFiltered.items().get(0).actorUsername());
+
+        AdminCollaborationRequestAuditHistoryResponse timeFiltered =
+                collaborationAuditService.searchAuditHistory(
+                        fixture.owner().getId(),
+                        CollaborationRequestAuditRequestType.RESEARCH_PROJECT_INVITATION,
+                        sent.id(), null, null,
+                        Instant.now().minusSeconds(120),
+                        Instant.now().plusSeconds(120),
+                        0, 20
+                );
+        assertEquals(2, timeFiltered.totalElements());
+        assertThrows(ResponseStatusException.class, () ->
+                collaborationAuditService.searchAuditHistory(
+                        fixture.owner().getId(),
+                        CollaborationRequestAuditRequestType.RESEARCH_PROJECT_INVITATION,
+                        sent.id(), null, null,
+                        Instant.now().plusSeconds(120),
+                        Instant.now().minusSeconds(120),
+                        0, 20
+                )
+        );
+
+        AdminCollaborationRequestAuditHistoryResponse firstPage =
+                collaborationAuditService.searchAuditHistory(
+                        fixture.owner().getId(),
+                        CollaborationRequestAuditRequestType.RESEARCH_PROJECT_INVITATION,
+                        sent.id(), null, null, null, null, 0, 1
+                );
+        AdminCollaborationRequestAuditHistoryResponse secondPage =
+                collaborationAuditService.searchAuditHistory(
+                        fixture.owner().getId(),
+                        CollaborationRequestAuditRequestType.RESEARCH_PROJECT_INVITATION,
+                        sent.id(), null, null, null, null, 1, 1
+                );
+
+        assertEquals(2, firstPage.totalElements());
+        assertEquals(2, firstPage.totalPages());
+        assertEquals(1, firstPage.items().size());
+        assertEquals(1, secondPage.items().size());
+        assertNotEquals(
+                firstPage.items().get(0).auditEventId(),
+                secondPage.items().get(0).auditEventId()
+        );
+
+        // The administrative search is read-only; the two original events remain.
+        assertEquals(2, loadAuditRows("research_project_invitation_id", sent.id()).size());
     }
 
     @Test

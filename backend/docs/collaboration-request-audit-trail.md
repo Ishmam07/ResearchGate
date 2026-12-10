@@ -8,7 +8,7 @@ This audit trail records state transitions for three existing request types:
 - Opportunity Invitations
 - Research Project Invitations
 
-It records the initial submission/send event and every later status transition. It does not add an audit-history API or UI; those can be implemented in a separately authorized read feature.
+It records the initial submission/send event and every later status transition. A separate, read-only Admin history API and Admin screen now expose these records without adding update or delete operations.
 
 ## Recorded fields
 
@@ -28,8 +28,29 @@ The event entity marks its fields immutable, and the repository exposes `save` o
 
 Foreign keys use `ON DELETE RESTRICT`, preserving request and actor references. A database check constraint also ensures exactly one of the three request references is set and that its status values belong to the corresponding workflow.
 
+## Administrative history API
+
+The following read-only endpoint exposes the recorded history:
+
+`GET /api/v1/admin/collaboration-request-audit-events`
+
+Optional query parameters:
+
+| Parameter | Meaning |
+|---|---|
+| `requestType` | `OPPORTUNITY_APPLICATION`, `OPPORTUNITY_INVITATION` or `RESEARCH_PROJECT_INVITATION` |
+| `requestId` | Exact request UUID |
+| `actorUserId` | Exact actor user UUID |
+| `actorUsername` | Case-insensitive partial match against the username snapshot (maximum 32 characters) |
+| `occurredFrom` / `occurredTo` | Inclusive ISO-8601 timestamps |
+| `page` / `size` | Zero-based page; default 0 / 20, maximum size 100 |
+
+Only Admin sessions can reach the route. The service additionally checks the authenticated user's current database account status and ADMIN role before querying, so a stale session cannot retain access after role revocation or deactivation. Results are ordered newest-first and include event ID, request type/ID, from/to status, actor ID/username snapshot, note and timestamp. Invalid ranges, page values or page sizes return a client error.
+
+The frontend screen is a separate Admin navigation item named **Collaboration audit**. It supports the same filters, pagination, loading/error/empty states and displays records as read-only. The existing per-case affiliation verification audit remains separate.
+
 ## Current limitations
 
-There is no history-read endpoint or UI in this change. The audit rows are written and can be inspected directly in the database until a separately authorized history feature is introduced.
+The history covers only events written after V39 was deployed; it does not backfill older requests. It does not include direct messages, saved items, notification delivery or general account lifecycle events. Those remain separate audit/workflow domains.
 
 The existing Opportunity Application rule remains unchanged: one applicant can have only one application row per opportunity, and withdrawing does not currently permit reapplication. This audit change does not alter that rule or backfill events for historical requests created before V39.
