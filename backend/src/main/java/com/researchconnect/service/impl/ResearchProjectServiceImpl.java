@@ -11,6 +11,7 @@ import com.researchconnect.dto.ResearchProjectStatusUpdateRequest;
 import com.researchconnect.dto.ResearchProjectSummaryResponse;
 import com.researchconnect.dto.ResearchProjectUpdateRequest;
 import com.researchconnect.entity.Affiliation;
+import com.researchconnect.entity.OpportunityApplication;
 import com.researchconnect.entity.OpportunityInvitation;
 import com.researchconnect.entity.ResearchOpportunity;
 import com.researchconnect.entity.ResearchProject;
@@ -19,12 +20,14 @@ import com.researchconnect.entity.ResearchProjectMilestone;
 import com.researchconnect.entity.User;
 import com.researchconnect.enums.AccountStatus;
 import com.researchconnect.enums.AffiliationType;
+import com.researchconnect.enums.OpportunityApplicationStatus;
 import com.researchconnect.enums.OpportunityInvitationStatus;
 import com.researchconnect.enums.ProjectMilestoneStatus;
 import com.researchconnect.enums.ResearchProjectMembershipStatus;
 import com.researchconnect.enums.ResearchProjectStage;
 import com.researchconnect.enums.ResearchProjectStatus;
 import com.researchconnect.repository.AffiliationRepository;
+import com.researchconnect.repository.OpportunityApplicationRepository;
 import com.researchconnect.repository.OpportunityInvitationRepository;
 import com.researchconnect.repository.ResearchOpportunityRepository;
 import com.researchconnect.repository.ResearchProjectMemberRepository;
@@ -47,7 +50,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class ResearchProjectServiceImpl implements ResearchProjectService {
@@ -76,6 +81,9 @@ public class ResearchProjectServiceImpl implements ResearchProjectService {
 
     @Autowired
     private OpportunityInvitationRepository opportunityInvitationRepository;
+
+    @Autowired
+    private OpportunityApplicationRepository opportunityApplicationRepository;
 
     @Autowired
     private ResearchProjectMemberRepository projectMemberRepository;
@@ -212,8 +220,10 @@ public class ResearchProjectServiceImpl implements ResearchProjectService {
                             sourceOpportunity.getId(), OpportunityInvitationStatus.ACCEPTED
                     );
             for (OpportunityInvitation invitation : acceptedInvitations) {
-                if (projectMemberRepository.existsByProject_IdAndMember_IdAndStatus(
-                        saved.getId(), invitation.getInvitee().getId(), ResearchProjectMembershipStatus.ACTIVE
+                if (projectMemberRepository.existsByProject_IdAndMember_IdAndStatusIn(
+                        saved.getId(), invitation.getInvitee().getId(),
+                        List.of(ResearchProjectMembershipStatus.ACTIVE,
+                                ResearchProjectMembershipStatus.WAITING_FOR_PUBLISH)
                 )) {
                     continue;
                 }
@@ -222,9 +232,36 @@ public class ResearchProjectServiceImpl implements ResearchProjectService {
                 member.setMember(invitation.getInvitee());
                 member.setMemberAffiliation(invitation.getInviteeAffiliation());
                 member.setOpportunity(sourceOpportunity);
+                member.setOpportunityRole(invitation.getOpportunityRole());
                 member.setOpportunityInvitation(invitation);
-                member.setStatus(ResearchProjectMembershipStatus.ACTIVE);
+                member.setStatus(ResearchProjectMembershipStatus.WAITING_FOR_PUBLISH);
                 member.setJoinedAt(invitation.getRespondedAt() == null ? Instant.now() : invitation.getRespondedAt());
+                projectMemberRepository.save(member);
+            }
+
+            // Applicants accepted before a recruitment-first Opportunity is
+            // converted into a Project receive the same limited preview access.
+            List<OpportunityApplication> acceptedApplications = opportunityApplicationRepository
+                    .findAllByOpportunity_IdAndStatus(
+                            sourceOpportunity.getId(), OpportunityApplicationStatus.ACCEPTED
+                    );
+            for (OpportunityApplication application : acceptedApplications) {
+                if (projectMemberRepository.existsByProject_IdAndMember_IdAndStatusIn(
+                        saved.getId(), application.getApplicant().getId(),
+                        List.of(ResearchProjectMembershipStatus.ACTIVE,
+                                ResearchProjectMembershipStatus.WAITING_FOR_PUBLISH)
+                )) {
+                    continue;
+                }
+                ResearchProjectMember member = new ResearchProjectMember();
+                member.setProject(saved);
+                member.setMember(application.getApplicant());
+                member.setMemberAffiliation(application.getApplicantAffiliation());
+                member.setOpportunity(sourceOpportunity);
+                member.setOpportunityRole(application.getOpportunityRole());
+                member.setApplication(application);
+                member.setStatus(ResearchProjectMembershipStatus.WAITING_FOR_PUBLISH);
+                member.setJoinedAt(application.getReviewedAt() == null ? Instant.now() : application.getReviewedAt());
                 projectMemberRepository.save(member);
             }
             projectMemberRepository.flush();
@@ -349,8 +386,22 @@ public class ResearchProjectServiceImpl implements ResearchProjectService {
                 normalizedQuery,
                 PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "updatedAt"))
         );
-        List<ResearchProjectSummaryResponse> content = result.getContent().stream()
-                .map(this::toSummaryResponse).toList();
+        List<ResearchProject> pageProjects = result.getContent();
+        Map<UUID, ResearchProjectMembershipStatus> membershipStatuses = pageProjects.isEmpty()
+                ? Map.of()
+                : projectMemberRepository.findByProject_IdInAndMember_IdAndStatusIn(
+                        pageProjects.stream().map(ResearchProject::getId).toList(),
+                        authenticatedUserId,
+                        List.of(ResearchProjectMembershipStatus.ACTIVE,
+                                ResearchProjectMembershipStatus.WAITING_FOR_PUBLISH)
+                ).stream().collect(Collectors.toMap(
+                        member -> member.getProject().getId(),
+                        ResearchProjectMember::getStatus,
+                        (first, second) -> first
+                ));
+        List<ResearchProjectSummaryResponse> content = pageProjects.stream()
+                .map(project -> toSummaryResponse(project, membershipStatuses.get(project.getId())))
+                .toList();
         return new ResearchProjectPageResponse(content, result.getNumber(), result.getSize(),
                 result.getTotalElements(), result.getTotalPages(), result.isFirst(), result.isLast());
     }
@@ -502,6 +553,15 @@ public class ResearchProjectServiceImpl implements ResearchProjectService {
         }
 
         project.setStatus(targetStatus);
+
+        if (targetStatus == ResearchProjectStatus.ACTIVE) {
+            List<ResearchProjectMember> waitingMembers =
+                    projectMemberRepository.findWaitingForPublishByProjectIdForUpdate(projectId);
+            waitingMembers.forEach(member -> member.setStatus(ResearchProjectMembershipStatus.ACTIVE));
+            if (!waitingMembers.isEmpty()) {
+                projectMemberRepository.saveAllAndFlush(waitingMembers);
+            }
+        }
 
         // Recruitment campaigns follow the Project lifecycle. A held Project
         // pauses open recruitment; a terminal Project cancels every draft or
@@ -986,8 +1046,12 @@ public class ResearchProjectServiceImpl implements ResearchProjectService {
     // RESPONSE MAPPERS
     // =====================================================
 
+    private ResearchProjectSummaryResponse toSummaryResponse(ResearchProject project) {
+        return toSummaryResponse(project, null);
+    }
+
     private ResearchProjectSummaryResponse toSummaryResponse(
-            ResearchProject project
+            ResearchProject project, ResearchProjectMembershipStatus membershipStatus
     ) {
 
         ResearchOpportunity source = project.getSourceOpportunity();
@@ -1004,7 +1068,8 @@ public class ResearchProjectServiceImpl implements ResearchProjectService {
                 source == null ? null : source.getTitle(),
                 project.getVersion(),
                 project.getCreatedAt(),
-                project.getUpdatedAt()
+                project.getUpdatedAt(),
+                membershipStatus
         );
     }
 

@@ -5,5 +5,6 @@ public enum OpportunityInvitationStatus {
     PENDING,
     ACCEPTED,
     REJECTED,
-    CANCELLED
+    CANCELLED,
+    REMOVED
 }

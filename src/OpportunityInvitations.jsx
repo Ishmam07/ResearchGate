@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { researchGateApi as api } from './api.js';
 import './opportunity-invitations.css';
 
-const INVITATION_STATUSES = ['PENDING', 'ACCEPTED', 'REJECTED', 'CANCELLED'];
+const INVITATION_STATUSES = ['PENDING', 'ACCEPTED', 'REJECTED', 'CANCELLED', 'REMOVED'];
 
 function prettyStatus(value) {
   return String(value || 'UNKNOWN').replaceAll('_', ' ').toLowerCase()
@@ -101,7 +101,9 @@ export function OpportunityInvitationsInbox({ language = 'en' }) {
       {invitations.map((invitation) => {
         const opportunity = invitation.opportunity || {};
         const pending = invitation.status === 'PENDING';
-        const canAccept = opportunity.status === 'OPEN' && Boolean(opportunity.applicationDeadlineAt) && new Date(opportunity.applicationDeadlineAt).getTime() > Date.now();
+        const draftProjectInvite = opportunity.status === 'DRAFT' && Boolean(opportunity.linkedToProject);
+        const openCampaignInvite = opportunity.status === 'OPEN' && Boolean(opportunity.applicationDeadlineAt) && new Date(opportunity.applicationDeadlineAt).getTime() > Date.now();
+        const canAccept = draftProjectInvite || openCampaignInvite;
         const busy = busyId === invitation.id;
         return <article className="oix-card" key={invitation.id}>
           <div className="oix-card-head">
@@ -134,11 +136,14 @@ export function OpportunityInvitationsInbox({ language = 'en' }) {
               <button type="button" className="oix-danger-button" onClick={() => respond(invitation, 'REJECTED')} disabled={busy}>{busy ? (bn ? 'অপেক্ষা করুন…' : 'Working…') : (bn ? 'প্রত্যাখ্যান' : 'Decline')}</button>
               <button type="button" className="oix-primary-button" onClick={() => respond(invitation, 'ACCEPTED')} disabled={busy || !canAccept}>{busy ? (bn ? 'অপেক্ষা করুন…' : 'Working…') : (bn ? 'আমন্ত্রণ গ্রহণ' : 'Accept invitation')}</button>
             </div>
+            {draftProjectInvite && <p className="oix-outcome-note">{bn ? 'এখনই invitation গ্রহণ করতে পারবেন। Project publish না হওয়া পর্যন্ত শুধু limited preview থাকবে; publish হলে full workspace খুলবে।' : 'You can accept now. You will see a limited Project preview until the owner publishes it; the full workspace opens after publication.'}</p>}
             {!canAccept && <p className="oix-outcome-note">{opportunity.status === 'DRAFT'
-              ? (bn ? 'Opportunity এখনো Draft। Owner publish করলে আপনি invitation গ্রহণ করতে পারবেন।' : 'This Opportunity is still a draft. You can accept after the owner publishes it.')
+              ? (bn ? 'এটি কোনো Draft Project-এর সঙ্গে linked নয়। Owner publish করলে invitation গ্রহণ করতে পারবেন।' : 'This draft is not linked to a Project. You can accept after the owner publishes it.')
               : (bn ? 'Opportunity এখন invitation গ্রহণ করছে না। Owner-এর সঙ্গে যোগাযোগ করুন।' : 'This Opportunity is not currently accepting invitations. Contact its owner.')}</p>}
           </> : invitation.status === 'ACCEPTED' ? <p className="oix-outcome-note">{invitation.opportunity?.linkedToProject
-            ? (bn ? 'Role-এর opening reserve হয়েছে এবং আপনি linked Research Project-এর team member হয়েছেন।' : 'The role opening is reserved and you have joined the linked Research Project team.')
+            ? (invitation.opportunity?.status === 'DRAFT'
+              ? (bn ? 'আপনি Project-এর Shared with me অংশে limited preview পাবেন। Owner publish করলে full workspace খুলবে।' : 'You can see a limited Project preview in Shared with me. The full workspace opens when the owner publishes it.')
+              : (bn ? 'Role-এর opening reserve হয়েছে এবং আপনি linked Research Project-এর team member হয়েছেন।' : 'The role opening is reserved and you have joined the linked Research Project team.'))
             : (bn ? 'এই role-এর opening reserve হয়েছে। এই Opportunity-এর সঙ্গে কোনো Research Project linked নেই।' : 'The role opening is reserved. This Opportunity is not linked to a Research Project.')}</p> : null}
         </article>;
       })}
@@ -257,7 +262,7 @@ export function OpportunityInvitationManager({ opportunity, language = 'en' }) {
   return <section className="oix-manager" aria-labelledby="oix-manager-title">
     <div className="oix-section-heading"><div><h3 id="oix-manager-title">{bn ? 'Researcher-কে সরাসরি আমন্ত্রণ' : 'Invite a researcher directly'}</h3><p>{bn ? 'একটি নির্দিষ্ট Opportunity role-এর জন্য discoverable researcher-কে invitation পাঠান।' : 'Invite a discoverable researcher to a specific role in this Opportunity.'}</p></div><span className="oix-count">{invitations.length}</span></div>
     {!canInvite && <p className="oix-helper-note">{!['DRAFT', 'OPEN'].includes(opportunity.status) ? (bn ? 'শুধু DRAFT অথবা OPEN Opportunity-তে invitation পাঠানো যায়।' : 'Invitations can only be sent while this Opportunity is a draft or open.') : (bn ? 'সব role-এর opening পূর্ণ; নতুন invitation পাঠানো যাবে না।' : 'All role openings are filled; no new invitations can be sent.')}</p>}
-    {opportunity.status === 'DRAFT' && <p className="oix-helper-note">{bn ? 'এখন invitation পাঠানো যাবে। Invitee Opportunity publish হওয়ার আগে Accept করতে পারবে না।' : 'You can invite researchers now. They cannot accept until this Opportunity is published.'}</p>}
+    {opportunity.status === 'DRAFT' && <p className="oix-helper-note">{bn ? 'Draft থেকেই invitation পাঠানো ও গ্রহণ করা যাবে। Project publish না হওয়া পর্যন্ত accepted collaborator শুধু limited preview দেখবে।' : 'Invitations can be sent and accepted while the Project is a draft. Accepted collaborators see a limited preview until publication.'}</p>}
     {canInvite && <>
       <label className="oix-field"><span>{bn ? 'কোন role-এর জন্য আমন্ত্রণ?' : 'Which role are you inviting for?'}</span>
         <select value={roleId} onChange={(event) => setRoleId(event.target.value)} disabled={searching || Boolean(busyId)}>

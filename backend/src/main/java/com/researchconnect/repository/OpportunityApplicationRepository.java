@@ -14,6 +14,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -29,6 +30,11 @@ public interface OpportunityApplicationRepository
             UUID opportunityId,
             UUID applicantId,
             Collection<OpportunityApplicationStatus> statuses
+    );
+
+    @EntityGraph(attributePaths = {"opportunity", "opportunityRole", "applicant", "applicantAffiliation"})
+    List<OpportunityApplication> findAllByOpportunity_IdAndStatus(
+            UUID opportunityId, OpportunityApplicationStatus status
     );
 
     @EntityGraph(attributePaths = {

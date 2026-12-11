@@ -4,5 +4,6 @@ public enum ResearchProjectInvitationStatus {
     PENDING,
     ACCEPTED,
     REJECTED,
-    CANCELLED
+    CANCELLED,
+    REMOVED
 }

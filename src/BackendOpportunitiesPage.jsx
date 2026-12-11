@@ -9,7 +9,7 @@ import './ui-controls.css';
 const PAGE_SIZE = 12;
 const PROJECT_STAGES = ['IDEA', 'PLANNING', 'LITERATURE_REVIEW', 'DATA_COLLECTION', 'EXPERIMENTATION', 'ANALYSIS', 'WRITING', 'OTHER'];
 const OPPORTUNITY_STATUSES = ['DRAFT', 'OPEN', 'PAUSED', 'FILLED', 'COMPLETED', 'CANCELLED', 'ARCHIVED'];
-const APPLICATION_STATUSES = ['SUBMITTED', 'UNDER_REVIEW', 'ACCEPTED', 'REJECTED', 'WITHDRAWN'];
+const APPLICATION_STATUSES = ['SUBMITTED', 'UNDER_REVIEW', 'ACCEPTED', 'REJECTED', 'WITHDRAWN', 'REMOVED'];
 const OWNER_TRANSITIONS = {
   DRAFT: ['CANCELLED'], OPEN: ['PAUSED', 'CANCELLED'], PAUSED: ['OPEN', 'CANCELLED'],
   FILLED: ['COMPLETED', 'ARCHIVED'], COMPLETED: ['ARCHIVED'], CANCELLED: ['ARCHIVED'], ARCHIVED: [],
@@ -56,10 +56,7 @@ const initialDraft = (affiliationId, project = null) => ({
   dataAccessRestrictions: 'Do not share private or unpublished research data through this public opportunity.',
   confidentialityLevel: 'STANDARD',
   visibility: 'CAMPUS',
-  roleName: '',
-  roleDescription: '',
-  responsibilities: '',
-  openingsTotal: '1',
+  roles: [{ id: null, roleName: '', description: '', responsibilities: '', openingsTotal: '1', displayOrder: 0, requirements: [] }],
 });
 
 function Status({ value }) { return <span className={`bop-status bop-status-${statusClass(value)}`}>{friendly(value)}</span>; }
@@ -100,15 +97,31 @@ function OpportunityEditor({ editor, affiliations, accountRoles, language, busy,
       dataAccessRestrictions: sourceOpportunity.dataAccessRestrictions || '',
       confidentialityLevel: sourceOpportunity.confidentialityLevel || 'STANDARD',
       visibility: sourceOpportunity.visibility || 'CAMPUS',
-      roleName: sourceOpportunity.roles?.[0]?.roleName || '',
-      roleDescription: sourceOpportunity.roles?.[0]?.description || '',
-      responsibilities: sourceOpportunity.roles?.[0]?.responsibilities || '',
-      openingsTotal: String(sourceOpportunity.roles?.[0]?.openingsTotal || '1'),
+      roles: (Array.isArray(sourceOpportunity.roles) && sourceOpportunity.roles.length ? sourceOpportunity.roles : base.roles).map((role, index) => ({
+        id: role.id || null,
+        roleName: role.roleName || '',
+        description: role.description || '',
+        responsibilities: role.responsibilities || '',
+        openingsTotal: String(role.openingsTotal || 1),
+        displayOrder: role.displayOrder ?? index,
+        requirements: Array.isArray(role.requirements) ? role.requirements : [],
+      })),
     };
   });
   const [formError, setFormError] = useState('');
   const [formNote, setFormNote] = useState('');
   const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
+  const updateRole = (index, key, value) => setForm((current) => ({
+    ...current,
+    roles: current.roles.map((role, roleIndex) => roleIndex === index ? { ...role, [key]: value } : role),
+  }));
+  const addRole = () => setForm((current) => current.roles.length >= 30 ? current : ({
+    ...current,
+    roles: [...current.roles, { id: null, roleName: '', description: '', responsibilities: '', openingsTotal: '1', displayOrder: current.roles.length, requirements: [] }],
+  }));
+  const removeRole = (index) => setForm((current) => current.roles.length <= 1 ? current : ({
+    ...current, roles: current.roles.filter((_, roleIndex) => roleIndex !== index).map((role, roleIndex) => ({ ...role, displayOrder: roleIndex })),
+  }));
   const verified = eligible.some((item) => item.id === form.affiliationId && item.verificationStatus === 'VERIFIED');
   const submit = async (event, publish) => {
     event.preventDefault();
@@ -121,8 +134,42 @@ function OpportunityEditor({ editor, affiliations, accountRoles, language, busy,
     if (publish && form.researchArea.trim().length < 2) { setFormError(bn ? 'Publish করতে research area প্রয়োজন।' : 'A research area is required before publishing.'); return; }
     if (publish && !form.projectStage) { setFormError(bn ? 'Publish করতে project stage নির্বাচন করুন।' : 'Select a project stage before publishing.'); return; }
     if (publish && (!form.applicationDeadlineAt || new Date(form.applicationDeadlineAt).getTime() <= Date.now())) { setFormError(bn ? 'Publish করতে ভবিষ্যতের application deadline দিন।' : 'Set a future application deadline before publishing.'); return; }
-    if (publish && (!form.roleName.trim() || form.roleName.trim().length < 2)) { setFormError(bn ? 'Publish করতে কমপক্ষে একটি collaborator role দিন।' : 'Add at least one collaborator role before publishing.'); return; }
+    const normalizedRoles = (Array.isArray(form.roles) ? form.roles : [])
+      .filter((role) => role.id || String(role.roleName || '').trim()
+        || String(role.description || '').trim() || String(role.responsibilities || '').trim())
+      .map((role, index) => ({
+        ...role,
+        roleName: String(role.roleName || '').trim(),
+        description: String(role.description || '').trim(),
+        responsibilities: String(role.responsibilities || '').trim(),
+        openingsTotal: Number(role.openingsTotal),
+        displayOrder: index,
+      }));
+    if (normalizedRoles.some((role) => role.roleName.length < 2 || role.roleName.length > 100)) {
+      setFormError(bn ? 'প্রতিটি যোগ করা role-এর নাম ২–১০০ অক্ষরের হতে হবে।' : 'Every role you add must have a name between 2 and 100 characters.'); return;
+    }
+    if (publish && (!normalizedRoles.length || normalizedRoles.some((role) => role.roleName.length < 2 || role.openingsTotal < 1 || role.openingsTotal > 100 || !Number.isInteger(role.openingsTotal)))) {
+      setFormError(bn ? 'প্রতিটি role-এর নাম ২–১০০ অক্ষরের এবং opening ১–১০০ হতে হবে।' : 'Every role needs a name (2–100 characters) and 1–100 whole-number openings.'); return;
+    }
+    if (normalizedRoles.some((role) => role.roleName.length > 100 || role.openingsTotal < 1 || role.openingsTotal > 100 || !Number.isInteger(role.openingsTotal))) {
+      setFormError(bn ? 'Role-এর নাম বা openings-এর মান সঠিক নয়।' : 'One or more role names or opening counts are invalid.'); return;
+    }
     if (publish && (form.visibility !== 'CAMPUS' || form.confidentialityLevel !== 'STANDARD')) { setFormError(bn ? 'এই recruitment workflow-তে public discovery-এর জন্য CAMPUS visibility এবং STANDARD confidentiality প্রয়োজন।' : 'This recruitment flow requires CAMPUS visibility and STANDARD confidentiality for public discovery.'); return; }
+    const preserveRequirements = (items) => (Array.isArray(items) ? items : []).map((item, index) => ({
+      requirementType: item.requirementType,
+      name: item.name,
+      displayOrder: item.displayOrder ?? index,
+    }));
+    const rolePayload = normalizedRoles.map((role, index) => ({
+      id: role.id || null,
+      roleName: role.roleName,
+      description: role.description || null,
+      responsibilities: role.responsibilities || null,
+      openingsTotal: role.openingsTotal,
+      displayOrder: index,
+      requirements: preserveRequirements(role.requirements),
+    }));
+
     const payload = {
       affiliationId: form.affiliationId,
       title: form.title.trim(),
@@ -141,7 +188,7 @@ function OpportunityEditor({ editor, affiliations, accountRoles, language, busy,
       dataAccessRestrictions: form.dataAccessRestrictions.trim() || null,
       confidentialityLevel: form.confidentialityLevel,
       visibility: form.visibility,
-      roles: form.roleName.trim() ? [{ roleName: form.roleName.trim(), description: form.roleDescription.trim() || null, responsibilities: form.responsibilities.trim() || null, openingsTotal: Math.min(100, Math.max(1, Number(form.openingsTotal) || 1)), displayOrder: 0, requirements: [] }] : [],
+      roles: rolePayload,
       requirements: [],
     };
     try {
@@ -157,7 +204,7 @@ function OpportunityEditor({ editor, affiliations, accountRoles, language, busy,
       <header className="bop-modal-head"><div><span className="bop-eyebrow">{bn ? 'COLLABORATION RECRUITMENT' : 'COLLABORATION RECRUITMENT'}</span><h2 id="bop-editor-title">{editor.mode === 'edit' ? (bn ? 'Opportunity draft সম্পাদনা' : 'Edit opportunity draft') : (bn ? 'Collaborator খুঁজুন' : 'Find collaborators')}</h2><p>{bn ? 'এটি public recruitment post; আপনার Project ও milestone private থাকবে।' : 'This is a public recruitment post. Your Project workspace and milestones remain private.'}</p></div><button type="button" className="bop-icon-button" onClick={onClose} disabled={busy} aria-label={bn ? 'বন্ধ' : 'Close'}>×</button></header>
       <div className="bop-modal-body">
         {project && <div className="bop-project-link"><b>{bn ? 'Linked private Project' : 'Linked private Project'}</b><span>{project.title}</span><small>{bn ? 'Project-এর private তথ্য public হবে না।' : 'Private Project content will not be published.'}</small></div>}
-        {sourceOpportunity?.id && sourceOpportunity.status === 'DRAFT' && <div className="bop-private-callout"><b>{bn ? 'Draft invitation' : 'Invite before publishing'}</b><p>{bn ? 'এখনই role-specific invitation পাঠাতে পারবেন। Invitee Opportunity publish হওয়ার পর invitation Accept করতে পারবে।' : 'You can send role-specific invitations now. Invitees can accept only after this Opportunity is published.'}</p><Button type="button" onClick={() => onManageInvitations?.(sourceOpportunity)}>{bn ? 'Manage invitations' : 'Manage invitations'}</Button></div>}
+        {sourceOpportunity?.id && sourceOpportunity.status === 'DRAFT' && <div className="bop-private-callout"><b>{bn ? 'Draft invitation' : 'Invite before publishing'}</b><p>{bn ? 'Draft অবস্থাতেও invitee invitation Accept করতে পারবে। তখন Project শুধু preview হিসেবে দেখা যাবে; publish হলে full workspace খুলবে।' : 'Invitees can accept while the Project is still a draft. They will see a limited Project preview until the owner publishes it.'}</p><Button type="button" onClick={() => onManageInvitations?.(sourceOpportunity)}>{bn ? 'Manage invitations' : 'Manage invitations'}</Button></div>}
         {editor.mode === 'edit' && <div className="bop-inline-warning">{bn ? 'Published Opportunity edit করা যাবে না। প্রয়োজন হলে pause/cancel করুন।' : 'Published opportunities cannot be edited. Pause or cancel the campaign if needed.'}</div>}
         <div className="bop-form-grid">
           <Field label={bn ? 'Opportunity title *' : 'Opportunity title *'} className="bop-span-2"><input value={form.title} maxLength={180} minLength={5} required disabled={!canEdit || busy} onChange={(e) => update('title', e.target.value)} /></Field>
@@ -172,10 +219,19 @@ function OpportunityEditor({ editor, affiliations, accountRoles, language, busy,
           <Field label={bn ? 'সময়কাল (সপ্তাহ)' : 'Duration (weeks)'}><input type="number" min="1" max="520" step="1" value={form.durationWeeks} disabled={!canEdit || busy} onChange={(e) => update('durationWeeks', e.target.value)} /></Field>
           <Field label={bn ? 'Expected start date' : 'Expected start date'}><input type="date" value={form.expectedStartDate} disabled={!canEdit || busy} onChange={(e) => update('expectedStartDate', e.target.value)} /></Field>
           <Field label={bn ? 'Application deadline *' : 'Application deadline *'}><input type="datetime-local" value={form.applicationDeadlineAt} disabled={!canEdit || busy} onChange={(e) => update('applicationDeadlineAt', e.target.value)} /></Field>
-          <Field label={bn ? 'Collaborator role *' : 'Collaborator role *'}><input value={form.roleName} maxLength={100} minLength={2} disabled={!canEdit || busy} onChange={(e) => update('roleName', e.target.value)} placeholder="e.g. NLP Researcher" /></Field>
-          <Field label={bn ? 'Open positions' : 'Open positions'}><input type="number" min="1" max="100" value={form.openingsTotal} disabled={!canEdit || busy} onChange={(e) => update('openingsTotal', e.target.value)} /></Field>
-          <Field label={bn ? 'Role description' : 'Role description'}><textarea rows={3} value={form.roleDescription} disabled={!canEdit || busy} onChange={(e) => update('roleDescription', e.target.value)} /></Field>
-          <Field label={bn ? 'Responsibilities' : 'Responsibilities'}><textarea rows={3} value={form.responsibilities} disabled={!canEdit || busy} onChange={(e) => update('responsibilities', e.target.value)} /></Field>
+          <div className="bop-span-2 bop-role-editor-list">
+            <div className="bop-section-head"><h3>{bn ? 'Recruitment roles' : 'Recruitment roles'}</h3><Button type="button" small disabled={!canEdit || busy || form.roles.length >= 30} onClick={addRole}>{bn ? '+ Role যোগ করুন' : '+ Add role'}</Button></div>
+            {form.roles.map((role, index) => <section className="bop-role-editor-card" key={role.id || `new-role-${index}`}>
+              <div className="bop-role-editor-head"><b>{bn ? `Role ${index + 1}` : `Role ${index + 1}`}{role.id ? ' · saved' : ''}</b>{form.roles.length > 1 && <Button type="button" small disabled={!canEdit || busy} onClick={() => removeRole(index)}>{bn ? 'Remove' : 'Remove'}</Button>}</div>
+              <div className="bop-form-grid">
+                <Field label={bn ? 'Role name *' : 'Role name *'}><input value={role.roleName} maxLength={100} minLength={2} disabled={!canEdit || busy} onChange={(e) => updateRole(index, 'roleName', e.target.value)} placeholder="e.g. NLP Researcher" /></Field>
+                <Field label={bn ? 'Open positions *' : 'Open positions *'}><input type="number" min="1" max="100" step="1" value={role.openingsTotal} disabled={!canEdit || busy} onChange={(e) => updateRole(index, 'openingsTotal', e.target.value)} /></Field>
+                <Field label={bn ? 'Role description' : 'Role description'}><textarea rows={2} value={role.description} disabled={!canEdit || busy} onChange={(e) => updateRole(index, 'description', e.target.value)} /></Field>
+                <Field label={bn ? 'Responsibilities' : 'Responsibilities'}><textarea rows={2} value={role.responsibilities} disabled={!canEdit || busy} onChange={(e) => updateRole(index, 'responsibilities', e.target.value)} /></Field>
+              </div>
+            </section>)}
+            <small>{bn ? 'প্রতিটি role-এর opening আলাদা। কোনো role-এ invitation/application থাকলে সেটি মুছতে backend বাধা দিতে পারে। সর্বোচ্চ ৩০টি role।' : 'Each role has its own opening limit. The server will prevent deleting roles that already have applications or invitations. Maximum 30 roles.'}</small>
+          </div>
           <Field label={bn ? 'Contribution / credit expectation' : 'Contribution & credit expectations'} className="bop-span-2"><textarea rows={2} value={form.creditExpectations} disabled={!canEdit || busy} onChange={(e) => update('creditExpectations', e.target.value)} /></Field>
           <Field label={bn ? 'Data access restrictions' : 'Data access restrictions'} className="bop-span-2"><textarea rows={2} value={form.dataAccessRestrictions} disabled={!canEdit || busy} onChange={(e) => update('dataAccessRestrictions', e.target.value)} /></Field>
           <Field label={bn ? 'Creator affiliation' : 'Creator affiliation'} className="bop-span-2"><select value={form.affiliationId} disabled={Boolean(lockedAffiliationId) || !canEdit || busy} onChange={(e) => update('affiliationId', e.target.value)}><option value="">{bn ? 'Affiliation নির্বাচন করুন' : 'Select affiliation'}</option>{eligible.map((item) => <option key={item.id} value={item.id}>{item.institutionName} · {item.affiliationType} · {item.departmentName || item.programName || 'DIU'} · {item.verificationStatus}</option>)}</select><small>{bn ? 'Draft pending affiliation দিয়ে save করা যাবে; publish-এর আগে Admin verification লাগবে।' : 'A draft can be saved with a pending affiliation; Admin verification is required before publishing.'}</small></Field>
@@ -214,6 +270,91 @@ function OpportunityDetails({ opportunity, affiliations, accountRoles, language,
   return <div className="bop-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}><section className="bop-modal bop-detail-modal" role="dialog" aria-modal="true" aria-labelledby="bop-detail-title"><header className="bop-modal-head"><div><span className="bop-eyebrow">CAMPUS RESEARCH OPPORTUNITY</span><h2 id="bop-detail-title">{opportunity.title}</h2><p>{opportunity.creator?.displayName || opportunity.creator?.username || (bn ? 'গবেষক' : 'Researcher')}</p></div><button type="button" className="bop-icon-button" onClick={onClose} aria-label="Close">×</button></header><div className="bop-modal-body"><div className="bop-detail-meta"><span>{friendly(opportunity.researchArea)}</span><span>{friendly(opportunity.projectStage)}</span><span>{bn ? 'Deadline' : 'Deadline'}: {displayDateTime(opportunity.applicationDeadlineAt, language)}</span></div><div className="bop-detail-copy"><h3>{bn ? 'সংক্ষিপ্ত বিবরণ' : 'Summary'}</h3><p>{opportunity.summary || '—'}</p>{opportunity.problemStatement && <><h3>{bn ? 'গবেষণা সমস্যা' : 'Problem statement'}</h3><p>{opportunity.problemStatement}</p></>}{opportunity.expectedTasks && <><h3>{bn ? 'প্রত্যাশিত কাজ' : 'Expected tasks'}</h3><p>{opportunity.expectedTasks}</p></>}{opportunity.expectedDeliverables && <><h3>{bn ? 'Deliverables' : 'Expected deliverables'}</h3><p>{opportunity.expectedDeliverables}</p></>}{opportunity.creditExpectations && <><h3>{bn ? 'Contribution & credit' : 'Contribution & credit'}</h3><p>{opportunity.creditExpectations}</p></>}</div><div className="bop-section-head"><h3>{bn ? 'Open roles' : 'Open roles'}</h3></div><div className="bop-detail-roles">{(opportunity.roles || []).map((role) => <article className="bop-role-card" key={role.id}><div className="bop-role-top"><b>{role.roleName}</b><Status value={role.filledOpenings >= role.openingsTotal ? 'FILLED' : 'OPEN'}/></div>{role.description && <p>{role.description}</p>}{role.responsibilities && <p>{role.responsibilities}</p>}<small>{Math.max(0, role.openingsTotal - role.filledOpenings)} / {role.openingsTotal} {bn ? 'টি position available' : 'positions available'}</small></article>)}</div>
       {done ? <div className="bop-notice">{bn ? 'Application জমা হয়েছে। এটি এখন My applications-এ দেখা যাবে।' : 'Application submitted. You can track it under My applications.'}</div> : <form className="bop-apply-form" onSubmit={submit}><div className="bop-section-head"><h3>{bn ? 'Apply to this opportunity' : 'Apply to this opportunity'}</h3></div>{!eligible.length && <div className="bop-inline-warning">{bn ? 'Apply করতে Admin-verified current DIU affiliation প্রয়োজন।' : 'A current Admin-verified DIU affiliation is required to apply.'}</div>}<Field label={bn ? 'Role নির্বাচন' : 'Select role'}><select value={roleId} onChange={(e) => setRoleId(e.target.value)} disabled={busy || !availableRoles.length}><option value="">{bn ? 'Role নির্বাচন করুন' : 'Choose a role'}</option>{availableRoles.map((role) => <option key={role.id} value={role.id}>{role.roleName} · {role.openingsTotal - role.filledOpenings} open</option>)}</select></Field><Field label={bn ? 'Affiliation' : 'Verified DIU affiliation'}><select value={affiliationId} onChange={(e) => setAffiliationId(e.target.value)} disabled={busy || !eligible.length}>{eligible.map((item) => <option key={item.id} value={item.id}>{item.departmentName || item.programName || item.institutionName} · {item.affiliationType}</option>)}</select></Field><Field label={bn ? 'Application statement (৩০–৩০০০ অক্ষর)' : 'Application statement (30–3,000 characters)'}><textarea rows={5} value={statement} maxLength={3000} onChange={(e) => setStatement(e.target.value)} placeholder={bn ? 'আপনি কেন এই গবেষণায় অবদান রাখতে চান এবং কী দক্ষতা আনতে পারবেন তা লিখুন…' : 'Explain your interest, relevant skills and how you could contribute…'} /></Field><small>{statement.trim().length}/3000</small>{error && <div className="bop-inline-error" role="alert">{error}</div>}<div className="bop-application-actions"><Button type="submit" variant="primary" disabled={busy || expired || !availableRoles.length || !eligible.length}>{expired ? (bn ? 'Deadline শেষ' : 'Deadline passed') : (bn ? 'Application জমা দিন' : 'Submit application')}</Button></div></form>}
     </div></section></div>;
+}
+
+function PublishedRoleManager({ opportunity, language = 'en', onUpdated }) {
+  const bn = language === 'bn';
+  const roles = Array.isArray(opportunity?.roles) ? opportunity.roles : [];
+  const [openingValues, setOpeningValues] = useState(() => Object.fromEntries(
+    roles.map((role) => [role.id, String(role.openingsTotal)])
+  ));
+  const [newRole, setNewRole] = useState({ roleName: '', openingsTotal: '1', description: '', responsibilities: '' });
+  const [savingId, setSavingId] = useState('');
+  const [savingNew, setSavingNew] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    setOpeningValues(Object.fromEntries(roles.map((role) => [role.id, String(role.openingsTotal)])));
+  }, [opportunity?.id, opportunity?.version]);
+
+  const saveOpenings = async (role) => {
+    const openingsTotal = Number(openingValues[role.id]);
+    if (!Number.isInteger(openingsTotal) || openingsTotal < 1 || openingsTotal > 100) {
+      setError(bn ? 'Opening ১–১০০ পূর্ণসংখ্যা হতে হবে।' : 'Openings must be a whole number between 1 and 100.');
+      return;
+    }
+    if (openingsTotal < role.filledOpenings) {
+      setError(bn ? `ইতোমধ্যে ${role.filledOpenings}টি opening filled; এর কম করা যাবে না।` : `${role.filledOpenings} openings are already filled; the total cannot be lower.`);
+      return;
+    }
+    setSavingId(role.id); setError(''); setNotice('');
+    try {
+      const updated = await api.updatePublishedOpportunityRoleOpenings(opportunity.id, role.id, openingsTotal);
+      await onUpdated?.(updated);
+      setNotice(bn ? `${role.roleName}-এর opening update হয়েছে।` : `${role.roleName} openings updated.`);
+    } catch (requestError) {
+      setError(requestError?.message || (bn ? 'Opening update করা যায়নি।' : 'Could not update openings.'));
+    } finally { setSavingId(''); }
+  };
+
+  const addRole = async (event) => {
+    event.preventDefault();
+    const roleName = newRole.roleName.trim();
+    const openingsTotal = Number(newRole.openingsTotal);
+    if (roleName.length < 2 || roleName.length > 100 || !Number.isInteger(openingsTotal) || openingsTotal < 1 || openingsTotal > 100) {
+      setError(bn ? 'Role-এর নাম ২–১০০ অক্ষর এবং opening ১–১০০ হতে হবে।' : 'Enter a role name (2–100 characters) and 1–100 whole-number openings.');
+      return;
+    }
+    setSavingNew(true); setError(''); setNotice('');
+    try {
+      const updated = await api.addPublishedOpportunityRole(opportunity.id, {
+        id: null,
+        roleName,
+        description: newRole.description.trim() || null,
+        responsibilities: newRole.responsibilities.trim() || null,
+        openingsTotal,
+        displayOrder: roles.length,
+        requirements: [],
+      });
+      await onUpdated?.(updated);
+      setNewRole({ roleName: '', openingsTotal: '1', description: '', responsibilities: '' });
+      setNotice(bn ? 'নতুন recruitment role যোগ হয়েছে।' : 'New recruitment role added.');
+    } catch (requestError) {
+      setError(requestError?.message || (bn ? 'নতুন role যোগ করা যায়নি।' : 'Could not add the role.'));
+    } finally { setSavingNew(false); }
+  };
+
+  return <section className="bop-published-role-manager">
+    <div className="bop-section-head"><div><h3>{bn ? 'Recruitment roles & openings' : 'Recruitment roles & openings'}</h3><p>{bn ? 'Publish-এর পরেও নতুন role যোগ এবং opening বাড়ানো যাবে। Filled opening-এর নিচে total কমানো যাবে না।' : 'You can add roles and increase openings after publication. Totals cannot be reduced below filled positions.'}</p></div></div>
+    <div className="bop-published-role-list">{roles.map((role) => <article className="bop-published-role-card" key={role.id}>
+      <div><b>{role.roleName}</b><small>{role.filledOpenings} / {role.openingsTotal} {bn ? 'filled' : 'filled'}</small></div>
+      <label><span>{bn ? 'মোট opening' : 'Total openings'}</span><input type="number" min={Math.max(1, role.filledOpenings)} max="100" step="1" value={openingValues[role.id] ?? String(role.openingsTotal)} onChange={(event) => setOpeningValues((current) => ({ ...current, [role.id]: event.target.value }))}/></label>
+      <Button small onClick={() => saveOpenings(role)} disabled={Boolean(savingId) || Number(openingValues[role.id]) === role.openingsTotal}>{savingId === role.id ? (bn ? 'সংরক্ষণ…' : 'Saving…') : (bn ? 'Save openings' : 'Save openings')}</Button>
+    </article>)}</div>
+    <form className="bop-published-add-role" onSubmit={addRole}>
+      <b>{bn ? '+ নতুন role যোগ করুন' : '+ Add a recruitment role'}</b>
+      <div className="bop-published-add-grid">
+        <Field label={bn ? 'Role name *' : 'Role name *'}><input value={newRole.roleName} minLength={2} maxLength={100} onChange={(event) => setNewRole((current) => ({ ...current, roleName: event.target.value }))} placeholder="e.g. Data Analyst" /></Field>
+        <Field label={bn ? 'Openings *' : 'Openings *'}><input type="number" min="1" max="100" step="1" value={newRole.openingsTotal} onChange={(event) => setNewRole((current) => ({ ...current, openingsTotal: event.target.value }))}/></Field>
+        <Field label={bn ? 'Role description' : 'Role description'}><textarea rows={2} value={newRole.description} onChange={(event) => setNewRole((current) => ({ ...current, description: event.target.value }))}/></Field>
+        <Field label={bn ? 'Responsibilities' : 'Responsibilities'}><textarea rows={2} value={newRole.responsibilities} onChange={(event) => setNewRole((current) => ({ ...current, responsibilities: event.target.value }))}/></Field>
+      </div>
+      <Button type="submit" variant="primary" disabled={savingNew}>{savingNew ? (bn ? 'যোগ হচ্ছে…' : 'Adding…') : (bn ? 'Add role' : 'Add role')}</Button>
+    </form>
+    {error && <div className="bop-inline-error" role="alert">{error}</div>}
+    {notice && <div className="bop-notice" role="status">{notice}</div>}
+  </section>;
 }
 
 export default function BackendOpportunitiesPage({ affiliations = [], accountRoles = [], profile = null, initialProject = null, onConsumeInitialProject, initialOpportunity = null, onConsumeInitialOpportunity, onNavigate, savedOpportunityIds = new Set(), savingItemKeys = new Set(), onToggleSavedItem, language = 'en' }) {
@@ -396,6 +537,15 @@ export default function BackendOpportunitiesPage({ affiliations = [], accountRol
     try { await api.applyToOpportunity(selected.id, payload); await loadMyApplications(0); setMyApplicationPage(0); }
     finally { setBusy(false); }
   };
+  const refreshManagedOpportunity = async (updated) => {
+    setManageTarget(updated);
+    const refreshedOwnerPage = await loadOwner(ownerPage);
+    const refreshedItem = refreshedOwnerPage?.content?.find((item) => item.id === updated.id);
+    if (refreshedItem && refreshedItem.status !== updated.status) {
+      setManageTarget((current) => current?.id === updated.id ? { ...current, status: refreshedItem.status, version: refreshedItem.version } : current);
+    }
+  };
+
   const reviewApplication = async (application, status) => {
     if (!manageTarget) return;
     const note = window.prompt(bn ? 'সিদ্ধান্তের নোট (ঐচ্ছিক)' : 'Decision note (optional)', '') || '';
@@ -407,7 +557,7 @@ export default function BackendOpportunitiesPage({ affiliations = [], accountRol
       const refreshedOwnerPage = await loadOwner(ownerPage);
       const refreshedCampaign = refreshedOwnerPage?.content?.find((item) => item.id === manageTarget.id);
       if (refreshedCampaign) setManageTarget(refreshedCampaign);
-      setNotice(status === 'ACCEPTED' ? (bn ? 'Applicant accepted হয়েছে। এটি এখনো Project member নয়; Phase 8-এ team invitation লাগবে।' : 'Applicant accepted. They are not a Project member yet; Phase 8 requires an explicit team invitation.') : (bn ? 'Application review সংরক্ষিত হয়েছে।' : 'Application decision saved.'));
+      setNotice(status === 'ACCEPTED' ? (manageTarget.researchProjectId ? (bn ? 'Applicant accepted হয়েছে এবং linked Project-এর collaborator হয়েছে। Project Draft থাকলে publish না হওয়া পর্যন্ত limited preview থাকবে।' : 'Applicant accepted and added as a collaborator to the linked Project. If the Project is still Draft, they have limited preview access until publication.') : (bn ? 'Application accepted হয়েছে। এই Opportunity-এর সঙ্গে এখনো কোনো Project linked নেই।' : 'Application accepted. This Opportunity is not linked to a Project, so no Project membership was created.')) : (bn ? 'Application review সংরক্ষিত হয়েছে।' : 'Application decision saved.'));
     } catch (requestError) { setError(requestError?.message || 'Could not review this application.'); }
     finally { setBusy(false); }
   };
@@ -476,8 +626,8 @@ export default function BackendOpportunitiesPage({ affiliations = [], accountRol
     {editor && <OpportunityEditor editor={editor} affiliations={affiliations} accountRoles={accountRoles} language={language} busy={busy} onClose={() => setEditor(null)} onSave={saveDraft} onManageInvitations={(opportunity) => setDraftInvitationTarget(opportunity)}/>}
     {selected && <OpportunityDetails opportunity={selected} affiliations={affiliations} accountRoles={accountRoles} language={language} busy={busy} onClose={() => setSelected(null)} onApply={apply}/>}
     {draftInvitationTarget && <div className="bop-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setDraftInvitationTarget(null); }}><section className="bop-modal bop-manage-modal" role="dialog" aria-modal="true" aria-labelledby="bop-draft-invitation-title"><header className="bop-modal-head"><div><span className="bop-eyebrow">DRAFT OPPORTUNITY</span><h2 id="bop-draft-invitation-title">{draftInvitationTarget.title}</h2><p>{bn ? 'Publish করার আগেই collaborator-কে role invitation পাঠান।' : 'Send role invitations before publishing.'}</p></div><button type="button" className="bop-icon-button" onClick={() => setDraftInvitationTarget(null)} aria-label={bn ? 'বন্ধ' : 'Close'}>×</button></header><div className="bop-modal-body"><OpportunityInvitationManager opportunity={draftInvitationTarget} language={language}/></div><footer className="bop-modal-actions"><Button onClick={() => setDraftInvitationTarget(null)}>{bn ? 'Close' : 'Close'}</Button></footer></section></div>}
-    {manageTarget && <div className="bop-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setManageTarget(null); }}><section className="bop-modal bop-manage-modal" role="dialog" aria-modal="true" aria-labelledby="bop-manage-title"><header className="bop-modal-head"><div><span className="bop-eyebrow">OWNER RECRUITMENT MANAGEMENT</span><h2 id="bop-manage-title">{manageTarget.title}</h2><p>{manageTarget.researchProjectTitle ? `Linked Project · ${manageTarget.researchProjectTitle}` : 'Standalone opportunity'}</p></div><button type="button" className="bop-icon-button" onClick={() => setManageTarget(null)}>×</button></header><div className="bop-modal-body"><div className="bop-owner-title"><span>{bn ? 'Recruitment status' : 'Recruitment status'}</span><Status value={manageTarget.status}/></div>{manageTarget.status === 'DRAFT' ? <p>{bn ? 'Draft edit করার জন্য Continue draft ব্যবহার করুন।' : 'Use Continue draft to edit this opportunity.'}</p> : <><div className="bop-section-head"><h3>{bn ? 'Applications' : 'Applications'}</h3><b>{ownerApplications?.totalElements ?? 0}</b></div>{loading ? <div className="bop-shimmer"/> : ownerApplications?.content?.length ? <div className="bop-application-list">{ownerApplications.content.map((application) => <article className="bop-application-card" key={application.id}><div className="bop-application-head"><div><b>{application.applicantDisplayName || application.applicantUsername}</b><small>{application.applicantDepartment || 'DIU'} · {application.applicantProgram || ''} · {application.opportunityRoleName}</small></div><Status value={application.status}/></div><p>{application.applicationStatement}</p>{application.decisionNote && <div className="bop-decision-note">{application.decisionNote}</div>}{['SUBMITTED', 'UNDER_REVIEW'].includes(application.status) && <div className="bop-application-actions"><Button small onClick={() => reviewApplication(application, 'UNDER_REVIEW')} disabled={busy}>{bn ? 'Under review' : 'Mark under review'}</Button><Button data-ico="x" small onClick={() => reviewApplication(application, 'REJECTED')} disabled={busy}>{bn ? 'Reject' : 'Reject'}</Button><Button data-ico="check" small variant="primary" onClick={() => reviewApplication(application, 'ACCEPTED')} disabled={busy}>{bn ? 'Accept' : 'Accept'}</Button></div>}</article>)}</div> : <div className="bop-empty-small">{bn ? 'এখনো কোনো application জমা হয়নি।' : 'No applications have been submitted yet.'}</div>}<Pagination page={ownerApplications?.page || 0} totalPages={ownerApplications?.totalPages || 0} onPage={(next) => { setApplicationPage(next); reloadOwnerApplications(manageTarget.id, next); }} language={language}/></>}
+    {manageTarget && <div className="bop-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setManageTarget(null); }}><section className="bop-modal bop-manage-modal" role="dialog" aria-modal="true" aria-labelledby="bop-manage-title"><header className="bop-modal-head"><div><span className="bop-eyebrow">OWNER RECRUITMENT MANAGEMENT</span><h2 id="bop-manage-title">{manageTarget.title}</h2><p>{manageTarget.researchProjectTitle ? `Linked Project · ${manageTarget.researchProjectTitle}` : 'Standalone opportunity'}</p></div><button type="button" className="bop-icon-button" onClick={() => setManageTarget(null)}>×</button></header><div className="bop-modal-body"><div className="bop-owner-title"><span>{bn ? 'Recruitment status' : 'Recruitment status'}</span><Status value={manageTarget.status}/></div>{manageTarget.status === 'DRAFT' ? <p>{bn ? 'Draft edit করার জন্য Continue draft ব্যবহার করুন।' : 'Use Continue draft to edit this opportunity.'}</p> : <><PublishedRoleManager opportunity={manageTarget} language={language} onUpdated={refreshManagedOpportunity}/><div className="bop-section-head"><h3>{bn ? 'Applications' : 'Applications'}</h3><b>{ownerApplications?.totalElements ?? 0}</b></div>{loading ? <div className="bop-shimmer"/> : ownerApplications?.content?.length ? <div className="bop-application-list">{ownerApplications.content.map((application) => <article className="bop-application-card" key={application.id}><div className="bop-application-head"><div><b>{application.applicantDisplayName || application.applicantUsername}</b><small>{application.applicantDepartment || 'DIU'} · {application.applicantProgram || ''} · {application.opportunityRoleName}</small></div><Status value={application.status}/></div><p>{application.applicationStatement}</p>{application.decisionNote && <div className="bop-decision-note">{application.decisionNote}</div>}{['SUBMITTED', 'UNDER_REVIEW'].includes(application.status) && <div className="bop-application-actions"><Button small onClick={() => reviewApplication(application, 'UNDER_REVIEW')} disabled={busy}>{bn ? 'Under review' : 'Mark under review'}</Button><Button data-ico="x" small onClick={() => reviewApplication(application, 'REJECTED')} disabled={busy}>{bn ? 'Reject' : 'Reject'}</Button><Button data-ico="check" small variant="primary" onClick={() => reviewApplication(application, 'ACCEPTED')} disabled={busy}>{bn ? 'Accept' : 'Accept'}</Button></div>}</article>)}</div> : <div className="bop-empty-small">{bn ? 'এখনো কোনো application জমা হয়নি।' : 'No applications have been submitted yet.'}</div>}<Pagination page={ownerApplications?.page || 0} totalPages={ownerApplications?.totalPages || 0} onPage={(next) => { setApplicationPage(next); reloadOwnerApplications(manageTarget.id, next); }} language={language}/></>}
       <OpportunityInvitationManager opportunity={manageTarget} language={language}/>
-      <div className="bop-roadmap-note">{bn ? 'Linked Opportunity invitation গ্রহণ করলে role-এর opening reserve হয় এবং researcher Project Team-এর member হয়। Workspace থেকে পরে আরও collaborator যুক্ত করতে আলাদা Project Invitation ব্যবহার করুন।' : 'Accepting an invitation for a Project-linked Opportunity reserves the role and adds the researcher to the Project Team. Use a separate Project Invitation from the Workspace to add further collaborators later.'}</div></div><footer className="bop-modal-actions"><Button onClick={() => setManageTarget(null)}>{bn ? 'Close' : 'Close'}</Button>{(OWNER_TRANSITIONS[manageTarget.status] || []).map((status) => <Button key={status} variant={status === 'CANCELLED' ? 'secondary' : 'primary'} disabled={busy} onClick={() => changeOwnerStatus(manageTarget, status)}>{friendly(status)}</Button>)}</footer></section></div>}
+      <div className="bop-roadmap-note">{bn ? 'Linked Opportunity invitation গ্রহণ করলে role-এর opening reserve হয় এবং researcher Project Team-এর member হয়। Opportunity role পূরণ করছেন না—এমন non-recruitment collaborator-এর জন্যই শুধু direct Project invitation ব্যবহার করুন।' : 'Accepting an invitation for a Project-linked Opportunity reserves the role and adds the researcher to the Project Team. Use a direct Project invitation only for a non-recruitment collaborator who is not filling an Opportunity role.'}</div></div><footer className="bop-modal-actions"><Button onClick={() => setManageTarget(null)}>{bn ? 'Close' : 'Close'}</Button>{(OWNER_TRANSITIONS[manageTarget.status] || []).map((status) => <Button key={status} variant={status === 'CANCELLED' ? 'secondary' : 'primary'} disabled={busy} onClick={() => changeOwnerStatus(manageTarget, status)}>{friendly(status)}</Button>)}</footer></section></div>}
   </div>;
 }

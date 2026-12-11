@@ -37,9 +37,12 @@ test('Opportunity workflow API wrappers preserve route contracts, session cookie
     await researchGateApi.getMyApplications({ status: 'UNDER_REVIEW', page: 1, size: 20 });
     await researchGateApi.getReceivedOpportunityApplications({ status: 'SUBMITTED', page: 0, size: 20 });
     await researchGateApi.withdrawOpportunityApplication(applicationId);
+    const newRole = { id: null, roleName: 'Data Analyst', description: 'Analyze datasets', responsibilities: 'Prepare reports', openingsTotal: 2, displayOrder: 1, requirements: [] };
+    await researchGateApi.addPublishedOpportunityRole(opportunityId, newRole);
+    await researchGateApi.updatePublishedOpportunityRoleOpenings(opportunityId, 'role-1', 3);
 
     const calls = requests.filter(({ url }) => url.pathname.startsWith('/api/v1/') && url.pathname !== '/api/v1/auth/csrf');
-    assert.equal(calls.length, 16);
+    assert.equal(calls.length, 18);
     assert.equal(requests.filter(({ url }) => url.pathname === '/api/v1/auth/csrf').length, 1, 'shared CSRF token should be cached');
 
     assert.equal(calls[0].url.pathname, '/api/v1/opportunities/drafts');
@@ -62,6 +65,12 @@ test('Opportunity workflow API wrappers preserve route contracts, session cookie
     assert.equal(calls[14].url.pathname, '/api/v1/opportunity-applications/received/me');
     assert.equal(calls[14].url.searchParams.get('status'), 'SUBMITTED');
     assert.equal(calls[15].url.pathname, `/api/v1/opportunity-applications/${applicationId}/withdraw`);
+    assert.equal(calls[16].url.pathname, `/api/v1/opportunities/mine/${opportunityId}/roles`);
+    assert.equal(calls[16].init.method, 'POST');
+    assert.deepEqual(JSON.parse(calls[16].init.body), newRole);
+    assert.equal(calls[17].url.pathname, `/api/v1/opportunities/mine/${opportunityId}/roles/role-1/openings`);
+    assert.equal(calls[17].init.method, 'PATCH');
+    assert.deepEqual(JSON.parse(calls[17].init.body), { openingsTotal: 3 });
 
     for (const { init } of calls) {
       assert.equal(init.credentials, 'include', 'every request must include the session cookie');

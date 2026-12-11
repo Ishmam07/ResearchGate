@@ -6,8 +6,12 @@ import com.researchconnect.dto.OpportunityApplicationResponse;
 import com.researchconnect.dto.OpportunityApplicationStatusRequest;
 import com.researchconnect.entity.Affiliation;
 import com.researchconnect.entity.OpportunityApplication;
+import com.researchconnect.entity.OpportunityInvitation;
 import com.researchconnect.entity.OpportunityRole;
 import com.researchconnect.entity.ResearchOpportunity;
+import com.researchconnect.entity.ResearchProject;
+import com.researchconnect.entity.ResearchProjectMember;
+import com.researchconnect.entity.ResearchProjectInvitation;
 import com.researchconnect.entity.ResearcherProfile;
 import com.researchconnect.entity.User;
 import com.researchconnect.enums.AccountStatus;
@@ -18,6 +22,8 @@ import com.researchconnect.enums.OpportunityInvitationStatus;
 import com.researchconnect.enums.OpportunityConfidentialityLevel;
 import com.researchconnect.enums.OpportunityStatus;
 import com.researchconnect.enums.OpportunityVisibility;
+import com.researchconnect.enums.ResearchProjectInvitationStatus;
+import com.researchconnect.enums.ResearchProjectMembershipStatus;
 import com.researchconnect.enums.ResearchProjectStatus;
 import com.researchconnect.exceptions.ProfileFlowException;
 import com.researchconnect.repository.AffiliationRepository;
@@ -25,6 +31,9 @@ import com.researchconnect.repository.OpportunityApplicationRepository;
 import com.researchconnect.repository.OpportunityInvitationRepository;
 import com.researchconnect.repository.OpportunityRoleRepository;
 import com.researchconnect.repository.ResearchOpportunityRepository;
+import com.researchconnect.repository.ResearchProjectMemberRepository;
+import com.researchconnect.repository.ResearchProjectInvitationRepository;
+import com.researchconnect.repository.ResearchProjectRepository;
 import com.researchconnect.repository.ResearcherProfileRepository;
 import com.researchconnect.repository.UserRepository;
 import com.researchconnect.repository.UserRoleRepository;
@@ -67,6 +76,15 @@ public class OpportunityApplicationServiceImpl
 
     @Autowired
     private ResearchOpportunityRepository researchOpportunityRepository;
+
+    @Autowired
+    private ResearchProjectRepository researchProjectRepository;
+
+    @Autowired
+    private ResearchProjectMemberRepository researchProjectMemberRepository;
+
+    @Autowired
+    private ResearchProjectInvitationRepository researchProjectInvitationRepository;
 
     @Autowired
     private OpportunityRoleRepository opportunityRoleRepository;
@@ -162,11 +180,17 @@ public class OpportunityApplicationServiceImpl
 
         ensureRoleHasCapacity(role);
 
-        if (opportunityApplicationRepository
-                .existsByOpportunity_IdAndApplicant_Id(
-                        opportunityId,
-                        authenticatedApplicantId
-                )) {
+        if (opportunityApplicationRepository.existsByOpportunity_IdAndApplicant_IdAndStatusIn(
+                opportunityId,
+                authenticatedApplicantId,
+                List.of(
+                        OpportunityApplicationStatus.SUBMITTED,
+                        OpportunityApplicationStatus.UNDER_REVIEW,
+                        OpportunityApplicationStatus.ACCEPTED,
+                        OpportunityApplicationStatus.REJECTED,
+                        OpportunityApplicationStatus.WITHDRAWN
+                )
+        )) {
 
             throw conflict(
                     "You have already submitted an application for this opportunity."
@@ -482,15 +506,25 @@ public class OpportunityApplicationServiceImpl
                         .orElseThrow(this::applicationNotFound);
 
         UUID applicantId = preliminary.getApplicant().getId();
+        UUID preliminaryProjectId = preliminary.getOpportunity().getResearchProject() == null
+                ? null
+                : preliminary.getOpportunity().getResearchProject().getId();
+        ResearchProject lockedProject = null;
 
-        // Acceptance locks both account rows in a deterministic order,
-        // before affiliations, opportunity, role and application rows.
+        // Lock order: Users -> Project -> verified Affiliations -> Opportunity
+        // -> Role -> Application. All Project-linked acceptance paths use this.
         if (request.status() == OpportunityApplicationStatus.ACCEPTED) {
             lockActiveUsersInOrder(authenticatedCreatorId, applicantId);
-            // Roles may have changed after the original application was
-            // submitted. Re-check the applicant's researcher eligibility at
-            // the moment an opening is consumed.
             validateResearcherRole(applicantId);
+            if (preliminaryProjectId != null) {
+                lockedProject = researchProjectRepository.findOwnedByIdForUpdate(
+                        preliminaryProjectId, authenticatedCreatorId
+                ).orElseThrow(this::opportunityNotFound);
+                if (lockedProject.getStatus() != ResearchProjectStatus.DRAFT
+                        && lockedProject.getStatus() != ResearchProjectStatus.ACTIVE) {
+                    throw conflict("The linked Project is not accepting recruitment members.");
+                }
+            }
         }
 
         CreatorContext creatorContext =
@@ -509,6 +543,7 @@ public class OpportunityApplicationServiceImpl
                             applicantId,
                             preliminary.getApplicantAffiliation().getId()
                     );
+
         }
 
         ResearchOpportunity opportunity =
@@ -526,6 +561,14 @@ public class OpportunityApplicationServiceImpl
             throw new AccessDeniedException(
                     "The opportunity's original affiliation is no longer current."
             );
+        }
+
+        UUID lockedOpportunityProjectId = opportunity.getResearchProject() == null
+                ? null
+                : opportunity.getResearchProject().getId();
+        if (!java.util.Objects.equals(preliminaryProjectId, lockedOpportunityProjectId)
+                || (lockedProject != null && !lockedProject.getId().equals(lockedOpportunityProjectId))) {
+            throw conflict("The Opportunity's linked Project changed while the application was being accepted. Refresh and try again.");
         }
 
         OpportunityRole role =
@@ -563,6 +606,16 @@ public class OpportunityApplicationServiceImpl
 
         OpportunityApplicationStatus previousStatus = application.getStatus();
         validateReviewTransition(previousStatus, targetStatus);
+
+        ResearchProjectMember existingProjectMember = null;
+        if (targetStatus == OpportunityApplicationStatus.ACCEPTED && lockedProject != null) {
+            existingProjectMember = researchProjectMemberRepository
+                    .findCurrentMembershipForUpdate(lockedProject.getId(), applicantId)
+                    .orElse(null);
+            if (existingProjectMember != null && existingProjectMember.getOpportunityRole() != null) {
+                throw conflict("This researcher already has a recruitment role in the linked Project.");
+            }
+        }
 
         if (targetStatus == OpportunityApplicationStatus.ACCEPTED) {
 
@@ -624,6 +677,67 @@ public class OpportunityApplicationServiceImpl
                 saved.getStatus(), saved.getDecisionNote()
         );
         collaborationEmailNotificationService.queueApplicationStatusChanged(saved);
+
+        // If the owner sent a legacy direct Project invitation after the
+        // application was submitted, acceptance through the role-specific
+        // recruitment path supersedes that pending inbox action. Cancel it in
+        // this same Project-locked transaction so the researcher cannot accept
+        // a second, role-less membership invitation after joining by application.
+        if (targetStatus == OpportunityApplicationStatus.ACCEPTED && lockedProject != null) {
+            List<OpportunityInvitation> pendingRoleInvitations =
+                    opportunityInvitationRepository.findPendingByProjectAndInviteeForUpdate(
+                            lockedProject.getId(), applicantId);
+            for (OpportunityInvitation roleInvitation : pendingRoleInvitations) {
+                OpportunityInvitationStatus previousRoleInvitationStatus = roleInvitation.getStatus();
+                roleInvitation.setStatus(OpportunityInvitationStatus.CANCELLED);
+                roleInvitation.setRespondedAt(Instant.now());
+                OpportunityInvitation cancelledRoleInvitation =
+                        opportunityInvitationRepository.saveAndFlush(roleInvitation);
+                collaborationRequestAuditTrailService.recordOpportunityInvitationTransition(
+                        cancelledRoleInvitation, creatorContext.user(), previousRoleInvitationStatus,
+                        cancelledRoleInvitation.getStatus(),
+                        "Cancelled because another recruitment application for this Project was accepted.");
+                collaborationEmailNotificationService.queueInvitationCancelled(cancelledRoleInvitation);
+            }
+
+            List<ResearchProjectInvitation> pendingProjectInvitations =
+                    researchProjectInvitationRepository.findPendingByProjectAndInviteeForUpdate(
+                            lockedProject.getId(), applicantId);
+            for (ResearchProjectInvitation projectInvitation : pendingProjectInvitations) {
+                ResearchProjectInvitationStatus previousInvitationStatus = projectInvitation.getStatus();
+                projectInvitation.setStatus(ResearchProjectInvitationStatus.CANCELLED);
+                projectInvitation.setRespondedAt(Instant.now());
+                ResearchProjectInvitation cancelledProjectInvitation =
+                        researchProjectInvitationRepository.saveAndFlush(projectInvitation);
+                collaborationRequestAuditTrailService.recordProjectInvitationTransition(
+                        cancelledProjectInvitation, creatorContext.user(), previousInvitationStatus,
+                        cancelledProjectInvitation.getStatus(),
+                        "Cancelled because the linked Opportunity application was accepted.");
+                collaborationEmailNotificationService.queueProjectInvitationCancelled(
+                        cancelledProjectInvitation);
+            }
+        }
+
+        // An accepted application for a Project-linked Opportunity also grants
+        // Project membership in this transaction. DRAFT Projects grant preview
+        // membership only; workspace reads still require ACTIVE membership.
+        if (targetStatus == OpportunityApplicationStatus.ACCEPTED && lockedProject != null) {
+            ResearchProjectMember member = existingProjectMember;
+            if (member == null) {
+                member = new ResearchProjectMember();
+                member.setProject(lockedProject);
+                member.setMember(saved.getApplicant());
+                member.setMemberAffiliation(saved.getApplicantAffiliation());
+                member.setStatus(lockedProject.getStatus() == ResearchProjectStatus.DRAFT
+                        ? ResearchProjectMembershipStatus.WAITING_FOR_PUBLISH
+                        : ResearchProjectMembershipStatus.ACTIVE);
+                member.setJoinedAt(Instant.now());
+            }
+            member.setOpportunity(saved.getOpportunity());
+            member.setOpportunityRole(saved.getOpportunityRole());
+            member.setApplication(saved);
+            researchProjectMemberRepository.saveAndFlush(member);
+        }
 
         return toResponse(
                 saved,

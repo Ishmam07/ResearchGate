@@ -1,6 +1,7 @@
 package com.researchconnect.service.impl;
 
 import com.researchconnect.dto.ResearchProjectCreateRequest;
+import com.researchconnect.dto.ResearchProjectStatusUpdateRequest;
 import com.researchconnect.dto.ResearchProjectInvitationCreateRequest;
 import com.researchconnect.dto.ResearchProjectInvitationDecisionRequest;
 import com.researchconnect.dto.SendDirectMessageRequest;
@@ -17,6 +18,7 @@ import com.researchconnect.enums.AffiliationVerificationStatus;
 import com.researchconnect.enums.ProfileVisibility;
 import com.researchconnect.enums.ResearchProjectInvitationStatus;
 import com.researchconnect.enums.ResearchProjectStage;
+import com.researchconnect.enums.ResearchProjectStatus;
 import com.researchconnect.enums.VerificationClaimType;
 import com.researchconnect.enums.VerificationStatus;
 import com.researchconnect.repository.DirectMessageConversationRepository;
@@ -211,6 +213,8 @@ class ProjectDirectMessageServiceIntegrationTest {
         invitationService.decideInvitation(member.getId(), invitation.id(),
                 new com.researchconnect.dto.ResearchProjectInvitationDecisionRequest(
                         ResearchProjectInvitationStatus.ACCEPTED));
+        projectService.updateProjectStatus(owner.getId(), project.id(),
+                new ResearchProjectStatusUpdateRequest(ResearchProjectStatus.ACTIVE, project.version()));
 
         return new Fixture(admin, owner, member, ownerAffiliation, memberAffiliation, project.id());
     }

@@ -94,6 +94,19 @@ public interface ResearchProjectInvitationRepository
     @Query("""
             SELECT invitation FROM ResearchProjectInvitation invitation
             WHERE invitation.project.id = :projectId
+              AND invitation.invitee.id = :inviteeId
+              AND invitation.status = com.researchconnect.enums.ResearchProjectInvitationStatus.PENDING
+            ORDER BY invitation.id ASC
+            """)
+    List<ResearchProjectInvitation> findPendingByProjectAndInviteeForUpdate(
+            @Param("projectId") UUID projectId,
+            @Param("inviteeId") UUID inviteeId
+    );
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT invitation FROM ResearchProjectInvitation invitation
+            WHERE invitation.project.id = :projectId
               AND invitation.status = com.researchconnect.enums.ResearchProjectInvitationStatus.PENDING
             ORDER BY invitation.id ASC
             """)

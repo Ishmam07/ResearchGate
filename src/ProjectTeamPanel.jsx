@@ -181,7 +181,7 @@ export default function ProjectTeamPanel({ projectId, currentUsername, currentUs
   return (
     <section className="rgp-detail-section rgp-phase8-team" aria-labelledby="rgp-phase8-team-title">
       <div className="rgp-section-title rgp-phase8-section-title">
-        <div><h3 id="rgp-phase8-team-title">{bn ? 'Project team' : 'Project team'}</h3><small>{bn ? 'Explicit invitation ও acceptance-এর মাধ্যমে সদস্য যুক্ত হয়।' : 'Members join through an explicit invitation and acceptance workflow.'}</small></div>
+        <div><h3 id="rgp-phase8-team-title">{bn ? 'Project team' : 'Project team'}</h3><small>{bn ? 'Recruitment application, role invitation অথবা direct invitation accept করলে সদস্য যুক্ত হয়।' : 'Members join through an accepted recruitment application, role invitation, or direct Project invitation.'}</small></div>
         {team && <span className="rgp-recruitment-count">{members.length + 1}</span>}
       </div>
       {error && <div className="rgp-alert rgp-alert-error" role="alert">{error}<button type="button" onClick={() => loadTeam()}>{bn ? 'Retry' : 'Retry'}</button></div>}
@@ -198,9 +198,10 @@ export default function ProjectTeamPanel({ projectId, currentUsername, currentUs
               <article className="rgp-phase8-member-card" key={member.id}>
                 <span className="rgp-phase8-avatar">{initials(member.displayName || member.username)}</span>
                 <div className="rgp-phase8-member-copy"><b>{member.displayName || member.username}</b><small>@{member.username}{affiliationLabel(member) ? ` · ${affiliationLabel(member)}` : ''}</small></div>
-                <span className="rgp-phase8-role-pill">{bn ? 'Member' : 'Member'}</span>
+                <span className="rgp-phase8-role-pill">{member.recruitmentRoleName || (bn ? 'Member' : 'Member')}</span>
+                {member.status === 'WAITING_FOR_PUBLISH' && <span className="rgp-phase8-role-pill rgp-phase8-waiting-pill">{bn ? 'Publish অপেক্ষায়' : 'Waiting for publish'}</span>}
                 {isOwner && member.status === 'ACTIVE' && <button type="button" className="rgp-button rgp-button-secondary rgp-button-small" onClick={() => openMessageConversation(member.userId)} disabled={Boolean(busyId)}>{busyId === `message:${member.userId}` ? (bn ? 'খুলছে…' : 'Opening…') : (bn ? 'বার্তা' : 'Message')}</button>}
-                {isOwner && member.status === 'ACTIVE' && <button type="button" className="rgp-button rgp-button-quiet rgp-button-small rgp-phase8-danger-button" onClick={() => removeMember(member)} disabled={Boolean(busyId)}>{busyId === member.id ? (bn ? 'অপেক্ষা…' : 'Working…') : (bn ? 'Remove' : 'Remove')}</button>}
+                {isOwner && ['ACTIVE', 'WAITING_FOR_PUBLISH'].includes(member.status) && <button type="button" className="rgp-button rgp-button-quiet rgp-button-small rgp-phase8-danger-button" onClick={() => removeMember(member)} disabled={Boolean(busyId)}>{busyId === member.id ? (bn ? 'অপেক্ষা…' : 'Working…') : (bn ? 'Remove' : 'Remove')}</button>}
               </article>
             ))}
           </div>

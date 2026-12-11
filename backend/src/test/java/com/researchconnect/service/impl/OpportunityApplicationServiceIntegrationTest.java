@@ -3,9 +3,12 @@ package com.researchconnect.service.impl;
 import com.researchconnect.dto.OpportunityApplicationRequest;
 import com.researchconnect.dto.OpportunityApplicationResponse;
 import com.researchconnect.dto.OpportunityApplicationStatusRequest;
+import com.researchconnect.dto.ResearchProjectStatusUpdateRequest;
+import com.researchconnect.dto.ResearchProjectInvitationCreateRequest;
 import com.researchconnect.entity.Affiliation;
 import com.researchconnect.entity.OpportunityRole;
 import com.researchconnect.entity.ResearchOpportunity;
+import com.researchconnect.entity.ResearchProject;
 import com.researchconnect.entity.ResearcherProfile;
 import com.researchconnect.entity.Role;
 import com.researchconnect.entity.User;
@@ -23,13 +26,21 @@ import com.researchconnect.enums.OpportunityProjectStage;
 import com.researchconnect.enums.OpportunityStatus;
 import com.researchconnect.enums.OpportunityVisibility;
 import com.researchconnect.enums.ProfileVisibility;
+import com.researchconnect.enums.ResearchProjectInvitationStatus;
+import com.researchconnect.enums.ResearchProjectMembershipStatus;
+import com.researchconnect.enums.ResearchProjectStage;
+import com.researchconnect.enums.ResearchProjectStatus;
 import com.researchconnect.enums.VerificationClaimType;
 import com.researchconnect.enums.VerificationStatus;
 import com.researchconnect.repository.CollaborationEmailOutboxRepository;
 import com.researchconnect.repository.OpportunityApplicationRepository;
 import com.researchconnect.repository.OpportunityRoleRepository;
 import com.researchconnect.repository.ResearchOpportunityRepository;
+import com.researchconnect.repository.ResearchProjectMemberRepository;
+import com.researchconnect.repository.ResearchProjectInvitationRepository;
 import com.researchconnect.service.OpportunityApplicationService;
+import com.researchconnect.service.ResearchProjectService;
+import com.researchconnect.service.ResearchProjectInvitationService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,6 +61,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -82,6 +94,18 @@ class OpportunityApplicationServiceIntegrationTest {
 
     @Autowired
     private ResearchOpportunityRepository opportunityRepository;
+
+    @Autowired
+    private ResearchProjectMemberRepository projectMemberRepository;
+
+    @Autowired
+    private ResearchProjectInvitationRepository projectInvitationRepository;
+
+    @Autowired
+    private ResearchProjectService projectService;
+
+    @Autowired
+    private ResearchProjectInvitationService projectInvitationService;
 
     @BeforeEach
     void verifyTestDatabase() {
@@ -326,6 +350,125 @@ class OpportunityApplicationServiceIntegrationTest {
         assertEquals("SUBMITTED", auditRows.get(1).get("from_status"));
         assertEquals("WITHDRAWN", auditRows.get(1).get("to_status"));
         assertEquals(fixture.applicant().getId(), auditRows.get(1).get("actor_user_id"));
+    }
+
+    @Test
+    void acceptingApplicationForLinkedDraftProjectCreatesPreviewMembershipUntilProjectActivation() {
+        Fixture fixture = createFixture(2);
+
+        ResearchProject project = new ResearchProject();
+        project.setOwner(fixture.creator());
+        project.setOwnerAffiliation(fixture.creatorAffiliation());
+        project.setTitle("Application Recruitment Project");
+        project.setResearchGoal("Validate accepted applications become Project collaborators.");
+        project.setResearchArea("Speech Recognition");
+        project.setProjectStage(ResearchProjectStage.PLANNING);
+        project.setStatus(ResearchProjectStatus.DRAFT);
+        entityManager.persist(project);
+        fixture.opportunity().setResearchProject(project);
+        entityManager.flush();
+
+        OpportunityApplicationResponse submitted = applicationService.applyToOpportunity(
+                fixture.applicant().getId(), fixture.opportunity().getId(),
+                applicationRequest(fixture.applicantAffiliation(), fixture.role())
+        );
+        ResearcherProfile applicantProfile = entityManager.find(
+                ResearcherProfile.class, fixture.applicant().getId());
+        applicantProfile.setProfileVisibility(ProfileVisibility.CAMPUS);
+        entityManager.flush();
+        var pendingDirectInvitation = projectInvitationService.createInvitation(
+                fixture.creator().getId(), project.getId(),
+                new ResearchProjectInvitationCreateRequest(fixture.applicant().getId(),
+                        "Legacy direct invite created after application submission."));
+        OpportunityApplicationResponse accepted = applicationService.updateApplicationStatus(
+                fixture.creator().getId(), fixture.opportunity().getId(), submitted.id(),
+                new OpportunityApplicationStatusRequest(OpportunityApplicationStatus.ACCEPTED, "Selected."));
+
+        assertEquals(OpportunityApplicationStatus.ACCEPTED, accepted.status());
+        assertEquals(ResearchProjectInvitationStatus.CANCELLED,
+                projectInvitationRepository.findById(pendingDirectInvitation.id()).orElseThrow().getStatus());
+        List<Map<String, Object>> directInvitationAudit = loadAuditRows(
+                "research_project_invitation_id", pendingDirectInvitation.id());
+        assertEquals("CANCELLED", directInvitationAudit.get(directInvitationAudit.size() - 1).get("to_status"));
+        assertEquals(1, projectMemberRepository.countByProject_IdAndMember_IdAndStatus(
+                project.getId(), fixture.applicant().getId(), ResearchProjectMembershipStatus.WAITING_FOR_PUBLISH));
+        assertEquals(0, projectMemberRepository.countByProject_IdAndMember_IdAndStatus(
+                project.getId(), fixture.applicant().getId(), ResearchProjectMembershipStatus.ACTIVE));
+        var previewMembership = projectMemberRepository.findCurrentMembershipForUpdate(
+                project.getId(), fixture.applicant().getId()).orElseThrow();
+        assertEquals(fixture.role().getId(), previewMembership.getOpportunityRole().getId());
+        assertEquals(submitted.id(), previewMembership.getApplication().getId());
+
+        var sharedProjects = projectService.listSharedProjects(
+                fixture.applicant().getId(), null, null, 0, 20);
+        assertEquals(1, sharedProjects.totalElements());
+        assertEquals(ResearchProjectMembershipStatus.WAITING_FOR_PUBLISH,
+                sharedProjects.content().get(0).membershipStatus());
+        assertThrows(ResponseStatusException.class, () ->
+                projectService.getMyProject(fixture.applicant().getId(), project.getId()));
+
+        var ownerProject = projectService.getMyProject(fixture.creator().getId(), project.getId());
+        projectService.updateProjectStatus(fixture.creator().getId(), project.getId(),
+                new ResearchProjectStatusUpdateRequest(ResearchProjectStatus.ACTIVE, ownerProject.version()));
+
+        assertEquals(1, projectMemberRepository.countByProject_IdAndMember_IdAndStatus(
+                project.getId(), fixture.applicant().getId(), ResearchProjectMembershipStatus.ACTIVE));
+        assertEquals(project.getId(), projectService.getMyProject(
+                fixture.applicant().getId(), project.getId()).id());
+    }
+
+    @Test
+    void removingAcceptedApplicationMemberReleasesCapacityAndAllowsReapplication() {
+        Fixture fixture = createFixture(1);
+
+        ResearchProject project = new ResearchProject();
+        project.setOwner(fixture.creator());
+        project.setOwnerAffiliation(fixture.creatorAffiliation());
+        project.setTitle("Reapplication Lifecycle Project");
+        project.setResearchGoal("Verify removing an accepted collaborator restores the role opening.");
+        project.setResearchArea("Speech Recognition");
+        project.setProjectStage(ResearchProjectStage.PLANNING);
+        project.setStatus(ResearchProjectStatus.ACTIVE);
+        project.setActivatedAt(Instant.now());
+        entityManager.persist(project);
+        fixture.opportunity().setResearchProject(project);
+        entityManager.flush();
+
+        OpportunityApplicationResponse firstApplication = applicationService.applyToOpportunity(
+                fixture.applicant().getId(), fixture.opportunity().getId(),
+                applicationRequest(fixture.applicantAffiliation(), fixture.role())
+        );
+        applicationService.updateApplicationStatus(
+                fixture.creator().getId(), fixture.opportunity().getId(), firstApplication.id(),
+                new OpportunityApplicationStatusRequest(OpportunityApplicationStatus.ACCEPTED, "Selected."));
+
+        var acceptedMember = projectMemberRepository.findCurrentMembershipForUpdate(
+                project.getId(), fixture.applicant().getId()).orElseThrow();
+        assertEquals(1, roleRepository.findById(fixture.role().getId()).orElseThrow().getFilledOpenings());
+        assertEquals(OpportunityStatus.FILLED, opportunityRepository.findById(fixture.opportunity().getId())
+                .orElseThrow().getStatus());
+
+        projectInvitationService.removeMember(
+                fixture.creator().getId(), project.getId(), acceptedMember.getId());
+
+        assertEquals(OpportunityApplicationStatus.REMOVED, applicationRepository.findById(firstApplication.id())
+                .orElseThrow().getStatus());
+        assertEquals(0, roleRepository.findById(fixture.role().getId()).orElseThrow().getFilledOpenings());
+        assertEquals(OpportunityStatus.OPEN, opportunityRepository.findById(fixture.opportunity().getId())
+                .orElseThrow().getStatus());
+        assertEquals(ResearchProjectMembershipStatus.REMOVED, projectMemberRepository
+                .findById(acceptedMember.getId()).orElseThrow().getStatus());
+        List<Map<String, Object>> removalAudit = loadAuditRows(
+                "opportunity_application_id", firstApplication.id());
+        assertEquals(List.of("SUBMITTED", "ACCEPTED", "REMOVED"), removalAudit.stream()
+                .map(row -> (String) row.get("to_status")).toList());
+
+        OpportunityApplicationResponse secondApplication = applicationService.applyToOpportunity(
+                fixture.applicant().getId(), fixture.opportunity().getId(),
+                applicationRequest(fixture.applicantAffiliation(), fixture.role())
+        );
+        assertNotEquals(firstApplication.id(), secondApplication.id());
+        assertEquals(OpportunityApplicationStatus.SUBMITTED, secondApplication.status());
     }
 
     @Test

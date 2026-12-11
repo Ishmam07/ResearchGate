@@ -594,6 +594,8 @@ class ResearchProjectCollaborationServiceIntegrationTest {
                 new ResearchProjectInvitationCreateRequest(member.getId(), "Join the project team."));
         invitationService.decideInvitation(member.getId(), invitation.id(),
                 new ResearchProjectInvitationDecisionRequest(ResearchProjectInvitationStatus.ACCEPTED));
+        projectService.updateProjectStatus(owner.getId(), project.id(),
+                new ResearchProjectStatusUpdateRequest(ResearchProjectStatus.ACTIVE, project.version()));
         return new Fixture(owner, member, ownerAffiliation, project.id());
     }
 

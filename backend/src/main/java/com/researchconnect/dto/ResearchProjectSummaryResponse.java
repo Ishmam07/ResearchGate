@@ -3,6 +3,7 @@ package com.researchconnect.dto;
 
 import com.researchconnect.enums.ResearchProjectStage;
 import com.researchconnect.enums.ResearchProjectStatus;
+import com.researchconnect.enums.ResearchProjectMembershipStatus;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -32,7 +33,9 @@ public record ResearchProjectSummaryResponse(
 
         Instant createdAt,
 
-        Instant updatedAt
+        Instant updatedAt,
+
+        ResearchProjectMembershipStatus membershipStatus
 
 ) {
 }

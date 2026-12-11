@@ -90,6 +90,7 @@ class ResearchProjectInvitationServiceIntegrationTest {
     @Test
     void ownerCanInviteAndAcceptedInvitationCreatesMemberWithReadOnlyProjectAccess() {
         Fixture fixture = createFixture(ProfileVisibility.CAMPUS);
+        activateProject(fixture);
 
         ResearchProjectInvitationResponse sent = invitationService.createInvitation(
                 fixture.owner().getId(), fixture.projectId(),
@@ -139,6 +140,32 @@ class ResearchProjectInvitationServiceIntegrationTest {
                         LocalDate.of(2027, 1, 1), LocalDate.of(2027, 12, 31), sharedProject.version()
                 )
         ));
+    }
+
+    @Test
+    void acceptedDirectInvitationToDraftProjectAppearsAsPreviewUntilActivation() {
+        Fixture fixture = createFixture(ProfileVisibility.CAMPUS);
+        ResearchProjectInvitationResponse sent = invitationService.createInvitation(
+                fixture.owner().getId(), fixture.projectId(),
+                new ResearchProjectInvitationCreateRequest(fixture.invitee().getId(), null));
+
+        ResearchProjectInvitationResponse accepted = invitationService.decideInvitation(
+                fixture.invitee().getId(), sent.id(),
+                new ResearchProjectInvitationDecisionRequest(ResearchProjectInvitationStatus.ACCEPTED));
+
+        assertEquals(ResearchProjectInvitationStatus.ACCEPTED, accepted.status());
+        assertEquals(1, memberRepository.countByProject_IdAndMember_IdAndStatus(
+                fixture.projectId(), fixture.invitee().getId(), ResearchProjectMembershipStatus.WAITING_FOR_PUBLISH));
+        assertEquals(1, projectService.listSharedProjects(
+                fixture.invitee().getId(), null, null, 0, 20).totalElements());
+        assertThrows(ResponseStatusException.class, () ->
+                projectService.getMyProject(fixture.invitee().getId(), fixture.projectId()));
+
+        activateProject(fixture);
+        assertTrue(memberRepository.existsByProject_IdAndMember_IdAndStatus(
+                fixture.projectId(), fixture.invitee().getId(), ResearchProjectMembershipStatus.ACTIVE));
+        assertEquals(fixture.projectId(), projectService.getMyProject(
+                fixture.invitee().getId(), fixture.projectId()).id());
     }
 
     @Test
@@ -369,6 +396,7 @@ class ResearchProjectInvitationServiceIntegrationTest {
     @Test
     void removingMemberRevokesSharedProjectReadAccessAndKeepsHistory() {
         Fixture fixture = createFixture(ProfileVisibility.PUBLIC);
+        activateProject(fixture);
         ResearchProjectInvitationResponse sent = invitationService.createInvitation(
                 fixture.owner().getId(), fixture.projectId(),
                 new ResearchProjectInvitationCreateRequest(fixture.invitee().getId(), null)
@@ -388,6 +416,9 @@ class ResearchProjectInvitationServiceIntegrationTest {
         assertEquals(1, memberRepository.countByProject_IdAndMember_IdAndStatus(
                 fixture.projectId(), fixture.invitee().getId(), ResearchProjectMembershipStatus.REMOVED
         ));
+        List<Map<String, Object>> removalAudit = loadAuditRows(
+                "research_project_invitation_id", sent.id());
+        assertEquals("REMOVED", removalAudit.get(removalAudit.size() - 1).get("to_status"));
     }
 
     @Test
@@ -564,6 +595,15 @@ class ResearchProjectInvitationServiceIntegrationTest {
                         + "ORDER BY occurred_at ASC, id ASC",
                 requestId
         );
+    }
+
+    private void activateProject(Fixture fixture) {
+        ResearchProjectResponse ownerProject = projectService.getMyProject(
+                fixture.owner().getId(), fixture.projectId());
+        if (ownerProject.status() == ResearchProjectStatus.DRAFT) {
+            projectService.updateProjectStatus(fixture.owner().getId(), fixture.projectId(),
+                    new ResearchProjectStatusUpdateRequest(ResearchProjectStatus.ACTIVE, ownerProject.version()));
+        }
     }
 
     private Fixture createFixture(ProfileVisibility inviteeVisibility) {

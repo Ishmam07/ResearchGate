@@ -7,12 +7,19 @@ import com.researchconnect.dto.ResearchProjectInvitationResponse;
 import com.researchconnect.dto.ResearchProjectMemberResponse;
 import com.researchconnect.dto.ResearchProjectTeamResponse;
 import com.researchconnect.entity.Affiliation;
+import com.researchconnect.entity.OpportunityApplication;
+import com.researchconnect.entity.OpportunityInvitation;
+import com.researchconnect.entity.OpportunityRole;
+import com.researchconnect.entity.ResearchOpportunity;
 import com.researchconnect.entity.ResearchProject;
 import com.researchconnect.entity.ResearchProjectInvitation;
 import com.researchconnect.entity.ResearchProjectMember;
 import com.researchconnect.entity.ResearcherProfile;
 import com.researchconnect.entity.User;
 import com.researchconnect.enums.AccountStatus;
+import com.researchconnect.enums.OpportunityApplicationStatus;
+import com.researchconnect.enums.OpportunityInvitationStatus;
+import com.researchconnect.enums.OpportunityStatus;
 import com.researchconnect.enums.AffiliationType;
 import com.researchconnect.enums.AffiliationVerificationStatus;
 import com.researchconnect.enums.ProfileVisibility;
@@ -20,6 +27,10 @@ import com.researchconnect.enums.ResearchProjectInvitationStatus;
 import com.researchconnect.enums.ResearchProjectMembershipStatus;
 import com.researchconnect.enums.ResearchProjectStatus;
 import com.researchconnect.repository.AffiliationRepository;
+import com.researchconnect.repository.OpportunityApplicationRepository;
+import com.researchconnect.repository.OpportunityInvitationRepository;
+import com.researchconnect.repository.OpportunityRoleRepository;
+import com.researchconnect.repository.ResearchOpportunityRepository;
 import com.researchconnect.repository.ResearcherProfileRepository;
 import com.researchconnect.repository.ResearchProjectInvitationRepository;
 import com.researchconnect.repository.ResearchProjectMemberRepository;
@@ -58,6 +69,10 @@ public class ResearchProjectInvitationServiceImpl implements ResearchProjectInvi
     private final AffiliationRepository affiliationRepository;
     private final ResearcherProfileRepository profileRepository;
     private final ResearchProjectRepository projectRepository;
+    private final ResearchOpportunityRepository opportunityRepository;
+    private final OpportunityRoleRepository opportunityRoleRepository;
+    private final OpportunityApplicationRepository applicationRepository;
+    private final OpportunityInvitationRepository opportunityInvitationRepository;
     private final ResearchProjectInvitationRepository invitationRepository;
     private final ResearchProjectMemberRepository memberRepository;
     private final CollaborationEmailNotificationService emailNotificationService;
@@ -71,6 +86,10 @@ public class ResearchProjectInvitationServiceImpl implements ResearchProjectInvi
             AffiliationRepository affiliationRepository,
             ResearcherProfileRepository profileRepository,
             ResearchProjectRepository projectRepository,
+            ResearchOpportunityRepository opportunityRepository,
+            OpportunityRoleRepository opportunityRoleRepository,
+            OpportunityApplicationRepository applicationRepository,
+            OpportunityInvitationRepository opportunityInvitationRepository,
             ResearchProjectInvitationRepository invitationRepository,
             ResearchProjectMemberRepository memberRepository,
             CollaborationEmailNotificationService emailNotificationService,
@@ -83,6 +102,10 @@ public class ResearchProjectInvitationServiceImpl implements ResearchProjectInvi
         this.affiliationRepository = affiliationRepository;
         this.profileRepository = profileRepository;
         this.projectRepository = projectRepository;
+        this.opportunityRepository = opportunityRepository;
+        this.opportunityRoleRepository = opportunityRoleRepository;
+        this.applicationRepository = applicationRepository;
+        this.opportunityInvitationRepository = opportunityInvitationRepository;
         this.invitationRepository = invitationRepository;
         this.memberRepository = memberRepository;
         this.emailNotificationService = emailNotificationService;
@@ -115,13 +138,19 @@ public class ResearchProjectInvitationServiceImpl implements ResearchProjectInvi
         requireDiscoverableProfile(ownerId, inviteeId);
         Affiliation inviteeAffiliation = requireEligibleAffiliationForUpdate(inviteeId, null);
 
-        if (memberRepository.existsByProject_IdAndMember_IdAndStatus(
-                projectId, inviteeId, ResearchProjectMembershipStatus.ACTIVE)) {
-            throw conflict("This researcher is already an active Project member.");
+        if (memberRepository.existsByProject_IdAndMember_IdAndStatusIn(
+                projectId, inviteeId,
+                List.of(ResearchProjectMembershipStatus.ACTIVE,
+                        ResearchProjectMembershipStatus.WAITING_FOR_PUBLISH))) {
+            throw conflict("This researcher already has a current Project membership.");
         }
         if (invitationRepository.existsByProject_IdAndInvitee_IdAndStatus(
                 projectId, inviteeId, ResearchProjectInvitationStatus.PENDING)) {
             throw conflict("A pending invitation already exists for this researcher.");
+        }
+        if (!opportunityInvitationRepository.findPendingByProjectAndInviteeForUpdate(
+                projectId, inviteeId).isEmpty()) {
+            throw conflict("A role-specific Opportunity invitation is already pending. Accept or decline that invitation instead of creating a separate Project invitation.");
         }
 
         ResearchProjectInvitation invitation = new ResearchProjectInvitation();
@@ -243,8 +272,10 @@ public class ResearchProjectInvitationServiceImpl implements ResearchProjectInvi
             if (!verifiedAffiliation.getId().equals(invitation.getInviteeAffiliation().getId())) {
                 throw new AccessDeniedException("The invited DIU affiliation is no longer current and verified.");
             }
-            if (memberRepository.existsByProject_IdAndMember_IdAndStatus(
-                    project.getId(), inviteeId, ResearchProjectMembershipStatus.ACTIVE)) {
+            if (memberRepository.existsByProject_IdAndMember_IdAndStatusIn(
+                    project.getId(), inviteeId,
+                    List.of(ResearchProjectMembershipStatus.ACTIVE,
+                            ResearchProjectMembershipStatus.WAITING_FOR_PUBLISH))) {
                 throw conflict("This researcher is already an active Project member.");
             }
 
@@ -253,7 +284,9 @@ public class ResearchProjectInvitationServiceImpl implements ResearchProjectInvi
             member.setMember(invitation.getInvitee());
             member.setMemberAffiliation(verifiedAffiliation);
             member.setInvitation(invitation);
-            member.setStatus(ResearchProjectMembershipStatus.ACTIVE);
+            member.setStatus(project.getStatus() == ResearchProjectStatus.DRAFT
+                    ? ResearchProjectMembershipStatus.WAITING_FOR_PUBLISH
+                    : ResearchProjectMembershipStatus.ACTIVE);
             member.setJoinedAt(clock.instant());
             memberRepository.saveAndFlush(member);
         }
@@ -301,7 +334,7 @@ public class ResearchProjectInvitationServiceImpl implements ResearchProjectInvi
         requireActiveResearcherForRead(userId);
         ResearchProject project = projectRepository.findReadableById(projectId, userId)
                 .orElseThrow(this::projectNotFound);
-        List<ResearchProjectMember> members = memberRepository.findActiveMembersByProjectId(projectId);
+        List<ResearchProjectMember> members = memberRepository.findCurrentMembersByProjectId(projectId);
         List<UUID> users = new ArrayList<>();
         users.add(project.getOwner().getId());
         members.forEach(member -> users.add(member.getMember().getId()));
@@ -320,20 +353,136 @@ public class ResearchProjectInvitationServiceImpl implements ResearchProjectInvi
     @Transactional
     public ResearchProjectMemberResponse removeMember(UUID ownerId, UUID projectId, UUID memberId) {
         requireActiveResearcherForUpdate(ownerId);
+
+        // The Project row serializes recruitment acceptance against removal.
+        // Read the member's source IDs only after acquiring this lock, then
+        // follow the acceptance lock order: Project -> Opportunity -> Role ->
+        // originating request -> membership.
         ResearchProject project = projectRepository.findOwnedByIdForUpdate(projectId, ownerId)
                 .orElseThrow(this::projectNotFound);
-        ResearchProjectMember member = memberRepository.findActiveMemberForUpdate(memberId, projectId)
+        ResearchProjectMember preliminaryMember = memberRepository
+                .findByIdAndProject_IdAndStatusIn(
+                        memberId, projectId,
+                        List.of(ResearchProjectMembershipStatus.ACTIVE,
+                                ResearchProjectMembershipStatus.WAITING_FOR_PUBLISH))
+                .orElseThrow(this::memberNotFound);
+        if (preliminaryMember.getMember().getId().equals(ownerId)) {
+            throw conflict("The Project owner is not managed as a team member.");
+        }
+
+        ResearchOpportunity lockedOpportunity = null;
+        OpportunityRole lockedRole = null;
+        if (preliminaryMember.getOpportunity() != null) {
+            lockedOpportunity = opportunityRepository.findByIdForUpdate(
+                    preliminaryMember.getOpportunity().getId())
+                    .orElseThrow(this::projectNotFound);
+            if (preliminaryMember.getOpportunityRole() != null) {
+                lockedRole = opportunityRoleRepository.findOwnedByIdForUpdate(
+                        preliminaryMember.getOpportunityRole().getId(), lockedOpportunity.getId())
+                        .orElseThrow(this::memberNotFound);
+            }
+        }
+
+        OpportunityApplication lockedApplication = null;
+        if (preliminaryMember.getApplication() != null) {
+            lockedApplication = applicationRepository.findByIdForUpdate(
+                    preliminaryMember.getApplication().getId())
+                    .orElseThrow(this::memberNotFound);
+        }
+
+        OpportunityInvitation lockedOpportunityInvitation = null;
+        if (preliminaryMember.getOpportunityInvitation() != null) {
+            lockedOpportunityInvitation = opportunityInvitationRepository.findByIdAndOwnerForUpdate(
+                    preliminaryMember.getOpportunityInvitation().getId(),
+                    preliminaryMember.getOpportunity().getId(), ownerId)
+                    .orElseThrow(this::memberNotFound);
+        }
+
+        ResearchProjectInvitation lockedProjectInvitation = null;
+        if (preliminaryMember.getInvitation() != null) {
+            lockedProjectInvitation = invitationRepository.findByIdAndOwnerForUpdate(
+                    preliminaryMember.getInvitation().getId(), projectId, ownerId)
+                    .orElseThrow(this::memberNotFound);
+        }
+
+        ResearchProjectMember member = memberRepository.findCurrentMemberForUpdate(memberId, projectId)
                 .orElseThrow(this::memberNotFound);
         if (member.getMember().getId().equals(ownerId)) {
             throw conflict("The Project owner is not managed as a team member.");
         }
+
+        Instant removedAt = clock.instant();
+        boolean recruitmentCapacityReleased = false;
+
+        if (lockedApplication != null
+                && lockedApplication.getStatus() == OpportunityApplicationStatus.ACCEPTED) {
+            OpportunityApplicationStatus previous = lockedApplication.getStatus();
+            lockedApplication.setStatus(OpportunityApplicationStatus.REMOVED);
+            lockedApplication.setReviewedAt(removedAt);
+            lockedApplication.setReviewedBy(project.getOwner());
+            lockedApplication.setDecisionNote("Removed from the Project by the owner.");
+            OpportunityApplication savedApplication = applicationRepository.saveAndFlush(lockedApplication);
+            collaborationRequestAuditTrailService.recordApplicationTransition(
+                    savedApplication, project.getOwner(), previous, savedApplication.getStatus(),
+                    savedApplication.getDecisionNote());
+            emailNotificationService.queueApplicationStatusChanged(savedApplication);
+            recruitmentCapacityReleased = true;
+        }
+
+        if (lockedOpportunityInvitation != null
+                && lockedOpportunityInvitation.getStatus() == OpportunityInvitationStatus.ACCEPTED) {
+            OpportunityInvitationStatus previous = lockedOpportunityInvitation.getStatus();
+            lockedOpportunityInvitation.setStatus(OpportunityInvitationStatus.REMOVED);
+            lockedOpportunityInvitation.setRespondedAt(removedAt);
+            OpportunityInvitation savedOpportunityInvitation = opportunityInvitationRepository
+                    .saveAndFlush(lockedOpportunityInvitation);
+            collaborationRequestAuditTrailService.recordOpportunityInvitationTransition(
+                    savedOpportunityInvitation, project.getOwner(), previous,
+                    savedOpportunityInvitation.getStatus(), "Collaborator removed from the Project.");
+            recruitmentCapacityReleased = true;
+        }
+
+        if (lockedProjectInvitation != null
+                && lockedProjectInvitation.getStatus() == ResearchProjectInvitationStatus.ACCEPTED) {
+            ResearchProjectInvitationStatus previous = lockedProjectInvitation.getStatus();
+            lockedProjectInvitation.setStatus(ResearchProjectInvitationStatus.REMOVED);
+            lockedProjectInvitation.setRespondedAt(removedAt);
+            ResearchProjectInvitation savedProjectInvitation = invitationRepository
+                    .saveAndFlush(lockedProjectInvitation);
+            collaborationRequestAuditTrailService.recordProjectInvitationTransition(
+                    savedProjectInvitation, project.getOwner(), previous,
+                    savedProjectInvitation.getStatus(), "Collaborator removed from the Project.");
+        }
+
+        if (member.getOpportunityRole() != null) {
+            if (!recruitmentCapacityReleased || lockedRole == null || lockedOpportunity == null
+                    || lockedRole.getFilledOpenings() < 1) {
+                throw new IllegalStateException("The accepted recruitment role capacity is inconsistent with Project membership.");
+            }
+            lockedRole.setFilledOpenings(lockedRole.getFilledOpenings() - 1);
+            opportunityRoleRepository.saveAndFlush(lockedRole);
+
+            // A FILLED campaign becomes OPEN again only when its deadline is
+            // still in the future. DRAFT and PAUSED campaigns keep their state.
+            if (lockedOpportunity.getStatus() == OpportunityStatus.FILLED
+                    && lockedOpportunity.getApplicationDeadlineAt() != null
+                    && lockedOpportunity.getApplicationDeadlineAt().isAfter(removedAt)) {
+                boolean hasCapacity = opportunityRoleRepository
+                        .findAllByOpportunity_IdOrderByDisplayOrderAscIdAsc(lockedOpportunity.getId())
+                        .stream()
+                        .anyMatch(role -> role.getFilledOpenings() < role.getOpeningsTotal());
+                if (hasCapacity) {
+                    lockedOpportunity.setStatus(OpportunityStatus.OPEN);
+                    opportunityRepository.saveAndFlush(lockedOpportunity);
+                }
+            }
+        }
+
         member.setStatus(ResearchProjectMembershipStatus.REMOVED);
-        member.setRemovedAt(clock.instant());
+        member.setRemovedAt(removedAt);
         ResearchProjectMember saved = memberRepository.saveAndFlush(member);
 
         // Reassign open work to the Owner before access is revoked completely.
-        // The collaboration service writes immutable reassignment events and queues
-        // notifications for the former assignee in this same transaction.
         projectCollaborationService.handleMemberRemoved(
                 ownerId, projectId, saved.getMember().getId()
         );
@@ -474,7 +623,8 @@ public class ResearchProjectInvitationServiceImpl implements ResearchProjectInvi
                 member.getId(), member.getProject().getId(), member.getMember().getId(),
                 member.getMember().getUsername(), displayName(profiles, member.getMember().getId()),
                 affiliation.getAffiliationType(), affiliation.getDepartmentName(), affiliation.getProgramName(),
-                member.getStatus(), member.getJoinedAt(), member.getRemovedAt(), member.getVersion());
+                member.getStatus(), member.getJoinedAt(), member.getRemovedAt(), member.getVersion(),
+                member.getOpportunityRole() == null ? null : member.getOpportunityRole().getRoleName());
     }
 
     private Map<UUID, ResearcherProfile> profileMap(List<UUID> userIds) {

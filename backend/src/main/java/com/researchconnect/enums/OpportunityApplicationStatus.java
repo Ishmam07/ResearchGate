@@ -6,5 +6,6 @@ public enum OpportunityApplicationStatus {
     UNDER_REVIEW,
     ACCEPTED,
     REJECTED,
-    WITHDRAWN
+    WITHDRAWN,
+    REMOVED
 }

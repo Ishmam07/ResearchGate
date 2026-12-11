@@ -155,7 +155,10 @@ public interface ResearchProjectRepository
                         SELECT member.id FROM ResearchProjectMember member
                         WHERE member.project = project
                           AND member.member.id = :memberId
-                          AND member.status = com.researchconnect.enums.ResearchProjectMembershipStatus.ACTIVE
+                          AND member.status IN (
+                              com.researchconnect.enums.ResearchProjectMembershipStatus.ACTIVE,
+                              com.researchconnect.enums.ResearchProjectMembershipStatus.WAITING_FOR_PUBLISH
+                          )
                           AND member.member.accountStatus = com.researchconnect.enums.AccountStatus.ACTIVE
                     )
                       AND (:status IS NULL OR project.status = :status)
@@ -168,7 +171,10 @@ public interface ResearchProjectRepository
                         SELECT member.id FROM ResearchProjectMember member
                         WHERE member.project = project
                           AND member.member.id = :memberId
-                          AND member.status = com.researchconnect.enums.ResearchProjectMembershipStatus.ACTIVE
+                          AND member.status IN (
+                              com.researchconnect.enums.ResearchProjectMembershipStatus.ACTIVE,
+                              com.researchconnect.enums.ResearchProjectMembershipStatus.WAITING_FOR_PUBLISH
+                          )
                           AND member.member.accountStatus = com.researchconnect.enums.AccountStatus.ACTIVE
                     )
                       AND (:status IS NULL OR project.status = :status)
