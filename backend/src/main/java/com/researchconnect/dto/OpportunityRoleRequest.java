@@ -8,8 +8,11 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.util.List;
+import java.util.UUID;
 
 public record OpportunityRoleRequest(
+
+        UUID id,
 
         @NotBlank
         @Size(min = 2, max = 100)
@@ -35,4 +38,15 @@ public record OpportunityRoleRequest(
         List<OpportunityRequirementRequest> requirements
 
 ) {
+
+    public OpportunityRoleRequest(
+            String roleName,
+            String description,
+            String responsibilities,
+            Integer openingsTotal,
+            Integer displayOrder,
+            List<OpportunityRequirementRequest> requirements
+    ) {
+        this(null, roleName, description, responsibilities, openingsTotal, displayOrder, requirements);
+    }
 }

@@ -7,11 +7,13 @@ import com.researchconnect.dto.OpportunityManagementSummaryResponse;
 import com.researchconnect.dto.OpportunityStatusUpdateRequest;
 import com.researchconnect.dto.OpportunityRequirementRequest;
 import com.researchconnect.dto.OpportunityRoleRequest;
+import com.researchconnect.dto.OpportunityRoleOpeningsUpdateRequest;
 import com.researchconnect.entity.Affiliation;
 import com.researchconnect.entity.OpportunityFocusArea;
 import com.researchconnect.entity.OpportunityRole;
 import com.researchconnect.entity.ResearchOpportunity;
 import com.researchconnect.entity.ResearchProject;
+import com.researchconnect.entity.ResearchProjectMember;
 import com.researchconnect.entity.User;
 import com.researchconnect.enums.AccountStatus;
 import com.researchconnect.enums.AffiliationType;
@@ -23,7 +25,10 @@ import com.researchconnect.enums.OpportunityVisibility;
 import com.researchconnect.enums.ResearchProjectStatus;
 import com.researchconnect.exceptions.ProfileFlowException;
 import com.researchconnect.repository.AffiliationRepository;
+import com.researchconnect.repository.OpportunityFocusAreaRepository;
+import com.researchconnect.repository.OpportunityRoleRepository;
 import com.researchconnect.repository.ResearchOpportunityRepository;
+import com.researchconnect.repository.ResearchProjectMemberRepository;
 import com.researchconnect.repository.ResearchProjectRepository;
 import com.researchconnect.repository.UserRepository;
 import com.researchconnect.repository.UserRoleRepository;
@@ -82,6 +87,7 @@ public class ResearchOpportunityServiceImpl
     );
 
     private static final Set<String> ROLE_PATCH_FIELDS = Set.of(
+            "id",
             "roleName",
             "description",
             "responsibilities",
@@ -106,10 +112,19 @@ public class ResearchOpportunityServiceImpl
     private AffiliationRepository affiliationRepository;
 
     @Autowired
+    private OpportunityFocusAreaRepository opportunityFocusAreaRepository;
+
+    @Autowired
     private ResearchOpportunityRepository researchOpportunityRepository;
 
     @Autowired
+    private OpportunityRoleRepository opportunityRoleRepository;
+
+    @Autowired
     private ResearchProjectRepository researchProjectRepository;
+
+    @Autowired
+    private ResearchProjectMemberRepository researchProjectMemberRepository;
 
     @Autowired
     private EntityManager entityManager;
@@ -604,21 +619,27 @@ public class ResearchOpportunityServiceImpl
         UUID selectedAffiliationId =
                 preliminary.getCreatorAffiliation().getId();
 
-        // Lock order for linked campaigns: User -> Affiliation -> Project -> Opportunity.
-        CreatorContext creatorContext =
-                requireEligibleCreatorForUpdate(
-                        authenticatedUserId,
-                        selectedAffiliationId
-                );
+        // Lock the active creator first, then the Project, then the selected
+        // affiliation and Opportunity. This matches recruitment acceptance.
+        User creatorUser = userRepository.findByIdAndAccountStatusForUpdate(
+                authenticatedUserId, AccountStatus.ACTIVE
+        ).orElseThrow(() -> new AccessDeniedException(
+                "An active Student or Faculty account is required."));
+        validateResearcherRole(authenticatedUserId);
 
-        // Read the optional relationship from the preliminary owner-scoped
-        // record, then lock the Project before locking its Opportunity row.
         ResearchProject lockedLinkedProject = null;
         if (preliminary.getResearchProject() != null) {
             lockedLinkedProject = researchProjectRepository.findOwnedByIdForUpdate(
                     preliminary.getResearchProject().getId(), authenticatedUserId
             ).orElseThrow(this::projectNotFound);
         }
+
+        Affiliation selectedAffiliation = affiliationRepository.findCurrentOwnedByIdForUpdate(
+                selectedAffiliationId, authenticatedUserId
+        ).orElseThrow(() -> new AccessDeniedException(
+                "A current owned DIU affiliation is required."));
+        validateAffiliationEligibility(authenticatedUserId, selectedAffiliation);
+        CreatorContext creatorContext = new CreatorContext(creatorUser, selectedAffiliation);
 
         ResearchOpportunity opportunity =
                 researchOpportunityRepository
@@ -695,8 +716,32 @@ public class ResearchOpportunityServiceImpl
 
         Instant publicationTime = Instant.now();
 
+        // Publishing a Project-linked Opportunity is the publication boundary
+        // for the unified Project workspace. Members accepted during Draft are
+        // promoted atomically so they gain full workspace access only now.
+        if (lockedLinkedProject != null
+                && lockedLinkedProject.getStatus() == ResearchProjectStatus.DRAFT) {
+            lockedLinkedProject.setStatus(ResearchProjectStatus.ACTIVE);
+            if (lockedLinkedProject.getActivatedAt() == null) {
+                lockedLinkedProject.setActivatedAt(publicationTime);
+            }
+            researchProjectRepository.saveAndFlush(lockedLinkedProject);
+
+            List<ResearchProjectMember> waitingMembers =
+                    researchProjectMemberRepository.findWaitingForPublishByProjectIdForUpdate(
+                            lockedLinkedProject.getId());
+            waitingMembers.forEach(member ->
+                    member.setStatus(com.researchconnect.enums.ResearchProjectMembershipStatus.ACTIVE));
+            if (!waitingMembers.isEmpty()) {
+                researchProjectMemberRepository.saveAllAndFlush(waitingMembers);
+            }
+        }
+
+        boolean allRolesFilled = !opportunity.getRoles().isEmpty()
+                && opportunity.getRoles().stream().allMatch(
+                        role -> role.getFilledOpenings() >= role.getOpeningsTotal());
         opportunity.setPublishedAt(publicationTime);
-        opportunity.setStatus(OpportunityStatus.OPEN);
+        opportunity.setStatus(allRolesFilled ? OpportunityStatus.FILLED : OpportunityStatus.OPEN);
 
         ResearchOpportunity savedOpportunity =
                 researchOpportunityRepository.saveAndFlush(
@@ -704,6 +749,155 @@ public class ResearchOpportunityServiceImpl
                 );
 
         return toResponse(savedOpportunity);
+    }
+
+
+// =====================================================
+// PUBLISHED RECRUITMENT ROLE MANAGEMENT
+// =====================================================
+
+    @Override
+    @Transactional
+    public OpportunityDraftResponse addRoleToPublishedOpportunity(
+            UUID authenticatedUserId,
+            UUID opportunityId,
+            OpportunityRoleRequest request
+    ) {
+        if (request == null || request.id() != null) {
+            throw badRequest("A new recruitment role must not include an existing role ID.");
+        }
+
+        ResearchOpportunity opportunity = lockPublishedOpportunityForRoleChange(
+                authenticatedUserId, opportunityId
+        );
+        List<OpportunityRole> existingRoles = opportunityRoleRepository
+                .findAllByOpportunity_IdOrderByDisplayOrderAscIdAsc(opportunityId);
+        if (existingRoles.size() >= 30) {
+            throw badRequest("An Opportunity may contain no more than 30 recruitment roles.");
+        }
+
+        String normalizedName = normalizeRequired(request.roleName());
+        boolean duplicateName = existingRoles.stream().anyMatch(role ->
+                role.getRoleName().equalsIgnoreCase(normalizedName));
+        if (duplicateName) {
+            throw conflict("A recruitment role with this name already exists.");
+        }
+
+        List<OpportunityRequirementRequest> roleRequirements = request.requirements() == null
+                ? List.of() : request.requirements();
+        validateRequirementNames(roleRequirements,
+                "ROLE:" + normalizedName.toLowerCase(Locale.ROOT), new HashSet<>());
+
+        OpportunityRole role = createRole(request, existingRoles.size());
+        opportunity.addRole(role);
+        for (int index = 0; index < roleRequirements.size(); index++) {
+            OpportunityFocusArea requirement = createFocusArea(roleRequirements.get(index), index);
+            requirement.setOpportunityRole(role);
+            opportunity.addFocusArea(requirement);
+        }
+
+        // A FILLED campaign is reopened only when its deadline is still valid
+        // and this new role contributes an available opening.
+        if (opportunity.getStatus() == OpportunityStatus.FILLED
+                && opportunity.getApplicationDeadlineAt() != null
+                && opportunity.getApplicationDeadlineAt().isAfter(Instant.now())) {
+            opportunity.setStatus(OpportunityStatus.OPEN);
+        }
+
+        return toResponse(researchOpportunityRepository.saveAndFlush(opportunity));
+    }
+
+    @Override
+    @Transactional
+    public OpportunityDraftResponse updatePublishedRoleOpenings(
+            UUID authenticatedUserId,
+            UUID opportunityId,
+            UUID roleId,
+            OpportunityRoleOpeningsUpdateRequest request
+    ) {
+        if (request == null || request.openingsTotal() == null
+                || request.openingsTotal() < 1 || request.openingsTotal() > 100) {
+            throw badRequest("The total number of openings must be between 1 and 100.");
+        }
+
+        ResearchOpportunity opportunity = lockPublishedOpportunityForRoleChange(
+                authenticatedUserId, opportunityId
+        );
+        OpportunityRole role = opportunityRoleRepository.findOwnedByIdForUpdate(roleId, opportunityId)
+                .orElseThrow(() -> notFound("The selected recruitment role was not found."));
+        if (request.openingsTotal() < role.getFilledOpenings()) {
+            throw conflict("Openings cannot be reduced below the number already filled.");
+        }
+        role.setOpeningsTotal(request.openingsTotal());
+        opportunityRoleRepository.saveAndFlush(role);
+
+        if (opportunity.getApplicationDeadlineAt() != null
+                && opportunity.getApplicationDeadlineAt().isAfter(Instant.now())) {
+            boolean hasCapacity = opportunityRoleRepository
+                    .findAllByOpportunity_IdOrderByDisplayOrderAscIdAsc(opportunityId)
+                    .stream().anyMatch(candidate -> candidate.getFilledOpenings() < candidate.getOpeningsTotal());
+            if (opportunity.getStatus() == OpportunityStatus.FILLED && hasCapacity) {
+                opportunity.setStatus(OpportunityStatus.OPEN);
+            } else if (opportunity.getStatus() == OpportunityStatus.OPEN && !hasCapacity) {
+                opportunity.setStatus(OpportunityStatus.FILLED);
+            }
+        }
+
+        return toResponse(researchOpportunityRepository.saveAndFlush(opportunity));
+    }
+
+    /**
+     * Serializes published role changes with acceptance and Project publication.
+     * Lock order matches recruitment acceptance: User -> Project -> Affiliation
+     * -> Opportunity -> Role.
+     */
+    private ResearchOpportunity lockPublishedOpportunityForRoleChange(
+            UUID authenticatedUserId, UUID opportunityId
+    ) {
+        ResearchOpportunity preliminary = researchOpportunityRepository
+                .findByIdAndCreator_Id(opportunityId, authenticatedUserId)
+                .orElseThrow(this::opportunityNotFound);
+        UUID preliminaryProjectId = preliminary.getResearchProject() == null
+                ? null : preliminary.getResearchProject().getId();
+
+        userRepository.findByIdAndAccountStatusForUpdate(
+                authenticatedUserId, AccountStatus.ACTIVE
+        ).orElseThrow(() -> new AccessDeniedException(
+                "An active Student or Faculty account is required."));
+        validateResearcherRole(authenticatedUserId);
+
+        ResearchProject lockedProject = null;
+        if (preliminaryProjectId != null) {
+            lockedProject = researchProjectRepository.findOwnedByIdForUpdate(
+                    preliminaryProjectId, authenticatedUserId
+            ).orElseThrow(this::opportunityNotFound);
+        }
+
+        Affiliation affiliation = affiliationRepository.findCurrentOwnedByIdForUpdate(
+                preliminary.getCreatorAffiliation().getId(), authenticatedUserId
+        ).orElseThrow(() -> new AccessDeniedException(
+                "A current owned DIU affiliation is required."));
+        validateAffiliationEligibility(authenticatedUserId, affiliation);
+
+        ResearchOpportunity opportunity = researchOpportunityRepository
+                .findOwnedByIdForUpdate(opportunityId, authenticatedUserId)
+                .orElseThrow(this::opportunityNotFound);
+        UUID lockedProjectId = opportunity.getResearchProject() == null
+                ? null : opportunity.getResearchProject().getId();
+        if (!java.util.Objects.equals(preliminaryProjectId, lockedProjectId)
+                || (lockedProject != null && !lockedProject.getId().equals(lockedProjectId))) {
+            throw conflict("The linked Project changed. Refresh and try again.");
+        }
+        if (opportunity.getStatus() != OpportunityStatus.OPEN
+                && opportunity.getStatus() != OpportunityStatus.PAUSED
+                && opportunity.getStatus() != OpportunityStatus.FILLED) {
+            throw conflict("Roles can only be changed while recruitment is OPEN, PAUSED or FILLED.");
+        }
+        if (opportunity.getApplicationDeadlineAt() == null
+                || !opportunity.getApplicationDeadlineAt().isAfter(Instant.now())) {
+            throw conflict("The recruitment deadline has passed. This Opportunity can no longer accept new openings.");
+        }
+        return opportunity;
     }
 
 
@@ -1043,10 +1237,10 @@ public class ResearchOpportunityServiceImpl
     ) {
 
         if (flushExistingChildren) {
-
+            // Role identities must survive draft edits because applications and
+            // invitations reference them. Only role-specific/general
+            // requirement rows are replaced here.
             opportunity.getFocusAreas().clear();
-            opportunity.getRoles().clear();
-
             entityManager.flush();
         }
 
@@ -1055,20 +1249,53 @@ public class ResearchOpportunityServiceImpl
                         ? List.of()
                         : request.roles();
 
+        replaceRoles(opportunity, roleRequests);
+
         List<OpportunityRequirementRequest> generalRequirements =
                 request.requirements() == null
                         ? List.of()
                         : request.requirements();
 
+        for (int index = 0; index < generalRequirements.size(); index++) {
+            opportunity.addFocusArea(
+                    createFocusArea(generalRequirements.get(index), index)
+            );
+        }
+    }
+
+
+    /**
+     * Reconciles the submitted role collection without replacing the identity
+     * of existing roles. Applications and invitations are immutable history,
+     * so a referenced role cannot be removed.
+     */
+    private void replaceRoles(
+            ResearchOpportunity opportunity,
+            List<OpportunityRoleRequest> roleRequests
+    ) {
+        List<OpportunityRole> existingRoles = new ArrayList<>(opportunity.getRoles());
+        Map<UUID, OpportunityRole> existingById = existingRoles.stream()
+                .collect(Collectors.toMap(OpportunityRole::getId, role -> role));
+        Set<UUID> retainedRoleIds = new HashSet<>();
+
         for (int index = 0; index < roleRequests.size(); index++) {
+            OpportunityRoleRequest roleRequest = roleRequests.get(index);
+            OpportunityRole role;
 
-            OpportunityRoleRequest roleRequest =
-                    roleRequests.get(index);
+            if (roleRequest.id() != null) {
+                if (!retainedRoleIds.add(roleRequest.id())) {
+                    throw badRequest("A role may only appear once in an Opportunity update.");
+                }
 
-            OpportunityRole role =
-                    createRole(roleRequest, index);
-
-            opportunity.addRole(role);
+                role = existingById.get(roleRequest.id());
+                if (role == null) {
+                    throw badRequest("The selected role does not belong to this Opportunity.");
+                }
+                updateRole(role, roleRequest, index);
+            } else {
+                role = createRole(roleRequest, index);
+                opportunity.addRole(role);
+            }
 
             List<OpportunityRequirementRequest> roleRequirements =
                     roleRequest.requirements() == null
@@ -1078,30 +1305,53 @@ public class ResearchOpportunityServiceImpl
             for (int requirementIndex = 0;
                  requirementIndex < roleRequirements.size();
                  requirementIndex++) {
-
-                OpportunityFocusArea focusArea =
-                        createFocusArea(
-                                roleRequirements.get(requirementIndex),
-                                requirementIndex
-                        );
-
+                OpportunityFocusArea focusArea = createFocusArea(
+                        roleRequirements.get(requirementIndex), requirementIndex
+                );
                 focusArea.setOpportunityRole(role);
-
                 opportunity.addFocusArea(focusArea);
             }
         }
 
-        for (int index = 0;
-             index < generalRequirements.size();
-             index++) {
+        for (OpportunityRole existingRole : existingRoles) {
+            if (retainedRoleIds.contains(existingRole.getId())) {
+                continue;
+            }
 
-            opportunity.addFocusArea(
-                    createFocusArea(
-                            generalRequirements.get(index),
-                            index
-                    )
-            );
+            if (hasRoleReferences(existingRole.getId())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "This role has applications or invitations and cannot be removed. "
+                                + "Keep the role on the Opportunity to preserve recruitment history."
+                );
+            }
+
+            opportunity.getRoles().remove(existingRole);
         }
+    }
+
+
+    private boolean hasRoleReferences(UUID roleId) {
+        Long applicationCount = entityManager.createQuery(
+                        "select count(application.id) from OpportunityApplication application "
+                                + "where application.opportunityRole.id = :roleId",
+                        Long.class
+                )
+                .setParameter("roleId", roleId)
+                .getSingleResult();
+
+        if (applicationCount > 0) {
+            return true;
+        }
+
+        Long invitationCount = entityManager.createQuery(
+                        "select count(invitation.id) from OpportunityInvitation invitation "
+                                + "where invitation.opportunityRole.id = :roleId",
+                        Long.class
+                )
+                .setParameter("roleId", roleId)
+                .getSingleResult();
+
+        return invitationCount > 0;
     }
 
 
@@ -1109,33 +1359,30 @@ public class ResearchOpportunityServiceImpl
             OpportunityRoleRequest request,
             int defaultOrder
     ) {
-
-        OpportunityRole role =
-                new OpportunityRole();
-
-        role.setRoleName(
-                normalizeRequired(request.roleName())
-        );
-
-        role.setDescription(
-                normalizeOptional(request.description())
-        );
-
-        role.setResponsibilities(
-                normalizeOptional(request.responsibilities())
-        );
-
-        role.setOpeningsTotal(
-                request.openingsTotal()
-        );
-
-        role.setDisplayOrder(
-                request.displayOrder() == null
-                        ? defaultOrder
-                        : request.displayOrder()
-        );
-
+        OpportunityRole role = new OpportunityRole();
+        updateRole(role, request, defaultOrder);
         return role;
+    }
+
+
+    private void updateRole(
+            OpportunityRole role,
+            OpportunityRoleRequest request,
+            int defaultOrder
+    ) {
+        if (request.openingsTotal() < role.getFilledOpenings()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Open positions cannot be reduced below the number of already reserved openings."
+            );
+        }
+
+        role.setRoleName(normalizeRequired(request.roleName()));
+        role.setDescription(normalizeOptional(request.description()));
+        role.setResponsibilities(normalizeOptional(request.responsibilities()));
+        role.setOpeningsTotal(request.openingsTotal());
+        role.setDisplayOrder(
+                request.displayOrder() == null ? defaultOrder : request.displayOrder()
+        );
     }
 
 
@@ -1822,6 +2069,25 @@ public class ResearchOpportunityServiceImpl
     }
 
 
+    private UUID readNestedUuid(Map<?, ?> values, String field) {
+        Object raw = values.get(field);
+        if (raw == null) {
+            return null;
+        }
+        if (raw instanceof UUID uuid) {
+            return uuid;
+        }
+        if (raw instanceof String value) {
+            try {
+                return UUID.fromString(value);
+            } catch (IllegalArgumentException exception) {
+                throw badRequest(field + " must be a valid UUID.");
+            }
+        }
+        throw badRequest(field + " must be a valid UUID.");
+    }
+
+
     private List<OpportunityRoleRequest> parsePatchRoles(
             Object raw
     ) {
@@ -1879,6 +2145,7 @@ public class ResearchOpportunityServiceImpl
 
             OpportunityRoleRequest request =
                     new OpportunityRoleRequest(
+                            readNestedUuid(values, "id"),
                             readNestedText(values, "roleName"),
                             readNestedText(values, "description"),
                             readNestedText(values, "responsibilities"),
@@ -2065,7 +2332,6 @@ public class ResearchOpportunityServiceImpl
                             focusArea.getOpportunityRole() != null
             );
 
-            opportunity.getRoles().clear();
         }
 
         // Replacing general requirements does not affect role requirements.
@@ -2084,43 +2350,10 @@ public class ResearchOpportunityServiceImpl
 
         // Insert replacement roles and their requirements.
 
+        // Preserve existing role identities referenced by recruitment history.
         if (rolesPresent) {
-
-            for (int index = 0;
-                 index < roleRequests.size();
-                 index++) {
-
-                OpportunityRoleRequest request =
-                        roleRequests.get(index);
-
-                OpportunityRole role =
-                        createRole(request, index);
-
-                opportunity.addRole(role);
-
-                List<OpportunityRequirementRequest> roleRequirements =
-                        request.requirements() == null
-                                ? List.of()
-                                : request.requirements();
-
-                for (int requirementIndex = 0;
-                     requirementIndex < roleRequirements.size();
-                     requirementIndex++) {
-
-                    OpportunityFocusArea focusArea =
-                            createFocusArea(
-                                    roleRequirements.get(requirementIndex),
-                                    requirementIndex
-                            );
-
-                    focusArea.setOpportunityRole(role);
-
-                    opportunity.addFocusArea(focusArea);
-                }
-            }
+            replaceRoles(opportunity, roleRequests);
         }
-
-        // Insert replacement general requirements.
 
         if (requirementsPresent) {
 
@@ -2147,9 +2380,15 @@ public class ResearchOpportunityServiceImpl
             ResearchOpportunity opportunity
     ) {
 
+        List<OpportunityFocusArea> focusAreas =
+                opportunityFocusAreaRepository.findAllByOpportunity_IdOrderByDisplayOrderAscIdAsc(
+                        opportunity.getId());
+        List<OpportunityRole> roles =
+                opportunityRoleRepository.findAllByOpportunity_IdOrderByDisplayOrderAscIdAsc(
+                        opportunity.getId());
+
         List<OpportunityDraftResponse.RequirementItem> generalRequirements =
-                opportunity.getFocusAreas()
-                        .stream()
+                focusAreas.stream()
                         .filter(focusArea ->
                                 focusArea.getOpportunityRole() == null
                         )
@@ -2157,14 +2396,12 @@ public class ResearchOpportunityServiceImpl
                         .toList();
 
         List<OpportunityDraftResponse.RoleItem> roleItems =
-                opportunity.getRoles()
-                        .stream()
+                roles.stream()
                         .map(role -> {
 
                             List<OpportunityDraftResponse.RequirementItem>
                                     roleRequirements =
-                                    opportunity.getFocusAreas()
-                                            .stream()
+                                    focusAreas.stream()
                                             .filter(focusArea ->
                                                     focusArea.getOpportunityRole() != null
                                                             && focusArea.getOpportunityRole()
@@ -2293,6 +2530,18 @@ public class ResearchOpportunityServiceImpl
         return value.trim();
     }
 
+
+    private ResponseStatusException conflict(String message) {
+        return new ResponseStatusException(HttpStatus.CONFLICT, message);
+    }
+
+    private ResponseStatusException opportunityNotFound() {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Opportunity not found.");
+    }
+
+    private ResponseStatusException notFound(String message) {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, message);
+    }
 
     private ResponseStatusException projectNotFound() {
         return new ResponseStatusException(

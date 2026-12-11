@@ -4,14 +4,20 @@ import com.researchconnect.dto.OpportunityApplicationRequest;
 import com.researchconnect.dto.OpportunityInvitationCreateRequest;
 import com.researchconnect.dto.OpportunityInvitationDecisionRequest;
 import com.researchconnect.dto.OpportunityInvitationResponse;
+import com.researchconnect.dto.OpportunityRoleRequest;
+import com.researchconnect.dto.OpportunityRoleOpeningsUpdateRequest;
 import com.researchconnect.dto.ResearchProjectCreateRequest;
+import com.researchconnect.dto.ResearchProjectInvitationCreateRequest;
+import com.researchconnect.dto.ResearchProjectInvitationDecisionRequest;
 import com.researchconnect.dto.ResearchProjectResponse;
+import com.researchconnect.dto.ResearchProjectStatusUpdateRequest;
 import com.researchconnect.entity.Affiliation;
 import com.researchconnect.entity.OpportunityFocusArea;
 import com.researchconnect.entity.OpportunityRole;
 import com.researchconnect.entity.ResearchOpportunity;
 import com.researchconnect.entity.ResearchProject;
 import com.researchconnect.entity.ResearchProjectMember;
+import com.researchconnect.entity.ResearchProjectInvitation;
 import com.researchconnect.entity.ResearcherProfile;
 import com.researchconnect.entity.Role;
 import com.researchconnect.entity.User;
@@ -31,6 +37,7 @@ import com.researchconnect.enums.OpportunityRequirementType;
 import com.researchconnect.enums.OpportunityStatus;
 import com.researchconnect.enums.OpportunityVisibility;
 import com.researchconnect.enums.ProfileVisibility;
+import com.researchconnect.enums.ResearchProjectInvitationStatus;
 import com.researchconnect.enums.ResearchProjectMembershipStatus;
 import com.researchconnect.enums.ResearchProjectStage;
 import com.researchconnect.enums.ResearchProjectStatus;
@@ -41,9 +48,12 @@ import com.researchconnect.repository.OpportunityInvitationRepository;
 import com.researchconnect.repository.OpportunityRoleRepository;
 import com.researchconnect.repository.ResearchOpportunityRepository;
 import com.researchconnect.repository.ResearchProjectMemberRepository;
+import com.researchconnect.repository.ResearchProjectInvitationRepository;
 import com.researchconnect.service.OpportunityApplicationService;
 import com.researchconnect.service.OpportunityInvitationService;
+import com.researchconnect.service.ResearchProjectInvitationService;
 import com.researchconnect.service.ResearchProjectService;
+import com.researchconnect.service.ResearchOpportunityService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.BeforeEach;
@@ -93,6 +103,12 @@ class OpportunityInvitationServiceIntegrationTest {
     private ResearchProjectService projectService;
 
     @Autowired
+    private ResearchProjectInvitationService projectInvitationService;
+
+    @Autowired
+    private ResearchOpportunityService opportunityLifecycleService;
+
+    @Autowired
     private OpportunityInvitationRepository invitationRepository;
 
     @Autowired
@@ -103,6 +119,9 @@ class OpportunityInvitationServiceIntegrationTest {
 
     @Autowired
     private ResearchProjectMemberRepository projectMemberRepository;
+
+    @Autowired
+    private ResearchProjectInvitationRepository projectInvitationRepository;
 
     @Autowired
     private CollaborationEmailOutboxRepository outboxRepository;
@@ -186,29 +205,161 @@ class OpportunityInvitationServiceIntegrationTest {
     }
 
     @Test
-    void draftOpportunityCanSendInvitationButInviteeMustWaitUntilPublication() {
+    void draftLinkedOpportunityInvitationCanBeAcceptedButWorkspaceWaitsForProjectActivation() {
         Fixture fixture = createFixture(1, ProfileVisibility.CAMPUS);
         fixture.opportunity().setStatus(OpportunityStatus.DRAFT);
         fixture.opportunity().setPublishedAt(null);
+
+        ResearchProject project = new ResearchProject();
+        project.setOwner(fixture.creator());
+        project.setOwnerAffiliation(fixture.creatorAffiliation());
+        project.setTitle("Draft Recruitment Project");
+        project.setResearchGoal("The accepted researcher sees a preview before activation.");
+        project.setResearchArea("Speech Recognition");
+        project.setProjectStage(ResearchProjectStage.PLANNING);
+        project.setStatus(ResearchProjectStatus.DRAFT);
+        entityManager.persist(project);
+        fixture.opportunity().setResearchProject(project);
         entityManager.flush();
 
         OpportunityInvitationResponse sent = invitationService.createInvitation(
-                fixture.creator().getId(),
-                fixture.opportunity().getId(),
+                fixture.creator().getId(), fixture.opportunity().getId(),
                 createRequest(fixture.invitee(), fixture.role())
         );
         assertEquals(OpportunityInvitationStatus.PENDING, sent.status());
         assertEquals(OpportunityStatus.DRAFT, sent.opportunity().status());
 
-        ResponseStatusException exception = assertThrows(
-                ResponseStatusException.class,
-                () -> invitationService.decideInvitation(
-                        fixture.invitee().getId(),
-                        sent.id(),
-                        new OpportunityInvitationDecisionRequest(OpportunityInvitationStatus.ACCEPTED)
-                )
+        // Simulate a legacy direct Project invitation created after the role
+        // invitation was sent. Acceptance must clear its stale inbox action.
+        ResearchProjectInvitation legacyDirectInvitation = new ResearchProjectInvitation();
+        legacyDirectInvitation.setProject(project);
+        legacyDirectInvitation.setInviter(fixture.creator());
+        legacyDirectInvitation.setInvitee(fixture.invitee());
+        legacyDirectInvitation.setInviteeAffiliation(fixture.inviteeAffiliation());
+        legacyDirectInvitation.setInvitationMessage("Legacy pending Project invitation.");
+        legacyDirectInvitation.setStatus(ResearchProjectInvitationStatus.PENDING);
+        legacyDirectInvitation.setSentAt(Instant.now());
+        entityManager.persist(legacyDirectInvitation);
+        entityManager.flush();
+
+        OpportunityInvitationResponse accepted = invitationService.decideInvitation(
+                fixture.invitee().getId(), sent.id(),
+                new OpportunityInvitationDecisionRequest(OpportunityInvitationStatus.ACCEPTED)
         );
+        assertEquals(OpportunityInvitationStatus.ACCEPTED, accepted.status());
+        assertEquals(ResearchProjectInvitationStatus.CANCELLED,
+                projectInvitationRepository.findById(legacyDirectInvitation.getId()).orElseThrow().getStatus());
+        List<Map<String, Object>> directInvitationAudit = loadAuditRows(
+                "research_project_invitation_id", legacyDirectInvitation.getId());
+        assertEquals("CANCELLED", directInvitationAudit.get(directInvitationAudit.size() - 1).get("to_status"));
+        assertEquals(1, projectMemberRepository.countByProject_IdAndMember_IdAndStatus(
+                project.getId(), fixture.invitee().getId(), ResearchProjectMembershipStatus.WAITING_FOR_PUBLISH));
+        var previewMembership = projectMemberRepository.findCurrentMembershipForUpdate(
+                project.getId(), fixture.invitee().getId()).orElseThrow();
+        assertEquals(fixture.role().getId(), previewMembership.getOpportunityRole().getId());
+        assertEquals(sent.id(), previewMembership.getOpportunityInvitation().getId());
+        assertEquals(1, projectService.listSharedProjects(
+                fixture.invitee().getId(), null, null, 0, 20).totalElements());
+        assertThrows(ResponseStatusException.class, () ->
+                projectService.getMyProject(fixture.invitee().getId(), project.getId()));
+
+        // Accepting the final opening during Draft must not change DRAFT to
+        // FILLED. Publishing the Opportunity activates the Project and grants
+        // full workspace access in the same transaction.
+        assertEquals(OpportunityStatus.DRAFT,
+                opportunityRepository.findById(fixture.opportunity().getId()).orElseThrow().getStatus());
+        var published = opportunityLifecycleService.publishDraft(
+                fixture.creator().getId(), fixture.opportunity().getId());
+        assertEquals(OpportunityStatus.FILLED, published.status());
+        assertEquals(1, projectMemberRepository.countByProject_IdAndMember_IdAndStatus(
+                project.getId(), fixture.invitee().getId(), ResearchProjectMembershipStatus.ACTIVE));
+        assertEquals(ResearchProjectStatus.ACTIVE,
+                projectService.getMyProject(fixture.creator().getId(), project.getId()).status());
+        assertEquals(project.getId(), projectService.getMyProject(
+                fixture.invitee().getId(), project.getId()).id());
+    }
+
+    @Test
+    void acceptedOpportunityInvitationAssignsRoleToExistingDirectProjectMemberWithoutDuplicatingMembership() {
+        Fixture fixture = createFixture(2, ProfileVisibility.CAMPUS);
+        ResearchProject project = new ResearchProject();
+        project.setOwner(fixture.creator());
+        project.setOwnerAffiliation(fixture.creatorAffiliation());
+        project.setTitle("Unified Membership Source Project");
+        project.setResearchGoal("A direct member can receive a recruitment role without duplicate membership.");
+        project.setResearchArea("Speech Recognition");
+        project.setProjectStage(ResearchProjectStage.PLANNING);
+        project.setStatus(ResearchProjectStatus.ACTIVE);
+        project.setActivatedAt(Instant.now());
+        entityManager.persist(project);
+        fixture.opportunity().setResearchProject(project);
+        entityManager.flush();
+
+        var directInvitation = projectInvitationService.createInvitation(
+                fixture.creator().getId(), project.getId(),
+                new ResearchProjectInvitationCreateRequest(fixture.invitee().getId(), "Welcome to the team."));
+        projectInvitationService.decideInvitation(
+                fixture.invitee().getId(), directInvitation.id(),
+                new ResearchProjectInvitationDecisionRequest(
+                        com.researchconnect.enums.ResearchProjectInvitationStatus.ACCEPTED));
+
+        OpportunityInvitationResponse roleInvitation = invitationService.createInvitation(
+                fixture.creator().getId(), fixture.opportunity().getId(),
+                createRequest(fixture.invitee(), fixture.role()));
+        invitationService.decideInvitation(
+                fixture.invitee().getId(), roleInvitation.id(),
+                new OpportunityInvitationDecisionRequest(OpportunityInvitationStatus.ACCEPTED));
+
+        List<ResearchProjectMember> members = projectMemberRepository.findActiveMembersByProjectId(project.getId());
+        assertEquals(1, members.size());
+        assertEquals(directInvitation.id(), members.get(0).getInvitation().getId());
+        assertEquals(roleInvitation.id(), members.get(0).getOpportunityInvitation().getId());
+        assertEquals(fixture.role().getId(), members.get(0).getOpportunityRole().getId());
+        var team = projectInvitationService.getProjectTeam(fixture.creator().getId(), project.getId());
+        assertEquals("Research Assistant", team.members().get(0).recruitmentRoleName());
+    }
+
+    @Test
+    void publishedOpportunityCanAddRolesAndIncreaseOpeningsWithoutReplacingExistingRoles() {
+        Fixture fixture = createFixture(1, ProfileVisibility.CAMPUS);
+        fixture.opportunity().setStatus(OpportunityStatus.FILLED);
+        fixture.opportunity().setPublishedAt(Instant.now());
+        fixture.role().setFilledOpenings(1);
+        entityManager.flush();
+
+        var expandedExistingRole = opportunityLifecycleService.updatePublishedRoleOpenings(
+                fixture.creator().getId(), fixture.opportunity().getId(), fixture.role().getId(),
+                new OpportunityRoleOpeningsUpdateRequest(2)
+        );
+        assertEquals(OpportunityStatus.OPEN, expandedExistingRole.status());
+        assertEquals(2, expandedExistingRole.roles().get(0).openingsTotal());
+        assertEquals(1, expandedExistingRole.roles().get(0).filledOpenings());
+
+        var withNewRole = opportunityLifecycleService.addRoleToPublishedOpportunity(
+                fixture.creator().getId(), fixture.opportunity().getId(),
+                new OpportunityRoleRequest(null, "Data Analyst", "Analyze research datasets.",
+                        "Prepare analysis and validation reports.", 3, 1, List.of())
+        );
+        assertEquals(2, withNewRole.roles().size());
+        assertEquals(fixture.role().getId(), withNewRole.roles().get(0).id());
+        assertEquals("Data Analyst", withNewRole.roles().get(1).roleName());
+        assertEquals(3, withNewRole.roles().get(1).openingsTotal());
+        assertEquals(OpportunityStatus.OPEN, withNewRole.status());
+    }
+
+    @Test
+    void publishedRoleOpeningsCannotBeReducedBelowFilledCapacity() {
+        Fixture fixture = createFixture(2, ProfileVisibility.CAMPUS);
+        fixture.role().setFilledOpenings(2);
+        entityManager.flush();
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+                () -> opportunityLifecycleService.updatePublishedRoleOpenings(
+                        fixture.creator().getId(), fixture.opportunity().getId(), fixture.role().getId(),
+                        new OpportunityRoleOpeningsUpdateRequest(1)
+                ));
         assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+        assertEquals(2, roleRepository.findById(fixture.role().getId()).orElseThrow().getOpeningsTotal());
     }
 
     @Test
@@ -221,7 +372,8 @@ class OpportunityInvitationServiceIntegrationTest {
         project.setResearchGoal("Evaluate code-mixed speech recognition.");
         project.setResearchArea("Speech Recognition");
         project.setProjectStage(ResearchProjectStage.PLANNING);
-        project.setStatus(ResearchProjectStatus.DRAFT);
+        project.setStatus(ResearchProjectStatus.ACTIVE);
+        project.setActivatedAt(Instant.now());
         entityManager.persist(project);
         fixture.opportunity().setResearchProject(project);
         entityManager.flush();
@@ -248,6 +400,7 @@ class OpportunityInvitationServiceIntegrationTest {
         ));
         List<ResearchProjectMember> activeMembers = projectMemberRepository.findActiveMembersByProjectId(project.getId());
         assertEquals(sent.id(), activeMembers.get(0).getOpportunityInvitation().getId());
+        assertEquals(fixture.role().getId(), activeMembers.get(0).getOpportunityRole().getId());
         assertNull(activeMembers.get(0).getInvitation());
     }
 
@@ -284,12 +437,18 @@ class OpportunityInvitationServiceIntegrationTest {
         );
 
         assertEquals(1, projectMemberRepository.countByProject_IdAndMember_IdAndStatus(
-                project.id(), fixture.invitee().getId(), ResearchProjectMembershipStatus.ACTIVE
+                project.id(), fixture.invitee().getId(), ResearchProjectMembershipStatus.WAITING_FOR_PUBLISH
         ));
+        assertThrows(ResponseStatusException.class, () ->
+                projectService.getMyProject(fixture.invitee().getId(), project.id()));
+
+        projectService.updateProjectStatus(fixture.creator().getId(), project.id(),
+                new ResearchProjectStatusUpdateRequest(ResearchProjectStatus.ACTIVE, project.version()));
         List<ResearchProjectMember> activeMembers = projectMemberRepository
                 .findActiveMembersByProjectId(project.id());
         assertEquals(1, activeMembers.size());
         assertEquals(sent.id(), activeMembers.get(0).getOpportunityInvitation().getId());
+        assertEquals(fixture.role().getId(), activeMembers.get(0).getOpportunityRole().getId());
         assertEquals(fixture.opportunity().getId(), activeMembers.get(0).getOpportunity().getId());
         assertNull(activeMembers.get(0).getInvitation());
     }
@@ -361,6 +520,57 @@ class OpportunityInvitationServiceIntegrationTest {
         assertEquals("PENDING", auditRows.get(1).get("from_status"));
         assertEquals("CANCELLED", auditRows.get(1).get("to_status"));
         assertEquals(fixture.creator().getId(), auditRows.get(1).get("actor_user_id"));
+    }
+
+    @Test
+    void roleInvitationReplacesPendingDirectProjectInviteAndCancellationClearsLegacyDuplicate() {
+        Fixture fixture = createFixture(2, ProfileVisibility.CAMPUS);
+        fixture.opportunity().setStatus(OpportunityStatus.DRAFT);
+        fixture.opportunity().setPublishedAt(null);
+
+        ResearchProject project = new ResearchProject();
+        project.setOwner(fixture.creator());
+        project.setOwnerAffiliation(fixture.creatorAffiliation());
+        project.setTitle("Invitation Synchronization Project");
+        project.setResearchGoal("Keep role recruitment and direct Project invites from duplicating inbox actions.");
+        project.setResearchArea("Speech Recognition");
+        project.setProjectStage(ResearchProjectStage.PLANNING);
+        project.setStatus(ResearchProjectStatus.DRAFT);
+        entityManager.persist(project);
+        fixture.opportunity().setResearchProject(project);
+        entityManager.flush();
+
+        var firstDirectInvitation = projectInvitationService.createInvitation(
+                fixture.creator().getId(), project.getId(),
+                new ResearchProjectInvitationCreateRequest(fixture.invitee().getId(), "Legacy pending invite."));
+
+        OpportunityInvitationResponse roleInvitation = invitationService.createInvitation(
+                fixture.creator().getId(), fixture.opportunity().getId(),
+                createRequest(fixture.invitee(), fixture.role()));
+
+        assertEquals(ResearchProjectInvitationStatus.CANCELLED, projectInvitationRepository
+                .findById(firstDirectInvitation.id()).orElseThrow().getStatus());
+
+        // Simulate a pending direct invitation created by a pre-fix application
+        // version. The current service correctly blocks creating this duplicate.
+        ResearchProjectInvitation legacyDuplicate = new ResearchProjectInvitation();
+        legacyDuplicate.setProject(project);
+        legacyDuplicate.setInviter(fixture.creator());
+        legacyDuplicate.setInvitee(fixture.invitee());
+        legacyDuplicate.setInviteeAffiliation(fixture.inviteeAffiliation());
+        legacyDuplicate.setInvitationMessage("Legacy duplicate.");
+        legacyDuplicate.setStatus(ResearchProjectInvitationStatus.PENDING);
+        legacyDuplicate.setSentAt(Instant.now());
+        entityManager.persist(legacyDuplicate);
+        entityManager.flush();
+
+        invitationService.cancelInvitation(
+                fixture.creator().getId(), fixture.opportunity().getId(), roleInvitation.id());
+
+        assertEquals(OpportunityInvitationStatus.CANCELLED, invitationRepository
+                .findById(roleInvitation.id()).orElseThrow().getStatus());
+        assertEquals(ResearchProjectInvitationStatus.CANCELLED, projectInvitationRepository
+                .findById(legacyDuplicate.getId()).orElseThrow().getStatus());
     }
 
     @Test

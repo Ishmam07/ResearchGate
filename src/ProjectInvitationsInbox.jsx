@@ -68,7 +68,7 @@ export default function ProjectInvitationsInbox({ language = 'en', onMembershipC
       await api.decideProjectInvitation(invitation.id, status);
       if (status === 'ACCEPTED') onMembershipChange?.();
       setNotice(status === 'ACCEPTED'
-        ? (bn ? 'Invitation গ্রহণ করা হয়েছে। Team membership সক্রিয় হয়েছে।' : 'Invitation accepted. Your project membership is now active.')
+        ? (bn ? 'Invitation গ্রহণ করা হয়েছে। Project Draft থাকলে publish না হওয়া পর্যন্ত Shared with me-তে limited preview থাকবে।' : 'Invitation accepted. If the Project is still a draft, it will appear in Shared with me as a limited preview until publication.')
         : (bn ? 'Invitation প্রত্যাখ্যান করা হয়েছে।' : 'Invitation declined.'));
       await loadInvitations({ silent: true });
     } catch (requestError) {

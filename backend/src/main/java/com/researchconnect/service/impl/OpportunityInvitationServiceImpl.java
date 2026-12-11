@@ -12,6 +12,7 @@ import com.researchconnect.entity.OpportunityInvitation;
 import com.researchconnect.entity.OpportunityRole;
 import com.researchconnect.entity.ResearchOpportunity;
 import com.researchconnect.entity.ResearchProject;
+import com.researchconnect.entity.ResearchProjectInvitation;
 import com.researchconnect.entity.ResearchProjectMember;
 import com.researchconnect.entity.ResearcherProfile;
 import com.researchconnect.entity.User;
@@ -24,6 +25,7 @@ import com.researchconnect.enums.OpportunityInvitationStatus;
 import com.researchconnect.enums.OpportunityStatus;
 import com.researchconnect.enums.OpportunityVisibility;
 import com.researchconnect.enums.ProfileVisibility;
+import com.researchconnect.enums.ResearchProjectInvitationStatus;
 import com.researchconnect.enums.ResearchProjectMembershipStatus;
 import com.researchconnect.enums.ResearchProjectStatus;
 import com.researchconnect.exceptions.ProfileFlowException;
@@ -35,6 +37,7 @@ import com.researchconnect.repository.OpportunityRoleRepository;
 import com.researchconnect.repository.ResearchOpportunityRepository;
 import com.researchconnect.repository.ResearchProjectMemberRepository;
 import com.researchconnect.repository.ResearchProjectRepository;
+import com.researchconnect.repository.ResearchProjectInvitationRepository;
 import com.researchconnect.repository.ResearcherProfileRepository;
 import com.researchconnect.repository.UserRepository;
 import com.researchconnect.repository.UserRoleRepository;
@@ -89,6 +92,7 @@ public class OpportunityInvitationServiceImpl
     private final OpportunityApplicationRepository applicationRepository;
     private final OpportunityInvitationRepository invitationRepository;
     private final ResearchProjectRepository projectRepository;
+    private final ResearchProjectInvitationRepository projectInvitationRepository;
     private final ResearchProjectMemberRepository projectMemberRepository;
     private final ResearcherProfileRepository profileRepository;
     private final CollaborationEmailNotificationService emailNotificationService;
@@ -108,6 +112,7 @@ public class OpportunityInvitationServiceImpl
             OpportunityApplicationRepository applicationRepository,
             OpportunityInvitationRepository invitationRepository,
             ResearchProjectRepository projectRepository,
+            ResearchProjectInvitationRepository projectInvitationRepository,
             ResearchProjectMemberRepository projectMemberRepository,
             ResearcherProfileRepository profileRepository,
             CollaborationEmailNotificationService emailNotificationService,
@@ -123,6 +128,7 @@ public class OpportunityInvitationServiceImpl
         this.applicationRepository = applicationRepository;
         this.invitationRepository = invitationRepository;
         this.projectRepository = projectRepository;
+        this.projectInvitationRepository = projectInvitationRepository;
         this.projectMemberRepository = projectMemberRepository;
         this.profileRepository = profileRepository;
         this.emailNotificationService = emailNotificationService;
@@ -212,6 +218,27 @@ public class OpportunityInvitationServiceImpl
                 ACTIVE_APPLICATION_STATUSES
         )) {
             throw conflict("This researcher already has an active application for this opportunity.");
+        }
+
+        // A role-specific invitation is the recruitment path into this Project.
+        // Cancel any legacy pending direct Project invite to avoid two inbox
+        // actions representing the same potential membership.
+        if (linkedProject != null) {
+            List<ResearchProjectInvitation> pendingProjectInvitations =
+                    projectInvitationRepository.findPendingByProjectAndInviteeForUpdate(
+                            linkedProject.getId(), inviteeId);
+            for (ResearchProjectInvitation projectInvitation : pendingProjectInvitations) {
+                ResearchProjectInvitationStatus previous = projectInvitation.getStatus();
+                projectInvitation.setStatus(ResearchProjectInvitationStatus.CANCELLED);
+                projectInvitation.setRespondedAt(clock.instant());
+                ResearchProjectInvitation savedProjectInvitation =
+                        projectInvitationRepository.saveAndFlush(projectInvitation);
+                collaborationRequestAuditTrailService.recordProjectInvitationTransition(
+                        savedProjectInvitation, creatorAffiliation.getUser(), previous,
+                        savedProjectInvitation.getStatus(),
+                        "Replaced by a role-specific Opportunity invitation.");
+                emailNotificationService.queueProjectInvitationCancelled(savedProjectInvitation);
+            }
         }
 
         String message = normalizeOptionalMessage(request.invitationMessage());
@@ -308,13 +335,14 @@ public class OpportunityInvitationServiceImpl
                 ? null
                 : preliminary.getOpportunity().getResearchProject().getId();
         ResearchProject linkedProject = null;
+        Affiliation inviterAffiliationForDecision = null;
+        Affiliation inviteeAffiliationForDecision = null;
         if (targetStatus == OpportunityInvitationStatus.ACCEPTED) {
             lockActiveUsersInOrder(authenticatedInviteeId, inviterId);
             validateResearcherRole(inviterId);
             validateResearcherRole(authenticatedInviteeId);
 
-            // Lock the linked Project before the Opportunity, matching the
-            // Project lifecycle service's lock order.
+            // Keep the global lock order: Users -> Project -> Affiliations -> Opportunity.
             if (preliminaryLinkedProjectId != null) {
                 linkedProject = projectRepository.findOwnedByIdForUpdate(
                         preliminaryLinkedProjectId,
@@ -322,6 +350,10 @@ public class OpportunityInvitationServiceImpl
                 ).orElseThrow(this::opportunityNotFound);
                 requireProjectAcceptingRecruitmentMembership(linkedProject);
             }
+            inviterAffiliationForDecision = requireEligibleAffiliationForUpdate(
+                    inviterId, preliminary.getOpportunity().getCreatorAffiliation().getId());
+            inviteeAffiliationForDecision = requireEligibleAffiliationForUpdate(
+                    authenticatedInviteeId, preliminary.getInviteeAffiliation().getId());
         } else {
             requireActiveUserForUpdate(authenticatedInviteeId);
             validateResearcherRole(authenticatedInviteeId);
@@ -366,23 +398,29 @@ public class OpportunityInvitationServiceImpl
             throw conflict("Only a pending invitation can be accepted or rejected.");
         }
         OpportunityInvitationStatus previousStatus = invitation.getStatus();
+        ResearchProjectMember existingProjectMember = null;
+        if (targetStatus == OpportunityInvitationStatus.ACCEPTED && linkedProject != null) {
+            existingProjectMember = projectMemberRepository
+                    .findCurrentMembershipForUpdate(linkedProject.getId(), authenticatedInviteeId)
+                    .orElse(null);
+            if (existingProjectMember != null && existingProjectMember.getOpportunityRole() != null) {
+                throw conflict("This researcher already has a recruitment role in the linked Project.");
+            }
+        }
 
         if (targetStatus == OpportunityInvitationStatus.ACCEPTED) {
-            Affiliation inviterAffiliation = requireEligibleAffiliationForUpdate(
-                    inviterId,
-                    opportunity.getCreatorAffiliation().getId()
-            );
-            if (!opportunity.getCreatorAffiliation().getId().equals(inviterAffiliation.getId())) {
+            if (inviterAffiliationForDecision == null || inviteeAffiliationForDecision == null) {
+                throw new IllegalStateException("Verified affiliations were not locked before accepting the invitation.");
+            }
+            if (!opportunity.getCreatorAffiliation().getId().equals(inviterAffiliationForDecision.getId())) {
                 throw new AccessDeniedException(
                         "The opportunity creator's original DIU affiliation is no longer current."
                 );
             }
-
-            requireEligibleAffiliationForUpdate(
-                    authenticatedInviteeId,
-                    invitation.getInviteeAffiliation().getId()
-            );
-            validateOpportunityOpenForInvitation(opportunity);
+            if (!invitation.getInviteeAffiliation().getId().equals(inviteeAffiliationForDecision.getId())) {
+                throw new AccessDeniedException("The invited DIU affiliation is no longer current and verified.");
+            }
+            validateOpportunityAcceptableForInvitation(opportunity, linkedProject);
             ensureRoleHasCapacity(role);
 
             role.setFilledOpenings(role.getFilledOpenings() + 1);
@@ -396,22 +434,62 @@ public class OpportunityInvitationServiceImpl
                 saved, invitation.getInvitee(), previousStatus, saved.getStatus(), null
         );
 
+        // One Project membership can carry one recruitment role. Clear any
+        // legacy pending invitations for another Opportunity linked to this
+        // same Project before exposing the accepted membership.
+        if (targetStatus == OpportunityInvitationStatus.ACCEPTED && linkedProject != null) {
+            List<OpportunityInvitation> pendingRoleInvitations =
+                    invitationRepository.findPendingByProjectAndInviteeForUpdate(
+                            linkedProject.getId(), authenticatedInviteeId);
+            for (OpportunityInvitation pendingRoleInvitation : pendingRoleInvitations) {
+                OpportunityInvitationStatus previousPendingStatus = pendingRoleInvitation.getStatus();
+                pendingRoleInvitation.setStatus(OpportunityInvitationStatus.CANCELLED);
+                pendingRoleInvitation.setRespondedAt(clock.instant());
+                OpportunityInvitation cancelledRoleInvitation =
+                        invitationRepository.saveAndFlush(pendingRoleInvitation);
+                collaborationRequestAuditTrailService.recordOpportunityInvitationTransition(
+                        cancelledRoleInvitation, invitation.getInviter(), previousPendingStatus,
+                        cancelledRoleInvitation.getStatus(),
+                        "Cancelled because another recruitment role for this Project was accepted.");
+                emailNotificationService.queueInvitationCancelled(cancelledRoleInvitation);
+            }
+
+            List<ResearchProjectInvitation> pendingDirectInvitations =
+                    projectInvitationRepository.findPendingByProjectAndInviteeForUpdate(
+                            linkedProject.getId(), authenticatedInviteeId);
+            for (ResearchProjectInvitation pendingDirectInvitation : pendingDirectInvitations) {
+                ResearchProjectInvitationStatus previousPendingStatus = pendingDirectInvitation.getStatus();
+                pendingDirectInvitation.setStatus(ResearchProjectInvitationStatus.CANCELLED);
+                pendingDirectInvitation.setRespondedAt(clock.instant());
+                ResearchProjectInvitation cancelledDirectInvitation =
+                        projectInvitationRepository.saveAndFlush(pendingDirectInvitation);
+                collaborationRequestAuditTrailService.recordProjectInvitationTransition(
+                        cancelledDirectInvitation, invitation.getInviter(), previousPendingStatus,
+                        cancelledDirectInvitation.getStatus(),
+                        "Cancelled because a role-specific Opportunity invitation was accepted.");
+                emailNotificationService.queueProjectInvitationCancelled(cancelledDirectInvitation);
+            }
+        }
+
         // An accepted role invitation also joins its researcher to the linked
         // Project workspace. Standalone Opportunities have no Project team.
         // An existing active membership from a direct Project invitation is
         // retained and never duplicated.
-        if (targetStatus == OpportunityInvitationStatus.ACCEPTED && linkedProject != null
-                && !projectMemberRepository.existsByProject_IdAndMember_IdAndStatus(
-                        linkedProject.getId(), authenticatedInviteeId, ResearchProjectMembershipStatus.ACTIVE
-                )) {
-            ResearchProjectMember member = new ResearchProjectMember();
-            member.setProject(linkedProject);
-            member.setMember(saved.getInvitee());
-            member.setMemberAffiliation(saved.getInviteeAffiliation());
+        if (targetStatus == OpportunityInvitationStatus.ACCEPTED && linkedProject != null) {
+            ResearchProjectMember member = existingProjectMember;
+            if (member == null) {
+                member = new ResearchProjectMember();
+                member.setProject(linkedProject);
+                member.setMember(saved.getInvitee());
+                member.setMemberAffiliation(saved.getInviteeAffiliation());
+                member.setStatus(linkedProject.getStatus() == ResearchProjectStatus.DRAFT
+                        ? ResearchProjectMembershipStatus.WAITING_FOR_PUBLISH
+                        : ResearchProjectMembershipStatus.ACTIVE);
+                member.setJoinedAt(clock.instant());
+            }
             member.setOpportunity(opportunity);
+            member.setOpportunityRole(saved.getOpportunityRole());
             member.setOpportunityInvitation(saved);
-            member.setStatus(ResearchProjectMembershipStatus.ACTIVE);
-            member.setJoinedAt(clock.instant());
             projectMemberRepository.saveAndFlush(member);
         }
 
@@ -434,6 +512,17 @@ public class OpportunityInvitationServiceImpl
         requireActiveUserForUpdate(authenticatedInviterId);
         validateResearcherRole(authenticatedInviterId);
 
+        UUID preliminaryProjectId = preliminaryOpportunity.getResearchProject() == null
+                ? null : preliminaryOpportunity.getResearchProject().getId();
+        ResearchProject linkedProject = null;
+        if (preliminaryProjectId != null) {
+            // Lock the Project before the Opportunity, matching all recruitment
+            // acceptance and publication paths.
+            linkedProject = projectRepository.findOwnedByIdForUpdate(
+                    preliminaryProjectId, authenticatedInviterId)
+                    .orElseThrow(this::opportunityNotFound);
+        }
+
         Affiliation creatorAffiliation = requireEligibleAffiliationForUpdate(
                 authenticatedInviterId,
                 preliminaryOpportunity.getCreatorAffiliation().getId()
@@ -442,6 +531,11 @@ public class OpportunityInvitationServiceImpl
         ResearchOpportunity opportunity = opportunityRepository
                 .findOwnedByIdForUpdate(opportunityId, authenticatedInviterId)
                 .orElseThrow(this::opportunityNotFound);
+        UUID lockedProjectId = opportunity.getResearchProject() == null
+                ? null : opportunity.getResearchProject().getId();
+        if (!java.util.Objects.equals(preliminaryProjectId, lockedProjectId)) {
+            throw conflict("The Opportunity's linked Project changed. Refresh and try again.");
+        }
         if (!opportunity.getCreatorAffiliation().getId().equals(creatorAffiliation.getId())) {
             throw new AccessDeniedException(
                     "The opportunity's original affiliation is no longer current."
@@ -463,6 +557,28 @@ public class OpportunityInvitationServiceImpl
                 saved, invitation.getInviter(), previousStatus, saved.getStatus(), null
         );
         emailNotificationService.queueInvitationCancelled(saved);
+
+        // Older versions allowed the same researcher to have a separate direct
+        // Project invitation and a role-specific Opportunity invitation. When
+        // the owner cancels the recruitment invite, cancel any still-pending
+        // direct Project invite too so the inbox cannot offer a stale Accept.
+        if (linkedProject != null) {
+            List<ResearchProjectInvitation> duplicatePendingInvitations =
+                    projectInvitationRepository.findPendingByProjectAndInviteeForUpdate(
+                            linkedProject.getId(), invitation.getInvitee().getId());
+            for (ResearchProjectInvitation projectInvitation : duplicatePendingInvitations) {
+                ResearchProjectInvitationStatus projectPrevious = projectInvitation.getStatus();
+                projectInvitation.setStatus(ResearchProjectInvitationStatus.CANCELLED);
+                projectInvitation.setRespondedAt(clock.instant());
+                ResearchProjectInvitation cancelledProjectInvitation =
+                        projectInvitationRepository.saveAndFlush(projectInvitation);
+                collaborationRequestAuditTrailService.recordProjectInvitationTransition(
+                        cancelledProjectInvitation, invitation.getInviter(), projectPrevious,
+                        cancelledProjectInvitation.getStatus(),
+                        "Cancelled together with the linked Opportunity invitation.");
+                emailNotificationService.queueProjectInvitationCancelled(cancelledProjectInvitation);
+            }
+        }
         return toResponse(saved);
     }
 
@@ -615,9 +731,29 @@ public class OpportunityInvitationServiceImpl
         }
     }
 
+    private void validateOpportunityAcceptableForInvitation(
+            ResearchOpportunity opportunity, ResearchProject linkedProject
+    ) {
+        // Draft role invitations can be accepted before public recruitment is
+        // published. A Draft Project grants preview-only membership; an already
+        // Active Project grants normal membership because its workspace is open.
+        if (opportunity.getStatus() == OpportunityStatus.DRAFT) {
+            if (linkedProject == null || (linkedProject.getStatus() != ResearchProjectStatus.DRAFT
+                    && linkedProject.getStatus() != ResearchProjectStatus.ACTIVE)) {
+                throw conflict("A draft Opportunity invitation can be accepted only for a linked Draft or Active Project.");
+            }
+            if (opportunity.getVisibility() == null
+                    || opportunity.getConfidentialityLevel() == null) {
+                throw conflict("The opportunity's visibility policy is incomplete.");
+            }
+            return;
+        }
+        validateOpportunityOpenForInvitation(opportunity);
+    }
+
     private void validateOpportunityOpenForInvitation(ResearchOpportunity opportunity) {
         if (opportunity.getStatus() != OpportunityStatus.OPEN) {
-            throw conflict("Only OPEN opportunities can be accepted.");
+            throw conflict("Only OPEN opportunities can be accepted unless they are invitations for a linked Draft Project.");
         }
         Instant deadline = opportunity.getApplicationDeadlineAt();
         if (deadline == null || !deadline.isAfter(clock.instant())) {
@@ -642,7 +778,7 @@ public class OpportunityInvitationServiceImpl
                 .findAllByOpportunity_IdOrderByDisplayOrderAscIdAsc(opportunity.getId());
         boolean everyRoleFilled = !roles.isEmpty()
                 && roles.stream().allMatch(role -> role.getFilledOpenings() >= role.getOpeningsTotal());
-        if (everyRoleFilled) {
+        if (everyRoleFilled && opportunity.getStatus() == OpportunityStatus.OPEN) {
             opportunity.setStatus(OpportunityStatus.FILLED);
         }
     }

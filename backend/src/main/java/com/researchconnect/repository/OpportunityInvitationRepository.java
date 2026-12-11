@@ -112,6 +112,20 @@ public interface OpportunityInvitationRepository
     @Query("""
             SELECT invitation
             FROM OpportunityInvitation invitation
+            WHERE invitation.opportunity.researchProject.id = :projectId
+              AND invitation.invitee.id = :inviteeId
+              AND invitation.status = com.researchconnect.enums.OpportunityInvitationStatus.PENDING
+            ORDER BY invitation.id ASC
+            """)
+    List<OpportunityInvitation> findPendingByProjectAndInviteeForUpdate(
+            @Param("projectId") UUID projectId,
+            @Param("inviteeId") UUID inviteeId
+    );
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT invitation
+            FROM OpportunityInvitation invitation
             WHERE invitation.id = :invitationId
               AND invitation.opportunity.id = :opportunityId
               AND invitation.inviter.id = :inviterId

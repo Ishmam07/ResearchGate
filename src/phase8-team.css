@@ -57,3 +57,4 @@
 .rgp-shared-empty{padding:14px 15px;border:1px dashed var(--line);border-radius:11px;background:var(--surface-2)}
 .rgp-phase8-readonly-note{margin:10px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2);color:var(--muted);font-size:10px;line-height:1.6}
 @media(max-width:720px){.rgp-shared-projects-head{align-items:flex-start}}
+.rgp-phase8-waiting-pill{border-color:var(--accent,#8b7bff);color:var(--accent,#b8adff);background:color-mix(in srgb,var(--accent,#8b7bff) 10%,transparent)}

@@ -3,6 +3,8 @@ package com.researchconnect.service;
 import com.researchconnect.dto.OpportunityDraftRequest;
 import com.researchconnect.dto.OpportunityDraftResponse;
 import com.researchconnect.dto.OpportunityManagementPageResponse;
+import com.researchconnect.dto.OpportunityRoleOpeningsUpdateRequest;
+import com.researchconnect.dto.OpportunityRoleRequest;
 import com.researchconnect.dto.OpportunityStatusUpdateRequest;
 import com.researchconnect.enums.OpportunityStatus;
 
@@ -61,5 +63,18 @@ public interface ResearchOpportunityService {
     OpportunityDraftResponse publishDraft(
             UUID authenticatedUserId,
             UUID opportunityId
+    );
+
+    OpportunityDraftResponse addRoleToPublishedOpportunity(
+            UUID authenticatedUserId,
+            UUID opportunityId,
+            OpportunityRoleRequest request
+    );
+
+    OpportunityDraftResponse updatePublishedRoleOpenings(
+            UUID authenticatedUserId,
+            UUID opportunityId,
+            UUID roleId,
+            OpportunityRoleOpeningsUpdateRequest request
     );
 }

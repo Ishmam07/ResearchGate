@@ -35,19 +35,28 @@ public class ResearchProjectMember {
     @JoinColumn(name = "member_affiliation_id", nullable = false, updatable = false)
     private Affiliation memberAffiliation;
 
-    // Exactly one origin is present: a direct Project invitation or an
-    // accepted role-specific Opportunity invitation for a linked campaign.
+    // A direct Project invitation may be the original membership source.
+    // A later accepted recruitment Application or Opportunity invitation can
+    // attach a role without deleting that earlier invitation history.
     @OneToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "invitation_id", updatable = false, unique = true)
     private ResearchProjectInvitation invitation;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "opportunity_id", updatable = false)
+    @JoinColumn(name = "opportunity_id")
     private ResearchOpportunity opportunity;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "opportunity_role_id", referencedColumnName = "id")
+    private OpportunityRole opportunityRole;
+
     @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "opportunity_invitation_id", updatable = false, unique = true)
+    @JoinColumn(name = "opportunity_invitation_id", unique = true)
     private OpportunityInvitation opportunityInvitation;
+
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "application_id", unique = true)
+    private OpportunityApplication application;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)

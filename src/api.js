@@ -380,6 +380,13 @@ export const researchGateApi = {
   updateMyOpportunityStatus: (opportunityId, update) => apiRequest(`/opportunities/mine/${encodeURIComponent(opportunityId)}/status`, {
     method: 'PATCH', body: update,
   }),
+  addPublishedOpportunityRole: (opportunityId, role) => apiRequest(`/opportunities/mine/${encodeURIComponent(opportunityId)}/roles`, {
+    method: 'POST', body: role,
+  }),
+  updatePublishedOpportunityRoleOpenings: (opportunityId, roleId, openingsTotal) => apiRequest(
+    `/opportunities/mine/${encodeURIComponent(opportunityId)}/roles/${encodeURIComponent(roleId)}/openings`,
+    { method: 'PATCH', body: { openingsTotal } }
+  ),
   searchOpportunities: ({ keyword, researchArea, projectStage, page = 0, size = 12 } = {}) =>
     apiRequest(`/opportunities${queryString({ keyword, researchArea, projectStage, page, size })}`),
   getOpportunityDetails: (opportunityId) => apiRequest(`/opportunities/${encodeURIComponent(opportunityId)}`),

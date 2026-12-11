@@ -3,6 +3,8 @@ package com.researchconnect.controller;
 import com.researchconnect.dto.OpportunityDraftRequest;
 import com.researchconnect.dto.OpportunityDraftResponse;
 import com.researchconnect.dto.OpportunityManagementPageResponse;
+import com.researchconnect.dto.OpportunityRoleOpeningsUpdateRequest;
+import com.researchconnect.dto.OpportunityRoleRequest;
 import com.researchconnect.dto.OpportunityStatusUpdateRequest;
 import com.researchconnect.enums.OpportunityStatus;
 import com.researchconnect.security.ResearchConnectUserDetails;
@@ -95,6 +97,34 @@ public class ResearchOpportunityController {
     ) {
         return ResponseEntity.ok(researchOpportunityService.updateMyOpportunityStatus(
                 principal.getUserId(), opportunityId, request
+        ));
+    }
+
+
+    // ==========================================
+    // PUBLISHED RECRUITMENT ROLE MANAGEMENT
+    // ==========================================
+
+    @PostMapping("/mine/{opportunityId}/roles")
+    public ResponseEntity<OpportunityDraftResponse> addPublishedRole(
+            @AuthenticationPrincipal ResearchConnectUserDetails principal,
+            @PathVariable UUID opportunityId,
+            @Valid @RequestBody OpportunityRoleRequest request
+    ) {
+        return ResponseEntity.ok(researchOpportunityService.addRoleToPublishedOpportunity(
+                principal.getUserId(), opportunityId, request
+        ));
+    }
+
+    @org.springframework.web.bind.annotation.PatchMapping("/mine/{opportunityId}/roles/{roleId}/openings")
+    public ResponseEntity<OpportunityDraftResponse> updatePublishedRoleOpenings(
+            @AuthenticationPrincipal ResearchConnectUserDetails principal,
+            @PathVariable UUID opportunityId,
+            @PathVariable UUID roleId,
+            @Valid @RequestBody OpportunityRoleOpeningsUpdateRequest request
+    ) {
+        return ResponseEntity.ok(researchOpportunityService.updatePublishedRoleOpenings(
+                principal.getUserId(), opportunityId, roleId, request
         ));
     }
 

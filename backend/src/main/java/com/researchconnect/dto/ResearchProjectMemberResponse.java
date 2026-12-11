@@ -17,5 +17,6 @@ public record ResearchProjectMemberResponse(
         ResearchProjectMembershipStatus status,
         Instant joinedAt,
         Instant removedAt,
-        long version
+        long version,
+        String recruitmentRoleName
 ) {}

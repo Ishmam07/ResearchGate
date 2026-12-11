@@ -116,3 +116,29 @@
 .bop-decision-note{margin-top:9px;padding:9px 11px;border-radius:9px;background:var(--surface-hover,#33323c);color:var(--text-secondary,#b9b6c3);font-size:10px;line-height:1.5}
 @media(max-width:1100px){.bop-card-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.bop-search-bar{grid-template-columns:1fr 1fr}.bop-search-bar>.bop-button{grid-column:2}}
 @media(max-width:720px){.bop-page{gap:15px}.bop-page-heading{align-items:flex-start;flex-direction:column}.bop-page-heading>.bop-button{width:100%}.bop-tabs{width:100%;box-sizing:border-box}.bop-tabs button{flex:1;padding:9px 10px}.bop-card-grid{grid-template-columns:1fr}.bop-search-bar{grid-template-columns:1fr}.bop-search-bar>.bop-button{grid-column:auto}.bop-owner-card{align-items:stretch;flex-direction:column}.bop-owner-actions{justify-content:flex-start;max-width:none}.bop-form-grid{grid-template-columns:1fr}.bop-span-2{grid-column:auto}.bop-overlay{padding:8px}.bop-modal{max-height:96vh;border-radius:16px}.bop-modal-head,.bop-modal-body{padding-left:15px;padding-right:15px}.bop-modal-actions{padding:12px 15px;flex-wrap:wrap}.bop-modal-actions .bop-button{flex:1}.bop-section-head{align-items:flex-start;flex-direction:column}.bop-pagination{gap:8px}.bop-pagination .bop-button{padding:8px 9px;font-size:10px}}
+
+/* Repeatable recruitment-role editor. */
+.bop-role-editor-list{display:flex;flex-direction:column;gap:11px}
+.bop-role-editor-list>.bop-section-head{margin-bottom:2px}
+.bop-role-editor-card{padding:14px;border:1px solid var(--border-subtle,#3c3b47);border-radius:13px;background:var(--surface-raised,#26252e)}
+.bop-role-editor-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;color:var(--text-primary,#f4f3fa);font-size:12px}
+.bop-role-editor-card .bop-form-grid{margin:0}
+.bop-role-editor-list>small{color:var(--text-muted,#888696);font-size:10px;line-height:1.5}
+
+/* Published Opportunity owners can expand role openings without rewriting
+   historical application and invitation references. */
+.bop-published-role-manager{display:flex;flex-direction:column;gap:12px;padding:15px;border:1px solid var(--border-subtle,#3c3b47);border-radius:14px;background:var(--surface-raised,#26252e)}
+.bop-published-role-manager .bop-section-head{align-items:flex-start}
+.bop-published-role-manager .bop-section-head p{max-width:620px;margin-top:4px;line-height:1.55}
+.bop-published-role-list{display:flex;flex-direction:column;gap:8px}
+.bop-published-role-card{display:grid;grid-template-columns:minmax(0,1fr) 130px auto;align-items:center;gap:12px;padding:11px;border:1px solid var(--border-subtle,#3c3b47);border-radius:11px;background:var(--surface-card,#202028)}
+.bop-published-role-card>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.bop-published-role-card>div>b{font-size:12px;color:var(--text-primary,#f4f3fa)}
+.bop-published-role-card>div>small{font-size:9px;color:var(--text-muted,#92909e)}
+.bop-published-role-card>label{display:flex;flex-direction:column;gap:4px;font-size:9px;color:var(--text-secondary,#aaa8b7)}
+.bop-published-role-card input{box-sizing:border-box;width:100%;padding:8px;border:1px solid var(--border-subtle,#44434f);border-radius:8px;background:var(--surface-input,#272630);color:var(--text-primary,#f4f3fa);font:inherit;font-size:11px}
+.bop-published-add-role{display:flex;flex-direction:column;gap:11px;padding:13px;border:1px dashed var(--border-subtle,#4b4955);border-radius:12px}
+.bop-published-add-role>b{font-size:11px;color:var(--text-primary,#f4f3fa)}
+.bop-published-add-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.bop-published-add-role>.bop-button{align-self:flex-start}
+@media(max-width:720px){.bop-published-role-card{grid-template-columns:1fr 100px}.bop-published-role-card>.bop-button{grid-column:1/-1}.bop-published-add-grid{grid-template-columns:1fr}}
