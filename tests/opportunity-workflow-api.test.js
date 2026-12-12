@@ -65,6 +65,7 @@ test('Opportunity workflow API wrappers preserve route contracts, session cookie
     assert.equal(calls[14].url.pathname, '/api/v1/opportunity-applications/received/me');
     assert.equal(calls[14].url.searchParams.get('status'), 'SUBMITTED');
     assert.equal(calls[15].url.pathname, `/api/v1/opportunity-applications/${applicationId}/withdraw`);
+    assert.equal(calls[15].init.method, 'POST');
     assert.equal(calls[16].url.pathname, `/api/v1/opportunities/mine/${opportunityId}/roles`);
     assert.equal(calls[16].init.method, 'POST');
     assert.deepEqual(JSON.parse(calls[16].init.body), newRole);
