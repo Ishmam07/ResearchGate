@@ -28,6 +28,7 @@ test('Direct Messages API wrappers preserve routes, payloads, pagination, sessio
     await researchGateApi.startMessageConversation(projectTarget);
     await researchGateApi.startMessageConversation(legacyTarget);
     await researchGateApi.getMessageConversations({ page: 2, size: 15 });
+    await researchGateApi.getMessageConversation(conversationId);
     await researchGateApi.getConversationMessages(conversationId, { page: 3, size: 25 });
     await researchGateApi.sendConversationMessage(conversationId, messageContent);
     await researchGateApi.markConversationRead(conversationId);
@@ -36,7 +37,7 @@ test('Direct Messages API wrappers preserve routes, payloads, pagination, sessio
     const apiCalls = requests.filter(({ url }) => url.pathname !== '/api/v1/auth/csrf');
 
     assert.equal(csrfCalls.length, 1, 'one CSRF token fetch should be reused for mutations');
-    assert.equal(apiCalls.length, 6);
+    assert.equal(apiCalls.length, 7);
 
     assert.equal(apiCalls[0].url.pathname, '/api/v1/messages/conversations');
     assert.equal(apiCalls[0].init.method, 'POST');
@@ -52,23 +53,29 @@ test('Direct Messages API wrappers preserve routes, payloads, pagination, sessio
 
     assert.equal(
       apiCalls[3].url.pathname,
-      `/api/v1/messages/conversations/${encodeURIComponent(conversationId)}/messages`,
+      `/api/v1/messages/conversations/${encodeURIComponent(conversationId)}`,
     );
-    assert.equal(apiCalls[3].url.searchParams.get('page'), '3');
-    assert.equal(apiCalls[3].url.searchParams.get('size'), '25');
+    assert.equal(apiCalls[3].init.method || 'GET', 'GET');
 
     assert.equal(
       apiCalls[4].url.pathname,
       `/api/v1/messages/conversations/${encodeURIComponent(conversationId)}/messages`,
     );
-    assert.equal(apiCalls[4].init.method, 'POST');
-    assert.deepEqual(JSON.parse(apiCalls[4].init.body), { content: messageContent });
+    assert.equal(apiCalls[4].url.searchParams.get('page'), '3');
+    assert.equal(apiCalls[4].url.searchParams.get('size'), '25');
 
     assert.equal(
       apiCalls[5].url.pathname,
+      `/api/v1/messages/conversations/${encodeURIComponent(conversationId)}/messages`,
+    );
+    assert.equal(apiCalls[5].init.method, 'POST');
+    assert.deepEqual(JSON.parse(apiCalls[5].init.body), { content: messageContent });
+
+    assert.equal(
+      apiCalls[6].url.pathname,
       `/api/v1/messages/conversations/${encodeURIComponent(conversationId)}/read`,
     );
-    assert.equal(apiCalls[5].init.method, 'PATCH');
+    assert.equal(apiCalls[6].init.method, 'PATCH');
 
     for (const { init } of apiCalls) {
       assert.equal(init.credentials, 'include', 'backend session cookie must be sent');

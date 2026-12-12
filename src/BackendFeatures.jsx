@@ -668,26 +668,16 @@ export function AdminCollaborationRequestAuditPage({ language = 'en' }) {
 }
 
 
-export function BackendNotificationsNotice({ language = 'en', isAdmin = false }) {
+export function BackendNotificationsNotice({ language = 'en' }) {
   const bn = isBn(language);
   return (
     <div className="rc-backend-notifications">
-      <div className="rc-feature-page-heading">
-        <div><span className="rc-feature-eyebrow">ACCOUNT NOTIFICATIONS</span><h1>{bn ? 'নোটিফিকেশন' : 'Notifications'}</h1><p>{bn ? 'Backend-এ থাকা notification behavior ও বর্তমান সীমাবদ্ধতা এখানে দেখানো হচ্ছে।' : 'A transparent view of the notification behavior currently provided by the backend.'}</p></div>
-        <span className="rc-feature-live-indicator"><i />{bn ? 'Backend status' : 'Backend status'}</span>
+      <div className="rc-feature-empty-inline">
+        {bn ? 'আপনার authenticated Notifications page থেকে backend inbox ব্যবহার করুন।' : 'Use the authenticated Notifications page to view your live backend inbox.'}
       </div>
-      <section className="rc-notification-status-card">
-        <span className="rc-notification-status-icon">✉</span>
-        <div><span className="rc-feature-eyebrow">AFFILIATION VERIFICATION</span><h2>{bn ? 'Email decision notifications' : 'Affiliation decision emails'}</h2><p>{isAdmin
-          ? (bn ? 'আপনি কোনো affiliation approve বা reject করলে backend affected student/faculty account-এর registered email-এ status notification queue করে।' : 'When you approve or reject an affiliation, the backend queues a status email to the affected student or faculty member.')
-          : (bn ? 'Admin আপনার affiliation approve বা reject করলে backend আপনার registered account email-এ decision notification queue করে।' : 'When an Admin approves or rejects your affiliation, the backend queues a decision notification to your registered account email.')}</p><span className="rc-feature-status rc-status-verified">{bn ? 'Server managed' : 'Server managed'}</span></div>
-      </section>
-      <div className="rc-feature-security-banner"><span>◆</span><div><b>{bn ? 'Privacy ও delivery' : 'Privacy and delivery'}</b><p>{bn ? 'Email-এ verification status এবং rejection হলে review reason থাকতে পারে। ID-card image বা card number email-এ পাঠানো হয় না। Delivery backend outbox ও SMTP configuration-এর ওপর নির্ভর করে।' : 'The email may include the verification status and, for a rejection, the review reason. ID-card images and card numbers are not included. Delivery depends on the backend outbox worker and SMTP configuration.'}</p></div></div>
-      <div className="rc-feature-empty"><span className="rc-feature-empty-symbol">i</span><div><b>{bn ? 'In-app inbox এখনো backend-এ নেই' : 'In-app notification inbox is not implemented yet'}</b><p>{bn ? 'বর্তমান backend-এ notification list/read/unread বা notification preference endpoint নেই। তাই এই page কোনো sample/fake notification দেখায় না।' : 'The current backend does not expose notification list, read/unread or notification-preference endpoints. This page therefore does not display sample or fabricated notifications.'}</p></div></div>
     </div>
   );
 }
-
 
 export function PrototypePageNotice({ page, language = 'en' }) {
   const bn = isBn(language);

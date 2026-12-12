@@ -30,5 +30,18 @@ public enum CollaborationEmailEventType {
     PROJECT_AGREEMENT_PUBLISHED,
     PROJECT_AGREEMENT_ACKNOWLEDGED,
     PROJECT_AGREEMENT_CHANGE_REQUESTED,
-    PROJECT_MEMBER_REMOVED
+    PROJECT_MEMBER_REMOVED;
+
+    /**
+     * Major decisions, assignments and material status changes use both email
+     * and the in-app inbox. Routine descriptive edits stay in-app only.
+     */
+    public boolean requiresEmail() {
+        return switch (this) {
+            case PROJECT_RESPONSIBILITY_UPDATED,
+                 PROJECT_TASK_UPDATED,
+                 PROJECT_CONTRIBUTION_UPDATED -> false;
+            default -> true;
+        };
+    }
 }

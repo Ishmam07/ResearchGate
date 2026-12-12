@@ -36,6 +36,7 @@ import com.researchconnect.repository.ResearchProjectRepository;
 import com.researchconnect.repository.UserRepository;
 import com.researchconnect.repository.UserRoleRepository;
 import com.researchconnect.service.ResearchProjectService;
+import com.researchconnect.service.InAppNotificationService;
 import com.researchconnect.service.ResearchProjectInvitationService;
 import com.researchconnect.service.ResearchProjectCollaborationService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -93,6 +94,9 @@ public class ResearchProjectServiceImpl implements ResearchProjectService {
 
     @Autowired
     private ResearchProjectCollaborationService projectCollaborationService;
+
+    @Autowired
+    private InAppNotificationService inAppNotificationService;
 
 
     // =====================================================
@@ -663,6 +667,9 @@ public class ResearchProjectServiceImpl implements ResearchProjectService {
 
         ResearchProjectMilestone savedMilestone =
                 milestoneRepository.saveAndFlush(milestone);
+        notifyActiveProjectMembers(project, authenticatedUserId, "PROJECT_MILESTONE_CREATED",
+                "New project milestone", "A new milestone was added: " + savedMilestone.getTitle() + ".",
+                savedMilestone.getId());
 
         return toMilestoneResponse(savedMilestone);
     }
@@ -746,10 +753,27 @@ public class ResearchProjectServiceImpl implements ResearchProjectService {
 
         ResearchProjectMilestone saved =
                 milestoneRepository.saveAndFlush(milestone);
+        notifyActiveProjectMembers(project, authenticatedUserId, "PROJECT_MILESTONE_UPDATED",
+                "Project milestone updated", "The milestone was updated: " + saved.getTitle() + ".",
+                saved.getId());
 
         return toMilestoneResponse(saved);
     }
 
+
+    private void notifyActiveProjectMembers(
+            ResearchProject project, UUID actorUserId, String type,
+            String title, String body, UUID milestoneId
+    ) {
+        for (ResearchProjectMember member : projectMemberRepository.findActiveMembersByProjectId(project.getId())) {
+            if (!member.getMember().getId().equals(actorUserId)) {
+                inAppNotificationService.createNotification(
+                        member.getMember(), project.getOwner(), type, title, body,
+                        "MILESTONE", milestoneId
+                );
+            }
+        }
+    }
 
     // =====================================================
     // ACCOUNT AND ROLE AUTHORIZATION

@@ -31,3 +31,12 @@ The test profile uses `ddl-auto=validate` and Flyway migrations. Tests that writ
 See [`docs/phase-6.2-account-lifecycle.md`](docs/phase-6.2-account-lifecycle.md) for the deactivation, reactivation, controlled pseudonymization, audit history, data-retention decisions, concurrency controls and test commands.
 
 The deletion endpoint performs controlled pseudonymization, not a physical `DELETE` of the user row. The stable UUID and academic verification/history relationships are retained; direct login/profile identifiers are replaced or redacted and private ID-card bytes are removed.
+
+
+## In-app notifications
+
+Migration `V37__create_notification_inbox.sql` creates the per-user inbox table. Migration `V45__complete_in_app_notification_types.sql` expands its event constraint while preserving existing notification records. The authenticated API is exposed under `/api/v1/notifications`: paginated list (`page`, `size`, `unreadOnly`), unread count, mark one read, and mark all read. Notification ownership is enforced in the repository query; a user cannot inspect or mutate another account's notification.
+
+Major collaboration events create an in-app row in the same business transaction as the existing transactional email-outbox row. SMTP delivery remains asynchronous and independent from inbox persistence. Routine project descriptive-field edits, milestone activity and direct messages create in-app notifications only. Material task/responsibility status transitions remain Email + In-app. The explicit email policy is implemented by `CollaborationEmailEventType.requiresEmail()`; new event types default to email + in-app until deliberately classified as routine. OTP, signup and password-reset messages remain security emails and do not create inbox notifications.
+
+The frontend inbox is `src/BackendNotificationsPage.jsx`; the unread bell badge is refreshed on workspace focus and periodically. Frontend API contract test: `tests/notification-inbox-api.test.js`. Backend unit coverage includes `InAppNotificationServiceImplTest`, `CollaborationInAppDeliveryTest`, `AffiliationInAppDeliveryTest` and `NotificationDeliveryPolicyTest`.

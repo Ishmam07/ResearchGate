@@ -53,6 +53,13 @@ public class DirectMessageController {
         return ResponseEntity.ok(directMessageService.getMyConversations(principal.getUserId(), page, size));
     }
 
+    @GetMapping("/conversations/{conversationId}")
+    public ResponseEntity<DirectMessageConversationResponse> getConversation(
+            @AuthenticationPrincipal ResearchConnectUserDetails principal,
+            @PathVariable UUID conversationId) {
+        return ResponseEntity.ok(directMessageService.getConversation(principal.getUserId(), conversationId));
+    }
+
     @GetMapping("/conversations/{conversationId}/messages")
     public ResponseEntity<DirectMessagePageResponse> getMessages(
             @AuthenticationPrincipal ResearchConnectUserDetails principal,

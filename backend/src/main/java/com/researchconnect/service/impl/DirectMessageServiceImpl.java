@@ -22,6 +22,7 @@ import com.researchconnect.repository.ResearchProjectRepository;
 import com.researchconnect.repository.ResearchProjectMemberRepository;
 import com.researchconnect.repository.UserRepository;
 import com.researchconnect.service.DirectMessageService;
+import com.researchconnect.service.InAppNotificationService;
 import com.researchconnect.events.DirectMessageSentEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,6 +37,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.UUID;
+import com.researchconnect.entity.User;
 
 @Service
 public class DirectMessageServiceImpl implements DirectMessageService {
@@ -66,6 +68,9 @@ public class DirectMessageServiceImpl implements DirectMessageService {
 
     @Autowired
     private ApplicationEventPublisher eventPublisher;
+
+    @Autowired
+    private InAppNotificationService inAppNotificationService;
 
     @Override
     @Transactional
@@ -154,6 +159,17 @@ public class DirectMessageServiceImpl implements DirectMessageService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public DirectMessageConversationResponse getConversation(UUID authenticatedUserId, UUID conversationId) {
+        requireEligibleResearcher(authenticatedUserId, false);
+        DirectMessageConversation conversation = conversationRepository.findParticipantConversation(
+                conversationId, authenticatedUserId
+        ).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Conversation not found."));
+        requireConversationAccess(conversation, authenticatedUserId, false);
+        return toConversationResponse(conversation, authenticatedUserId);
+    }
+
+    @Override
     @Transactional
     public DirectMessagePageResponse getMessages(UUID authenticatedUserId, UUID conversationId, int page, int size) {
         requireEligibleResearcher(authenticatedUserId, false);
@@ -189,8 +205,18 @@ public class DirectMessageServiceImpl implements DirectMessageService {
         conversation.setLastMessageAt(saved.getCreatedAt() == null ? Instant.now() : saved.getCreatedAt());
         conversationRepository.save(conversation);
 
-        UUID recipientId = conversation.getApplicant().getId().equals(authenticatedUserId)
-                ? conversation.getOwner().getId() : conversation.getApplicant().getId();
+        User recipient = conversation.getApplicant().getId().equals(authenticatedUserId)
+                ? conversation.getOwner() : conversation.getApplicant();
+        UUID recipientId = recipient.getId();
+        inAppNotificationService.createNotification(
+                recipient,
+                saved.getSender(),
+                "NEW_MESSAGE",
+                "New message from " + saved.getSender().getUsername(),
+                saved.getSender().getUsername() + " sent you a new message.",
+                "MESSAGE_CONVERSATION",
+                conversation.getId()
+        );
         eventPublisher.publishEvent(new DirectMessageSentEvent(
                 recipientId, authenticatedUserId, conversation.getId(), preview(content)
         ));

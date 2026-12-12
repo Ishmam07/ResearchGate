@@ -7,6 +7,7 @@ import './researchconnect-theme.css';
 import './reference-landing.css';
 import './research-gate-refinement.css';
 import './backend-integration.css';
+import './backend-notifications.css';
 import './dashboard-analytics.css';
 import './full-ui-ux-polish.css';
 import './auth-workspace-experience.css';

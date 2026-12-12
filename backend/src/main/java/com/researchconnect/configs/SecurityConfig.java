@@ -205,6 +205,12 @@ public class SecurityConfig {
                                 "/api/v1/messages/**"
                         ).hasAnyRole("STUDENT", "FACULTY")
 
+                        // Authenticated accounts (including Admin) may read only their own inbox.
+                        .requestMatchers(
+                                "/api/v1/notifications",
+                                "/api/v1/notifications/**"
+                        ).authenticated()
+
                         // Deny every endpoint not explicitly permitted.
 
                         .anyRequest().denyAll()

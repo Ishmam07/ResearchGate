@@ -18,7 +18,7 @@ The frontend now uses the authenticated Spring Boot backend for the features tha
 - **Saved Items:** authenticated users can save, list and remove both researchers and opportunities; the backend rechecks target visibility and the Saved page is connected through `src/BackendSavedItemsPage.jsx`.
 - **Admin verification:** backend-issued `ADMIN` role login, pending verification queue, protected private document preview, reasoned approve/reject decisions and per-verification-record affiliation audit history.
 - **Collaboration Request Audit History:** the new read-only Admin API and separate Admin screen search append-only state-transition events for Opportunity Applications, Opportunity Invitations and Project Invitations. This is separate from affiliation-verification and account-lifecycle audit history.
-- **Email notifications:** Admin affiliation decisions enqueue server-managed decision emails. Delivery is handled by the backend outbox worker and SMTP configuration.
+- **Notifications:** authenticated Student, Faculty and Admin accounts have a private paginated in-app inbox, unread count, per-item read state and mark-all-read. The topbar bell displays the unread badge and refreshes on a timer/focus. Major collaboration decisions are delivered through both the existing transactional email outbox and the in-app inbox; routine descriptive edits, milestones and direct messages are in-app only. Email delivery remains asynchronous and SMTP failures do not remove the in-app item.
 
 Admin sign-in is **not a local demo**. There is no Admin role selector, mock Admin credential or public Admin signup. The account must already exist and have the backend `ADMIN` role assigned by an authorized operator. Student and faculty accounts use the same sign-in form; the role returned by the backend determines the workspace.
 
@@ -26,7 +26,7 @@ Admin sign-in is **not a local demo**. There is no Admin role selector, mock Adm
 
 Smart matching, automated matching explanations, some broader team-management workflows, feedback, portfolio records and moderation remain prototype/deferred areas for signed-in backend users. Project team membership and invitations are implemented in the backend; Responsibilities, Tasks, Contribution Ledger and Working Agreements remain distinct Phase 8 modules. Accepted Opportunity applications do not silently create Project membership.
 
-The current backend still does not expose an in-app notification inbox/read-state or notification-preference API. Migration V37 creates the notification table, but no notification entity/service/controller or connected inbox UI is present in this snapshot. The transactional email outbox is separate. User blocking, reports/appeals, opportunity moderation and taxonomy management are also not yet available as full backend workflows. Opportunity posting and application APIs are available to Student/Faculty owners and applicants; they are not an Admin moderation console. The Admin workspace exposes account lifecycle, affiliation-verification/per-case audit, and collaboration-request audit operations only.
+The notification inbox is implemented on the V37 `in_app_notifications` table; V45 expands the allowed notification types without deleting existing rows. The in-app inbox and transactional email outboxes are separate delivery channels. Notification preferences and real-time push delivery are not implemented. User blocking, reports/appeals, opportunity moderation and taxonomy management are also not yet available as full backend workflows. Opportunity posting and application APIs are available to Student/Faculty owners and applicants; they are not an Admin moderation console. The Admin workspace exposes account lifecycle, affiliation-verification/per-case audit, and collaboration-request audit operations only.
 
 Backend-only controls such as private file storage, upload rate limits, retention/deletion scheduling, transactional email outbox and database audit persistence are enforced by the backend. They do not require separate user-facing frontend actions.
 
@@ -87,7 +87,8 @@ The frontend client is in `src/api.js`; backend-connected screens are in `src/Ba
 | Admin private document | `GET /api/v1/admin/affiliation-verifications/{verificationRecordId}/document` |
 | Admin decision | `PUT /api/v1/admin/affiliation-verifications/{verificationRecordId}/decision` |
 | Per-case affiliation audit | `GET /api/v1/admin/affiliation-verifications/{verificationRecordId}/audit-events` |
-| Direct Messages | `POST/GET /api/v1/messages/conversations`, `GET/POST /api/v1/messages/conversations/{conversationId}/messages`, `PATCH /api/v1/messages/conversations/{conversationId}/read` |
+| Direct Messages | `POST/GET /api/v1/messages/conversations`, `GET /api/v1/messages/conversations/{conversationId}`, `GET/POST /api/v1/messages/conversations/{conversationId}/messages`, `PATCH /api/v1/messages/conversations/{conversationId}/read` |
+| Notification inbox | `GET /api/v1/notifications?page=0&size=20&unreadOnly=false`, `GET /api/v1/notifications/unread-count`, `PATCH /api/v1/notifications/{notificationId}/read`, `PATCH /api/v1/notifications/read-all` |
 | Saved Items | `POST/GET /api/v1/saved-items`, `DELETE /api/v1/saved-items/{savedItemId}` |
 | Collaboration request audit search (Admin) | `GET /api/v1/admin/collaboration-request-audit-events` with request type/ID, actor and timestamp filters plus pagination |
 
@@ -126,7 +127,10 @@ After starting the backend and frontend, verify with accounts and email addresse
 10. Admin login using the real provisioned `ADMIN` account; verify queue pagination, private image preview, approve/reject with a valid reason, audit history and decision email delivery.
 11. Confirm a non-Admin user receives a backend authorization denial on Admin endpoints.
 12. As an active Admin, open **Collaboration audit**, filter by request type/ID, actor and time range, verify pagination and confirm the page is read-only.
-13. Confirm the user-facing Notifications page still clearly reports that the in-app inbox is not implemented; email outbox messages must not be represented as inbox items.
+13. Verify the Notifications page, topbar bell and sidebar show the backend unread count; new items appear after refresh/focus, the All/Unread filters paginate correctly, opening an item marks it read, and Mark all read clears the unread count.
+14. Submit an Opportunity application, send/decide/cancel Opportunity and Project invitations, perform affiliation verification, key assignments/decisions, contribution review/dispute and agreement changes; verify each major event creates both an email outbox entry and an in-app notification for the intended recipient.
+15. Update a task/responsibility/contribution's routine fields/status, create/update a milestone and send a direct message; verify these create in-app notifications only (no additional collaboration email outbox row). Confirm message notification text does not expose message content.
+16. Verify a user cannot read or mark another user's notification as read; the endpoint returns not found and leaves the other account's read state unchanged.
 
 Do not use real student identity documents in screenshots, test fixtures or Git commits. The backend stores verification documents privately and serves them only through the authorized Admin endpoint.
 
@@ -134,7 +138,8 @@ Do not use real student identity documents in screenshots, test fixtures or Git 
 
 - `src/App.jsx` — primary application state, role routing, login/signup/reset flows and page composition.
 - `src/api.js` — authenticated API client, CSRF handling, JSON/multipart/binary requests.
-- `src/BackendFeatures.jsx` / `src/collaboration-audit.css` — affiliation, discovery, Admin verification/audit, collaboration request audit and notification status UI.
+- `src/BackendFeatures.jsx` / `src/collaboration-audit.css` — affiliation, discovery, Admin verification/audit and collaboration request audit.
+- `src/BackendNotificationsPage.jsx` / `src/backend-notifications.css` — bilingual in-app notification inbox, unread filters, read actions, pagination and bell badge.
 - `src/ResearchProjectsPage.jsx` / `src/research-projects.css` — API-connected Phase 7 Project Workspace, lifecycle, milestone UI and recruitment entry points.
 - `src/BackendOpportunitiesPage.jsx` / `src/backend-opportunities.css` — Opportunity discovery, posting, draft/publish lifecycle, applications and owner review.
 - `src/OpportunityInvitations.jsx` / `src/opportunity-invitations.css` — incoming Opportunity invitation inbox and owner-side role-specific invitation management.
@@ -144,6 +149,7 @@ Do not use real student identity documents in screenshots, test fixtures or Git 
 - `tests/opportunity-workflow-api.test.js` — Opportunity discovery, draft/publish, applications and Project-link API contract test.
 - `tests/opportunity-invitations-api.test.js` — Opportunity invitation endpoint, payload, session-cookie and CSRF contract test.
 - `tests/direct-messaging-api.test.js` / `tests/saved-items-api.test.js` — Messages and Saved Items frontend API contracts.
+- `tests/notification-inbox-api.test.js` — notification inbox, unread count, per-item read and mark-all-read API/CSRF contract.
 - `tests/collaboration-audit-api.test.js` — Admin collaboration audit history filter/pagination API contract.
 - `src/backend-integration.css` — styling for backend-connected screens and status notices.
 - `src/data.js` and `src/matching.js` — local illustrative prototype data and matching demonstration used by modules whose backend APIs are not available yet.

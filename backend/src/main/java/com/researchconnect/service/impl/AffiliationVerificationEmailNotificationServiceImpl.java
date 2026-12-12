@@ -8,6 +8,7 @@ import com.researchconnect.enums.VerificationStatus;
 import com.researchconnect.repository.AffiliationVerificationEmailOutboxRepository;
 import com.researchconnect.service.AffiliationVerificationEmailNotificationService;
 import com.researchconnect.service.NotificationEmailService;
+import com.researchconnect.service.InAppNotificationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -42,15 +43,18 @@ public class AffiliationVerificationEmailNotificationServiceImpl
     private final AffiliationVerificationEmailOutboxRepository outboxRepository;
     private final NotificationEmailService emailService;
     private final Clock clock;
+    private final InAppNotificationService inAppNotificationService;
 
     public AffiliationVerificationEmailNotificationServiceImpl(
             AffiliationVerificationEmailOutboxRepository outboxRepository,
             NotificationEmailService emailService,
-            Clock clock
+            Clock clock,
+            InAppNotificationService inAppNotificationService
     ) {
         this.outboxRepository = outboxRepository;
         this.emailService = emailService;
         this.clock = clock;
+        this.inAppNotificationService = inAppNotificationService;
     }
 
     @Override
@@ -96,9 +100,23 @@ public class AffiliationVerificationEmailNotificationServiceImpl
         notification.setAttemptCount(0);
         notification.setNextAttemptAt(clock.instant());
 
-        // This outbox insert joins the Admin decision transaction. If the
-        // verification decision rolls back, its email notification rolls back too.
+        // Persist both delivery channels in the Admin decision transaction.
+        // Email delivery remains asynchronous; the in-app item is immediately
+        // available after commit and is not coupled to SMTP success.
         outboxRepository.save(notification);
+        boolean approved = verificationRecord.getStatus() == VerificationStatus.VERIFIED;
+        String status = approved ? "approved" : "rejected";
+        inAppNotificationService.createNotification(
+                verificationRecord.getUser(),
+                verificationRecord.getReviewer(),
+                "AFFILIATION_VERIFICATION_DECIDED",
+                "Affiliation verification " + status,
+                "Your " + affiliation.getAffiliationType().name().toLowerCase().replace('_', ' ')
+                        + " affiliation with " + affiliation.getInstitutionName() + " was " + status
+                        + ". Review note: " + verificationRecord.getDecisionReason(),
+                "AFFILIATION_VERIFICATION",
+                verificationRecord.getId()
+        );
     }
 
     @Override

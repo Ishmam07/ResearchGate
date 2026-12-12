@@ -38,9 +38,9 @@ function Pagination({ page, totalPages, onChange, language }) {
   );
 }
 
-export default function BackendRequestsPage({ language = 'en', onOpenMessage }) {
+export default function BackendRequestsPage({ language = 'en', onOpenMessage, initialTab = 'received' }) {
   const bn = language === 'bn';
-  const [tab, setTab] = useState('received');
+  const [tab, setTab] = useState(['received', 'sent', 'invitations'].includes(initialTab) ? initialTab : 'received');
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(0);
   const [received, setReceived] = useState(null);
