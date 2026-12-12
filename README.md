@@ -75,14 +75,18 @@ The frontend client is in `src/api.js`; backend-connected screens are in `src/Ba
 | Affiliation | `GET /api/v1/profiles/me/affiliations`, `PUT /api/v1/profiles/me/affiliations/{affiliationId}` |
 | ID-card upload | `POST /api/v1/profiles/me/affiliations/{affiliationId}/verification-document` (multipart field: `file`) |
 | Researcher discovery | `GET /api/v1/researchers` |
-| Research projects | `GET/POST /api/v1/research-projects`, `GET/PUT /api/v1/research-projects/{projectId}`, `PATCH /api/v1/research-projects/{projectId}/status` |
+| Research projects | `GET/POST /api/v1/research-projects`, `GET /api/v1/research-projects/shared`, `GET/PUT /api/v1/research-projects/{projectId}`, `PATCH /api/v1/research-projects/{projectId}/status` |
 | Project milestones | `POST /api/v1/research-projects/{projectId}/milestones`, `PUT /api/v1/research-projects/{projectId}/milestones/{milestoneId}` |
 | Project-linked recruitment draft | `POST /api/v1/research-projects/{projectId}/opportunities/drafts` |
-| Opportunity drafts & publishing | `POST /api/v1/opportunities/drafts`, `GET/PUT /api/v1/opportunities/drafts/{opportunityId}`, `POST /api/v1/opportunities/drafts/{opportunityId}/publish` |
-| Opportunity owner management | `GET /api/v1/opportunities/mine`, `GET /api/v1/opportunities/mine/{opportunityId}`, `PATCH /api/v1/opportunities/mine/{opportunityId}/status` |
+| Opportunity drafts & publishing | `POST /api/v1/opportunities/drafts`, `GET/PUT/PATCH /api/v1/opportunities/drafts/{opportunityId}`, `POST /api/v1/opportunities/drafts/{opportunityId}/publish` |
+| Opportunity owner management | `GET /api/v1/opportunities/mine`, `GET /api/v1/opportunities/mine/{opportunityId}`, `PATCH /api/v1/opportunities/mine/{opportunityId}/status`, `POST /api/v1/opportunities/mine/{opportunityId}/roles`, `PATCH /api/v1/opportunities/mine/{opportunityId}/roles/{roleId}/openings` |
 | Opportunity discovery | `GET /api/v1/opportunities`, `GET /api/v1/opportunities/{opportunityId}` |
 | Opportunity applications | `POST /api/v1/opportunities/{opportunityId}/applications`, `GET /api/v1/opportunities/{opportunityId}/applications`, `PATCH /api/v1/opportunities/{opportunityId}/applications/{applicationId}/status`, `GET /api/v1/opportunity-applications/me`, `GET /api/v1/opportunity-applications/received/me`, `POST /api/v1/opportunity-applications/{applicationId}/withdraw` |
 | Opportunity invitations | `POST /api/v1/opportunities/{opportunityId}/invitations`, `GET /api/v1/opportunities/{opportunityId}/invitations`, `GET /api/v1/opportunity-invitations/me`, `GET /api/v1/opportunity-invitations/me/{invitationId}`, `POST /api/v1/opportunity-invitations/{invitationId}/decision`, `POST /api/v1/opportunities/{opportunityId}/invitations/{invitationId}/cancel` |
+| Project invitations and team | `POST /api/v1/research-projects/{projectId}/invitations`, `GET /api/v1/project-invitations/me`, `GET /api/v1/project-invitations/sent`, `GET /api/v1/research-projects/{projectId}/invitations`, `POST /api/v1/project-invitations/{invitationId}/decision`, `POST /api/v1/research-projects/{projectId}/invitations/{invitationId}/cancel`, `GET /api/v1/research-projects/{projectId}/team`, `DELETE /api/v1/research-projects/{projectId}/members/{memberId}` |
+| Project collaboration workspace | Under `/api/v1/research-projects/{projectId}`: `/responsibilities/**`, `/tasks/**`, `/contributions/**`, `/working-agreement`, `/working-agreements/**` (including assignment/decision/status/history, review/dispute and acknowledgement actions) |
+| Admin user directory and lifecycle | `GET /api/v1/admin/users`, `GET /api/v1/admin/users/{userId}`, `GET /api/v1/admin/administrators`, `PUT /api/v1/admin/users/{userId}/deactivation`, `PUT /api/v1/admin/users/{userId}/reactivation`, `DELETE /api/v1/admin/users/{userId}`, `GET /api/v1/admin/users/{userId}/lifecycle-audit-events` |
+| Admin monitoring | `GET /api/v1/admin/monitoring/overview` |
 | Admin queue | `GET /api/v1/admin/affiliation-verifications` |
 | Admin private document | `GET /api/v1/admin/affiliation-verifications/{verificationRecordId}/document` |
 | Admin decision | `PUT /api/v1/admin/affiliation-verifications/{verificationRecordId}/decision` |
@@ -107,11 +111,9 @@ cd backend
 ./mvnw -Dspring.profiles.active=test test
 ```
 
-`npm test` runs the built-in Node contract tests for the Project Workspace API wrappers and Opportunity workflow wrappers, including routes, payloads, session-cookie and CSRF-header assertions. `npm run build` verifies that Vite can compile and bundle the full frontend.
+`npm test` runs the built-in Node contract tests for the Project Workspace, Opportunity workflow/invitation, Direct Messages, Saved Items, Notification Inbox and Admin collaboration-audit API wrappers. The tests assert routes, payloads, session-cookie handling and CSRF headers. `npm run build` verifies that Vite can compile and bundle the full frontend.
 
-The backend test profile must point to the dedicated `researchconnect_test` database. Flyway applies the new `V28__link_projects_and_opportunities.sql` migration as part of backend startup/test context initialization. Do not point the test profile at a development or production database. The backend integration suite exercises ownership, both Project/Opportunity entry paths, lifecycle synchronization and authorization, alongside the pre-existing backend regression tests. The service checks and PostgreSQL partial unique index enforce the one-active-campaign rule. A live browser end-to-end test additionally requires a running Spring Boot backend, test database and Student/Faculty accounts.
-
-Automated tests for the collaboration audit API wrapper are added in `tests/collaboration-audit-api.test.js`. Backend audit service and Admin security coverage are added to the related integration suites; run the local commands above before relying on these tests.
+The backend test profile must point to the dedicated `researchconnect_test` database. Flyway validates and applies the repository's checked-in migrations (currently through V45) during backend test-context initialization. Do not point the test profile at a development or production database. PostgreSQL-backed service integration tests cover opportunity draft creation/update/patch, owner isolation, version-aware lifecycle transitions, campus discovery visibility, filtering, pagination and privacy-safe creator details, in addition to the application/invitation and Project workflow suites. A live browser end-to-end test additionally requires a running Spring Boot backend, test database and Student/Faculty accounts.
 
 After starting the backend and frontend, verify with accounts and email addresses you control:
 
@@ -119,18 +121,20 @@ After starting the backend and frontend, verify with accounts and email addresse
 2. Password-reset OTP and new-password login.
 3. Researcher profile create/update, weekly availability and visibility update.
 4. Affiliation record display, department/program update, private document upload, rejection reason and eligible resubmission.
-5. Discovery search with keyword, focus category, focus name and pagination.
+5. Researcher discovery: search by keyword, focus category and focus name; verify pagination and visibility rules.
 6. Project Workspace: list/search/filter/paginate own projects, create using a current DIU affiliation, view details, update with the expected version, exercise allowed lifecycle transitions, create/update milestones and verify another account cannot access the owner’s project.
-7. Recruitment-first path: create a standalone Opportunity draft, complete/publish it after affiliation verification, then create a Project from that Opportunity. Confirm the source Opportunity is shown in Project recruitment history and remains linked to that Project.
-8. Project-first path: open a Project, choose “Find collaborators / Post an opportunity”, save a linked draft, complete the brief and publish it. Confirm only the Opportunity brief is discoverable, not Project milestones or private workspace details.
-9. Opportunity lifecycle: review applications, move a Project to ON_HOLD and verify OPEN recruitment pauses; return Project to ACTIVE and manually reopen only after checking a future deadline. Verify terminal Project states cancel draft/active linked campaigns. An accepted applicant must not appear as a Project member automatically.
-10. Admin login using the real provisioned `ADMIN` account; verify queue pagination, private image preview, approve/reject with a valid reason, audit history and decision email delivery.
-11. Confirm a non-Admin user receives a backend authorization denial on Admin endpoints.
-12. As an active Admin, open **Collaboration audit**, filter by request type/ID, actor and time range, verify pagination and confirm the page is read-only.
-13. Verify the Notifications page, topbar bell and sidebar show the backend unread count; new items appear after refresh/focus, the All/Unread filters paginate correctly, opening an item marks it read, and Mark all read clears the unread count.
-14. Submit an Opportunity application, send/decide/cancel Opportunity and Project invitations, perform affiliation verification, key assignments/decisions, contribution review/dispute and agreement changes; verify each major event creates both an email outbox entry and an in-app notification for the intended recipient.
-15. Update a task/responsibility/contribution's routine fields/status, create/update a milestone and send a direct message; verify these create in-app notifications only (no additional collaboration email outbox row). Confirm message notification text does not expose message content.
-16. Verify a user cannot read or mark another user's notification as read; the endpoint returns not found and leaves the other account's read state unchanged.
+7. Opportunity owner management: create a draft, read it, perform full and partial updates, list by status/project with pagination, and add a role/update its openings after publication. Verify only the owner can read/edit/close it, stale expected versions return a conflict, and invalid status transitions are rejected.
+8. Opportunity discovery: search by keyword (including role and requirement names), research area and project stage; verify pagination. Confirm PRIVATE, CONFIDENTIAL and non-OPEN opportunities are excluded and a private creator's identity is not exposed.
+9. Opportunity applications: submit as a verified researcher, review as the owner, test accept/reject rules, and withdraw only while SUBMITTED or UNDER_REVIEW. Confirm withdrawal persists, appears in request history/audit and is unavailable after acceptance.
+10. Recruitment-first path: create a standalone Opportunity draft, complete/publish it after affiliation verification, then create a Project from that Opportunity. Confirm the source Opportunity is shown in Project recruitment history and remains linked to that Project.
+11. Project-first path: open a Project, choose “Find collaborators / Post an opportunity”, save a linked draft, complete the brief and publish it. Confirm only the Opportunity brief is discoverable, not Project milestones or private workspace details.
+12. Opportunity/Project lifecycle: move a Project to ON_HOLD and verify OPEN recruitment pauses; return Project to ACTIVE and manually reopen only after checking a future deadline. Verify terminal Project states cancel draft/active linked campaigns. An accepted applicant must not appear as a Project member automatically.
+13. Admin login using the real provisioned `ADMIN` account; verify affiliation-verification queue pagination, private image preview, approve/reject with a valid reason, audit history and decision email delivery.
+14. Confirm a non-Admin user receives a backend authorization denial on Admin endpoints.
+15. As an active Admin, open **Collaboration audit**, filter by request type/ID, actor and time range, verify pagination and confirm the page is read-only.
+16. Verify the Notifications page, topbar bell and sidebar show the backend unread count; new items appear after refresh/focus, the All/Unread filters paginate correctly, opening an item marks it read, and Mark all read clears the unread count.
+17. Submit an Opportunity application, send/decide/cancel Opportunity and Project invitations, perform affiliation verification, key assignments/decisions, contribution review/dispute and agreement changes; verify each major event creates both an email outbox entry and an in-app notification for the intended recipient.
+18. Update a task/responsibility/contribution's routine fields/status, create/update a milestone and send a direct message; verify these create in-app notifications only (no additional collaboration email outbox row). Confirm message notification text does not expose message content and one user cannot read or mark another user's notification as read.
 
 Do not use real student identity documents in screenshots, test fixtures or Git commits. The backend stores verification documents privately and serves them only through the authorized Admin endpoint.
 
@@ -145,6 +149,9 @@ Do not use real student identity documents in screenshots, test fixtures or Git 
 - `src/OpportunityInvitations.jsx` / `src/opportunity-invitations.css` — incoming Opportunity invitation inbox and owner-side role-specific invitation management.
 - `backend/src/main/resources/db/migration/V28__link_projects_and_opportunities.sql` — owner/affiliation-safe Project–Opportunity relationship and one-active-campaign database constraint.
 - `backend/src/main/resources/db/migration/V39__create_collaboration_request_audit_events.sql` — append-only application/invitation state-transition history.
+- `backend/src/main/resources/db/migration/V45__complete_in_app_notification_types.sql` — forward-only expansion of persisted in-app notification event types.
+- `backend/src/test/java/com/researchconnect/service/impl/ResearchOpportunityServiceImplIntegrationTest.java` / `OpportunityDiscoveryServiceImplIntegrationTest.java` — PostgreSQL-backed owner-management and campus-discovery service coverage.
+- `backend/docs/opportunity-service-test-coverage.md` — focused Opportunity service test scope and commands.
 - `tests/research-project-api.test.js` — Project API route, payload, session-cookie and CSRF contract test.
 - `tests/opportunity-workflow-api.test.js` — Opportunity discovery, draft/publish, applications and Project-link API contract test.
 - `tests/opportunity-invitations-api.test.js` — Opportunity invitation endpoint, payload, session-cookie and CSRF contract test.

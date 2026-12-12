@@ -40,3 +40,17 @@ Migration `V37__create_notification_inbox.sql` creates the per-user inbox table.
 Major collaboration events create an in-app row in the same business transaction as the existing transactional email-outbox row. SMTP delivery remains asynchronous and independent from inbox persistence. Routine project descriptive-field edits, milestone activity and direct messages create in-app notifications only. Material task/responsibility status transitions remain Email + In-app. The explicit email policy is implemented by `CollaborationEmailEventType.requiresEmail()`; new event types default to email + in-app until deliberately classified as routine. OTP, signup and password-reset messages remain security emails and do not create inbox notifications.
 
 The frontend inbox is `src/BackendNotificationsPage.jsx`; the unread bell badge is refreshed on workspace focus and periodically. Frontend API contract test: `tests/notification-inbox-api.test.js`. Backend unit coverage includes `InAppNotificationServiceImplTest`, `CollaborationInAppDeliveryTest`, `AffiliationInAppDeliveryTest` and `NotificationDeliveryPolicyTest`.
+
+
+## Opportunity service integration tests
+
+`ResearchOpportunityServiceImplIntegrationTest` and `OpportunityDiscoveryServiceImplIntegrationTest` exercise the real Opportunity services and PostgreSQL repositories against `researchconnect_test`. They cover draft CRUD and patching, owner-only access, role identity preservation, version-aware status transitions, campus visibility, search filters, pagination, private creator redaction and invalid input handling.
+
+Run only these suites with:
+
+```bash
+./mvnw -Dspring.profiles.active=test \
+  -Dtest=ResearchOpportunityServiceImplIntegrationTest,OpportunityDiscoveryServiceImplIntegrationTest test
+```
+
+See [`docs/opportunity-service-test-coverage.md`](docs/opportunity-service-test-coverage.md) for the full coverage inventory. Always run the full suite before merging.
