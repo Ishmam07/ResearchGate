@@ -111,6 +111,38 @@ export default function BackendRequestsPage({ language = 'en', onOpenMessage, in
     }
   };
 
+  const withdrawApplication = async (application) => {
+    const confirmed = window.confirm(
+      bn
+        ? 'আপনি কি এই application প্রত্যাহার করতে চান?'
+        : 'Are you sure you want to withdraw this application?',
+    );
+    if (!confirmed) return;
+
+    setBusyApplicationId(application.id);
+    setError('');
+    setNotice('');
+    try {
+      await api.withdrawOpportunityApplication(application.id);
+      const refreshed = await load('sent', page, status);
+      if (!refreshed) return;
+
+      if (!refreshed.content?.length && page > 0) {
+        setPage(Math.max(0, (refreshed.totalPages || 1) - 1));
+      }
+
+      setNotice(bn
+        ? 'আপনার application সফলভাবে প্রত্যাহার করা হয়েছে।'
+        : 'Your application has been withdrawn successfully.');
+    } catch (requestError) {
+      setError(requestError?.message || (bn
+        ? 'Application প্রত্যাহার করা যায়নি।'
+        : 'Could not withdraw this application.'));
+    } finally {
+      setBusyApplicationId('');
+    }
+  };
+
   const openApplicationConversation = async (application) => {
     if (application.status !== 'ACCEPTED') return;
     setBusyMessageApplicationId(application.id);
@@ -180,6 +212,7 @@ export default function BackendRequestsPage({ language = 'en', onOpenMessage, in
           {applications.map((application) => {
             const receivedView = tab === 'received';
             const canReview = receivedView && ['SUBMITTED', 'UNDER_REVIEW'].includes(application.status);
+            const canWithdraw = !receivedView && ['SUBMITTED', 'UNDER_REVIEW'].includes(application.status);
             const busy = busyApplicationId === application.id;
             return (
               <article className="rgi-card" key={application.id}>
@@ -208,8 +241,9 @@ export default function BackendRequestsPage({ language = 'en', onOpenMessage, in
 
                 {application.decisionNote && <div className="rgi-decision-note"><b>{bn ? 'Review note' : 'Review note'}</b><p>{application.decisionNote}</p></div>}
 
-                {(canReview || application.status === 'ACCEPTED') && <div className="rgi-actions">
+                {(canReview || application.status === 'ACCEPTED' || canWithdraw) && <div className="rgi-actions">
                   {application.status === 'ACCEPTED' && <button type="button" className="rgi-primary" disabled={busy || busyMessageApplicationId === application.id} onClick={() => openApplicationConversation(application)}>{busyMessageApplicationId === application.id ? (bn ? 'খুলছে…' : 'Opening…') : (bn ? 'বার্তা' : 'Message')}</button>}
+                  {canWithdraw && <button data-ico="x" type="button" className="rgi-danger" disabled={busy} onClick={() => withdrawApplication(application)}>{busy ? (bn ? 'প্রত্যাহার হচ্ছে…' : 'Withdrawing…') : (bn ? 'আবেদন প্রত্যাহার করুন' : 'Withdraw application')}</button>}
                   {canReview && <>
                     <button type="button" disabled={busy} onClick={() => updateApplication(application, 'UNDER_REVIEW')}>{busy ? '…' : (bn ? 'Under review' : 'Mark under review')}</button>
                     <button data-ico="x" type="button" className="rgi-danger" disabled={busy} onClick={() => updateApplication(application, 'REJECTED')}>{bn ? 'Reject' : 'Reject'}</button>
