@@ -177,10 +177,20 @@ class ResearchProjectCollaborationServiceIntegrationTest {
                         LocalDate.now(ZoneId.of("Asia/Dhaka")), null, submitted.version()
                 )
         );
-        assertEquals(1, outboxRepository.countByEventTypeAndDeliveryStatus(
+        assertEquals(0, outboxRepository.countByEventTypeAndDeliveryStatus(
                 CollaborationEmailEventType.PROJECT_CONTRIBUTION_UPDATED,
                 NotificationDeliveryStatus.PENDING
-        ));
+        ), "Routine contribution edits must not send email.");
+
+        assertEquals(1L, entityManager.createQuery(
+                "select count(notification) from InAppNotification notification "
+                        + "where notification.recipient.id = :recipientId "
+                        + "and notification.notificationType = :notificationType",
+                Long.class
+        )
+                .setParameter("recipientId", fixture.owner().getId())
+                .setParameter("notificationType", CollaborationEmailEventType.PROJECT_CONTRIBUTION_UPDATED.name())
+                .getSingleResult(), "Routine contribution edits must create an in-app notification.");
 
         ProjectContributionResponse rejected = collaborationService.reviewContribution(
                 fixture.owner().getId(), fixture.projectId(), submitted.id(),

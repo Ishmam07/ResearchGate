@@ -199,6 +199,14 @@ export const researchGateApi = {
   // Authenticated researcher discovery
   // Personal saved researchers and opportunities.
   getSavedItems: ({ page = 0, size = 50 } = {}) => apiRequest(`/saved-items${queryString({ page, size })}`),
+
+  // Authenticated in-app notification inbox.
+  getNotifications: ({ page = 0, size = 20, unreadOnly = false } = {}) =>
+    apiRequest(`/notifications${queryString({ page, size, unreadOnly })}`),
+  getNotificationUnreadCount: () => apiRequest('/notifications/unread-count'),
+  markNotificationRead: (notificationId) =>
+    apiRequest(`/notifications/${encodeURIComponent(notificationId)}/read`, { method: 'PATCH' }),
+  markAllNotificationsRead: () => apiRequest('/notifications/read-all', { method: 'PATCH' }),
   createSavedItem: (itemType, itemId) => apiRequest('/saved-items', {
     method: 'POST', body: { itemType, itemId },
   }),
@@ -348,6 +356,8 @@ export const researchGateApi = {
   }),
   getMessageConversations: ({ page = 0, size = 20 } = {}) =>
     apiRequest(`/messages/conversations${queryString({ page, size })}`),
+  getMessageConversation: (conversationId) =>
+    apiRequest(`/messages/conversations/${encodeURIComponent(conversationId)}`),
   getConversationMessages: (conversationId, { page = 0, size = 50 } = {}) =>
     apiRequest(`/messages/conversations/${encodeURIComponent(conversationId)}/messages${queryString({ page, size })}`),
   sendConversationMessage: (conversationId, content) =>

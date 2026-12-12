@@ -16,6 +16,7 @@ import com.researchconnect.repository.UserRoleRepository;
 import com.researchconnect.repository.AffiliationRepository;
 import com.researchconnect.enums.AffiliationVerificationStatus;
 import com.researchconnect.events.DirectMessageSentEvent;
+import com.researchconnect.service.InAppNotificationService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -45,6 +46,7 @@ class DirectMessageServiceImplTest {
     @Mock private UserRoleRepository userRoleRepository;
     @Mock private AffiliationRepository affiliationRepository;
     @Mock private ApplicationEventPublisher eventPublisher;
+    @Mock private InAppNotificationService inAppNotificationService;
     @InjectMocks private DirectMessageServiceImpl service;
 
     @Test
@@ -164,6 +166,10 @@ class DirectMessageServiceImplTest {
         var result = service.sendMessage(senderId, conversationId, new SendDirectMessageRequest("  Hello owner  "));
 
         assertEquals("Hello owner", result.message().content());
+        verify(inAppNotificationService).createNotification(
+                eq(recipient), eq(sender), eq("NEW_MESSAGE"),
+                eq("New message from student"), eq("student sent you a new message."),
+                eq("MESSAGE_CONVERSATION"), eq(conversationId));
         verify(eventPublisher).publishEvent(org.mockito.ArgumentMatchers.argThat((Object event) ->
                 event instanceof DirectMessageSentEvent sent
                         && sent.recipientUserId().equals(recipientId)

@@ -10,6 +10,7 @@ import com.researchconnect.enums.CollaborationEmailEventType;
 import com.researchconnect.enums.NotificationDeliveryStatus;
 import com.researchconnect.repository.CollaborationEmailOutboxRepository;
 import com.researchconnect.service.CollaborationEmailNotificationService;
+import com.researchconnect.service.InAppNotificationService;
 import com.researchconnect.service.NotificationEmailService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,15 +46,18 @@ public class CollaborationEmailNotificationServiceImpl
     private final CollaborationEmailOutboxRepository outboxRepository;
     private final NotificationEmailService emailService;
     private final Clock clock;
+    private final InAppNotificationService inAppNotificationService;
 
     public CollaborationEmailNotificationServiceImpl(
             CollaborationEmailOutboxRepository outboxRepository,
             NotificationEmailService emailService,
-            Clock clock
+            Clock clock,
+            InAppNotificationService inAppNotificationService
     ) {
         this.outboxRepository = outboxRepository;
         this.emailService = emailService;
         this.clock = clock;
+        this.inAppNotificationService = inAppNotificationService;
     }
 
     @Override
@@ -207,8 +211,8 @@ public class CollaborationEmailNotificationServiceImpl
                 || eventType.name().startsWith("PROJECT_INVITATION_")) {
             throw new IllegalArgumentException("A Project collaboration update event is required.");
         }
-        if (recipient == null || actor == null || project == null || project.getId() == null
-                || project.getTitle() == null || relatedRecordId == null
+        if (recipient == null || actor == null || recipient.getId() == null || actor.getId() == null
+                || project == null || project.getId() == null || project.getTitle() == null || relatedRecordId == null
                 || relatedRecordType == null || relatedRecordType.isBlank()
                 || relatedRecordTitle == null || relatedRecordTitle.isBlank()
                 || eventStatus == null || eventStatus.isBlank()) {
@@ -216,10 +220,17 @@ public class CollaborationEmailNotificationServiceImpl
         }
         if (recipient.getId().equals(actor.getId())
                 || recipient.getAccountStatus() != AccountStatus.ACTIVE) return;
-        if (recipient.getEmail() == null || recipient.getEmail().isBlank()
-                || recipient.getUsername() == null || recipient.getUsername().isBlank()
+        if (recipient.getUsername() == null || recipient.getUsername().isBlank()
                 || actor.getUsername() == null || actor.getUsername().isBlank()) {
             throw new IllegalArgumentException("Project notification participants must have valid identities.");
+        }
+        createProjectInAppNotification(eventType, recipient, actor, project,
+                relatedRecordType, relatedRecordId, relatedRecordTitle, eventStatus, detail);
+        if (!eventType.requiresEmail()) {
+            return;
+        }
+        if (recipient.getEmail() == null || recipient.getEmail().isBlank()) {
+            throw new IllegalArgumentException("Email-worthy Project updates require a recipient email.");
         }
         CollaborationEmailOutbox notification = new CollaborationEmailOutbox();
         notification.setEventType(eventType);
@@ -256,6 +267,7 @@ public class CollaborationEmailNotificationServiceImpl
                 || actor.getUsername() == null || actor.getUsername().isBlank()) {
             throw new IllegalArgumentException("Both Project notification participants must have valid identities.");
         }
+        createNotificationForProjectInvitation(eventType, recipient, actor, invitation, eventStatus);
         CollaborationEmailOutbox notification = new CollaborationEmailOutbox();
         notification.setEventType(eventType);
         notification.setEventStatus(eventStatus);
@@ -307,6 +319,8 @@ public class CollaborationEmailNotificationServiceImpl
             );
         }
 
+        createOpportunityInAppNotification(eventType, recipient, actor, opportunityId,
+                applicationId, invitationId, opportunityTitle, opportunityRoleName, eventStatus);
         CollaborationEmailOutbox notification = new CollaborationEmailOutbox();
         notification.setEventType(eventType);
         notification.setEventStatus(eventStatus);
@@ -327,6 +341,106 @@ public class CollaborationEmailNotificationServiceImpl
         // This row joins the application/invitation transaction. A rolled-back
         // action cannot leave an email describing a state that never committed.
         outboxRepository.save(notification);
+    }
+
+    private void createOpportunityInAppNotification(
+            CollaborationEmailEventType eventType, User recipient, User actor,
+            UUID opportunityId, UUID applicationId, UUID invitationId,
+            String opportunityTitle, String roleName, String eventStatus
+    ) {
+        String type = eventType == CollaborationEmailEventType.APPLICATION_RECEIVED
+                ? "APPLICATION_SUBMITTED" : eventType.name();
+        String title;
+        String body;
+        String resourceType;
+        UUID resourceId;
+        switch (eventType) {
+            case APPLICATION_RECEIVED -> {
+                title = "New opportunity application";
+                body = actor.getUsername() + " applied for " + roleName + " in " + opportunityTitle + ".";
+                resourceType = "APPLICATION";
+                resourceId = applicationId;
+            }
+            case APPLICATION_STATUS_CHANGED -> {
+                title = "Application status updated";
+                body = actor.getUsername() + " changed your " + roleName + " application to " + readable(eventStatus) + " in " + opportunityTitle + ".";
+                resourceType = "APPLICATION";
+                resourceId = applicationId;
+            }
+            case APPLICATION_WITHDRAWN -> {
+                title = "An application was withdrawn";
+                body = actor.getUsername() + " withdrew an application for " + roleName + " in " + opportunityTitle + ".";
+                resourceType = "APPLICATION";
+                resourceId = applicationId;
+            }
+            case OPPORTUNITY_INVITATION_RECEIVED -> {
+                title = "You have a research opportunity invitation";
+                body = actor.getUsername() + " invited you to join " + opportunityTitle + " as " + roleName + ".";
+                resourceType = "OPPORTUNITY_INVITATION";
+                resourceId = invitationId;
+            }
+            case OPPORTUNITY_INVITATION_DECIDED -> {
+                title = "Opportunity invitation decision";
+                body = actor.getUsername() + " " + readable(eventStatus).toLowerCase() + " your invitation for " + opportunityTitle + ".";
+                resourceType = "OPPORTUNITY_INVITATION";
+                resourceId = invitationId;
+            }
+            case OPPORTUNITY_INVITATION_CANCELLED -> {
+                title = "Opportunity invitation cancelled";
+                body = actor.getUsername() + " cancelled your invitation for " + opportunityTitle + ".";
+                resourceType = "OPPORTUNITY_INVITATION";
+                resourceId = invitationId;
+            }
+            default -> throw new IllegalArgumentException("Unsupported opportunity notification event: " + eventType);
+        }
+        inAppNotificationService.createNotification(recipient, actor, type, title, body, resourceType, resourceId);
+    }
+
+    private void createNotificationForProjectInvitation(
+            CollaborationEmailEventType eventType, User recipient, User actor,
+            ResearchProjectInvitation invitation, String eventStatus
+    ) {
+        String projectTitle = invitation.getProject().getTitle();
+        String title;
+        String body;
+        switch (eventType) {
+            case PROJECT_INVITATION_RECEIVED -> {
+                title = "Project team invitation received";
+                body = actor.getUsername() + " invited you to join " + projectTitle + ".";
+            }
+            case PROJECT_INVITATION_DECIDED -> {
+                title = "Project invitation decision";
+                body = actor.getUsername() + " " + readable(eventStatus).toLowerCase() + " your invitation to " + projectTitle + ".";
+            }
+            case PROJECT_INVITATION_CANCELLED -> {
+                title = "Project invitation cancelled";
+                body = actor.getUsername() + " cancelled your invitation to " + projectTitle + ".";
+            }
+            default -> throw new IllegalArgumentException("Unsupported Project invitation event: " + eventType);
+        }
+        inAppNotificationService.createNotification(recipient, actor, eventType.name(), title, body,
+                "PROJECT_INVITATION", invitation.getId());
+    }
+
+    private void createProjectInAppNotification(
+            CollaborationEmailEventType eventType, User recipient, User actor,
+            com.researchconnect.entity.ResearchProject project, String relatedRecordType,
+            UUID relatedRecordId, String relatedRecordTitle, String eventStatus, String detail
+    ) {
+        String action = readable(eventType.name().replace("PROJECT_", "").replace('_', ' '));
+        String title = "Project update: " + action;
+        StringBuilder body = new StringBuilder(actor.getUsername())
+                .append(" ").append(action.toLowerCase()).append(" on ")
+                .append(relatedRecordTitle).append(" in ").append(project.getTitle())
+                .append(" ( ").append(readable(eventStatus)).append(" ).");
+        if (detail != null && !detail.isBlank()) body.append(" ").append(detail.strip());
+        inAppNotificationService.createNotification(recipient, actor, eventType.name(), title,
+                body.toString(), relatedRecordType, relatedRecordId);
+    }
+
+    private String readable(String value) {
+        if (value == null) return "updated";
+        return value.replace('_', ' ').toLowerCase(java.util.Locale.ROOT);
     }
 
     @Override
