@@ -15,6 +15,7 @@ import com.researchconnect.enums.AccountStatus;
 import com.researchconnect.enums.AffiliationType;
 import com.researchconnect.enums.AffiliationVerificationStatus;
 import com.researchconnect.enums.OpportunityConfidentialityLevel;
+import com.researchconnect.enums.OpportunityModerationStatus;
 import com.researchconnect.enums.OpportunityProjectStage;
 import com.researchconnect.enums.OpportunityRequirementType;
 import com.researchconnect.enums.OpportunityStatus;
@@ -239,6 +240,78 @@ class ResearchOpportunityServiceImplIntegrationTest {
                 )
         );
         assertEquals(HttpStatus.NOT_FOUND.value(), exception.getStatusCode().value());
+    }
+
+    @Test
+    void hiddenOrRemovedOpportunitiesCannotBeEditedPublishedOrReopenedByTheirOwner() {
+        ResearcherFixture owner = createResearcher(
+                "opportunity-moderated-owner", "STUDENT", AccountStatus.ACTIVE
+        );
+        ResearcherFixture moderator = createResearcher(
+                "opportunity-moderation-admin", "ADMIN", AccountStatus.ACTIVE
+        );
+        OpportunityDraftResponse hiddenDraft = opportunityService.createDraft(
+                owner.user().getId(),
+                draftRequest(owner.affiliation(), "Hidden Draft Must Stay Read Only", false)
+        );
+        ResearchOpportunity hiddenEntity = entityManager.find(ResearchOpportunity.class, hiddenDraft.id());
+        hiddenEntity.setModerationStatus(OpportunityModerationStatus.HIDDEN);
+        hiddenEntity.setModeratedAt(Instant.now());
+        hiddenEntity.setModeratedBy(moderator.user());
+        entityManager.flush();
+
+        ResponseStatusException hiddenRead = assertThrows(
+                ResponseStatusException.class,
+                () -> opportunityService.getMyDraft(owner.user().getId(), hiddenDraft.id())
+        );
+        assertEquals(HttpStatus.CONFLICT.value(), hiddenRead.getStatusCode().value());
+
+        ResponseStatusException hiddenUpdate = assertThrows(
+                ResponseStatusException.class,
+                () -> opportunityService.updateDraft(
+                        owner.user().getId(), hiddenDraft.id(),
+                        draftRequest(owner.affiliation(), "Attempted Hidden Draft Edit", false)
+                )
+        );
+        assertEquals(HttpStatus.CONFLICT.value(), hiddenUpdate.getStatusCode().value());
+
+        ResponseStatusException hiddenPublish = assertThrows(
+                ResponseStatusException.class,
+                () -> opportunityService.publishDraft(owner.user().getId(), hiddenDraft.id())
+        );
+        assertEquals(HttpStatus.CONFLICT.value(), hiddenPublish.getStatusCode().value());
+
+        hiddenEntity.setStatus(OpportunityStatus.OPEN);
+        hiddenEntity.setPublishedAt(Instant.now());
+        hiddenEntity.setApplicationDeadlineAt(Instant.now().plusSeconds(86_400));
+        entityManager.flush();
+        ResponseStatusException hiddenLifecycle = assertThrows(
+                ResponseStatusException.class,
+                () -> opportunityService.updateMyOpportunityStatus(
+                        owner.user().getId(), hiddenDraft.id(),
+                        new OpportunityStatusUpdateRequest(OpportunityStatus.PAUSED, hiddenEntity.getVersion())
+                )
+        );
+        assertEquals(HttpStatus.CONFLICT.value(), hiddenLifecycle.getStatusCode().value());
+
+        OpportunityDraftResponse removedDraft = opportunityService.createDraft(
+                owner.user().getId(),
+                draftRequest(owner.affiliation(), "Removed Draft Must Stay Read Only", false)
+        );
+        ResearchOpportunity removedEntity = entityManager.find(ResearchOpportunity.class, removedDraft.id());
+        removedEntity.setModerationStatus(OpportunityModerationStatus.REMOVED);
+        removedEntity.setModeratedAt(Instant.now());
+        removedEntity.setModeratedBy(moderator.user());
+        entityManager.flush();
+
+        ResponseStatusException removedUpdate = assertThrows(
+                ResponseStatusException.class,
+                () -> opportunityService.updateDraft(
+                        owner.user().getId(), removedDraft.id(),
+                        draftRequest(owner.affiliation(), "Attempted Removed Draft Edit", false)
+                )
+        );
+        assertEquals(HttpStatus.CONFLICT.value(), removedUpdate.getStatusCode().value());
     }
 
     @Test

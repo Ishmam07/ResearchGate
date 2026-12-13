@@ -21,6 +21,7 @@ import com.researchconnect.enums.OpportunityConfidentialityLevel;
 import com.researchconnect.enums.OpportunityProjectStage;
 import com.researchconnect.enums.OpportunityRequirementType;
 import com.researchconnect.enums.OpportunityStatus;
+import com.researchconnect.enums.OpportunityModerationStatus;
 import com.researchconnect.enums.OpportunityVisibility;
 import com.researchconnect.enums.ResearchProjectStatus;
 import com.researchconnect.exceptions.ProfileFlowException;
@@ -316,8 +317,18 @@ public class ResearchOpportunityServiceImpl
                     "This opportunity changed. Refresh it and try again.");
         }
 
+        if (opportunity.getModerationStatus() == OpportunityModerationStatus.REMOVED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "This opportunity was removed by an Administrator and can no longer be changed.");
+        }
+
         OpportunityStatus current = opportunity.getStatus();
         OpportunityStatus target = request.status();
+        if (opportunity.getModerationStatus() == OpportunityModerationStatus.HIDDEN
+                && target != OpportunityStatus.CANCELLED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "This opportunity is hidden by an Administrator. It cannot be reopened or otherwise promoted until an Administrator restores it.");
+        }
         boolean allowed = switch (current) {
             case DRAFT -> target == OpportunityStatus.CANCELLED;
             case OPEN -> target == OpportunityStatus.PAUSED || target == OpportunityStatus.CANCELLED;
@@ -409,7 +420,9 @@ public class ResearchOpportunityServiceImpl
                 opportunity.getApplicationDeadlineAt(),
                 opportunity.getVersion(),
                 opportunity.getCreatedAt(),
-                opportunity.getUpdatedAt()
+                opportunity.getUpdatedAt(),
+                opportunity.getModerationStatus(),
+                opportunity.getModeratedAt()
         );
     }
 
@@ -433,9 +446,7 @@ public class ResearchOpportunityServiceImpl
                         )
                         .orElseThrow(this::draftNotFound);
 
-        if (opportunity.getStatus() != OpportunityStatus.DRAFT) {
-            throw draftNotFound();
-        }
+        ensureDraft(opportunity);
 
         requireEligibleCreatorForRead(
                 authenticatedUserId,
@@ -888,6 +899,9 @@ public class ResearchOpportunityServiceImpl
                 || (lockedProject != null && !lockedProject.getId().equals(lockedProjectId))) {
             throw conflict("The linked Project changed. Refresh and try again.");
         }
+        if (opportunity.getModerationStatus() != OpportunityModerationStatus.VISIBLE) {
+            throw conflict("Administrative moderation currently blocks recruitment-role changes.");
+        }
         if (opportunity.getStatus() != OpportunityStatus.OPEN
                 && opportunity.getStatus() != OpportunityStatus.PAUSED
                 && opportunity.getStatus() != OpportunityStatus.FILLED) {
@@ -962,6 +976,13 @@ public class ResearchOpportunityServiceImpl
     // =====================================================
 
     private void ensureDraft(ResearchOpportunity opportunity) {
+
+        if (opportunity.getModerationStatus() != OpportunityModerationStatus.VISIBLE) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "This opportunity is under administrative moderation and cannot be edited or published."
+            );
+        }
 
         if (opportunity.getStatus() != OpportunityStatus.DRAFT) {
 
@@ -2480,7 +2501,11 @@ public class ResearchOpportunityServiceImpl
                         ? null : opportunity.getResearchProject().getId(),
 
                 opportunity.getResearchProject() == null
-                        ? null : opportunity.getResearchProject().getTitle()
+                        ? null : opportunity.getResearchProject().getTitle(),
+
+                opportunity.getModerationStatus(),
+
+                opportunity.getModeratedAt()
         );
     }
 

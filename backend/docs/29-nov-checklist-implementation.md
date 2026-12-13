@@ -1,6 +1,8 @@
 # Research Gate — 29 November Checklist Implementation
 
-> **Historical snapshot notice (12 December 2026):** This document records an earlier V40-era implementation snapshot and is retained as delivery history. Its statements that Messages, Saved Items, Notification Inbox or collaboration audit are still pending are superseded by the current root `README.md` and the merged `main` source (currently through V45). Use the root README's API integration table and smoke-test checklist for the current implementation status.
+> **Historical snapshot notice (13 December 2026):** This document is retained as historical delivery context and describes an earlier V40-era snapshot. Its statements that Messages, Saved Items, Notification Inbox, collaboration audit or Admin Opportunity Moderation remain pending are superseded by the current merged `main` source (through V46) and the root `README.md`. Do not use this historical plan as the current checklist or implementation status.
+
+
 
 
 **Source of scope:** the 29 November status supplied by the project owner, plus the supervisor's follow-up that explicitly calls out the in-app Notification Inbox and blocks Phase 9 until the Messages acceptance gate is satisfied and the supervisor agrees.

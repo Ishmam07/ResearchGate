@@ -35,11 +35,11 @@ The deletion endpoint performs controlled pseudonymization, not a physical `DELE
 
 ## In-app notifications
 
-Migration `V37__create_notification_inbox.sql` creates the per-user inbox table. Migration `V45__complete_in_app_notification_types.sql` expands its event constraint while preserving existing notification records. The authenticated API is exposed under `/api/v1/notifications`: paginated list (`page`, `size`, `unreadOnly`), unread count, mark one read, and mark all read. Notification ownership is enforced in the repository query; a user cannot inspect or mutate another account's notification.
+Migration `V37__create_notification_inbox.sql` creates the per-user inbox table. Migrations `V45__complete_in_app_notification_types.sql` and `V47__owner_in_app_opportunity_moderation_notifications.sql` expand its event constraint while preserving existing notification records. The authenticated API is exposed under `/api/v1/notifications`: paginated list (`page`, `size`, `unreadOnly`), unread count, mark one read, and mark all read. Notification ownership is enforced in the repository query; a user cannot inspect or mutate another account's notification.
 
-Major collaboration events create an in-app row in the same business transaction as the existing transactional email-outbox row. SMTP delivery remains asynchronous and independent from inbox persistence. Routine project descriptive-field edits, milestone activity and direct messages create in-app notifications only. Material task/responsibility status transitions remain Email + In-app. The explicit email policy is implemented by `CollaborationEmailEventType.requiresEmail()`; new event types default to email + in-app until deliberately classified as routine. OTP, signup and password-reset messages remain security emails and do not create inbox notifications.
+Major collaboration events create an in-app row in the same business transaction as the existing transactional email-outbox row. SMTP delivery remains asynchronous and independent from inbox persistence. Routine project descriptive-field edits, milestone activity, direct messages and Admin opportunity HIDE/RESTORE/REMOVE decisions create in-app notifications only. Moderation notices go only to the opportunity owner and include the required moderation reason; no moderation email-outbox event is created. Material task/responsibility status transitions remain Email + In-app. The explicit email policy is implemented by `CollaborationEmailEventType.requiresEmail()`; new event types default to email + in-app until deliberately classified as routine. OTP, signup and password-reset messages remain security emails and do not create inbox notifications.
 
-The frontend inbox is `src/BackendNotificationsPage.jsx`; the unread bell badge is refreshed on workspace focus and periodically. Frontend API contract test: `tests/notification-inbox-api.test.js`. Backend unit coverage includes `InAppNotificationServiceImplTest`, `CollaborationInAppDeliveryTest`, `AffiliationInAppDeliveryTest` and `NotificationDeliveryPolicyTest`.
+The frontend inbox is `src/BackendNotificationsPage.jsx`; the unread bell badge is refreshed on workspace focus and periodically. `src/notification-arrival.js` compares the latest notification with a per-user last-seen marker so a small dismissible bell-side prompt appears once for a new arrival (the first fetch establishes a baseline). Frontend API contract test: `tests/notification-inbox-api.test.js`. Backend unit coverage includes `InAppNotificationServiceImplTest`, `CollaborationInAppDeliveryTest`, `AffiliationInAppDeliveryTest` and `NotificationDeliveryPolicyTest`.
 
 
 ## Opportunity service integration tests
@@ -54,3 +54,26 @@ Run only these suites with:
 ```
 
 See [`docs/opportunity-service-test-coverage.md`](docs/opportunity-service-test-coverage.md) for the full coverage inventory. Always run the full suite before merging.
+
+## Admin Opportunity Moderation
+
+Migration `V46__add_admin_opportunity_moderation.sql` adds a moderation state independent of the owner's recruitment lifecycle: `VISIBLE`, `HIDDEN` or `REMOVED`. Only active Admin accounts can access the protected `/api/v1/admin/opportunities` endpoints; the service rechecks the current account status and persisted `ADMIN` role in addition to the existing Spring Security route guard.
+
+- `GET /api/v1/admin/opportunities?moderationStatus=&query=&page=&size=` searches and paginates the Admin queue.
+- `PATCH /api/v1/admin/opportunities/{opportunityId}/moderation` accepts `HIDE`, `RESTORE` or `REMOVE` with a required, meaningful reason.
+- `GET /api/v1/admin/opportunities/{opportunityId}/moderation-audit-events?page=&size=` returns the append-only history.
+
+`HIDE` transitions `VISIBLE` to `HIDDEN`; `RESTORE` transitions `HIDDEN` to `VISIBLE`; `REMOVE` transitions `VISIBLE` or `HIDDEN` to terminal `REMOVED`. Removal is a soft-removal, never a physical delete. Opportunity, application, invitation, project-membership and other history rows are retained. Moderation does not overwrite recruitment status. Hidden and removed opportunities are excluded from public discovery and cannot receive new applications/invitations; pending application/invitation acceptance and owner-side publish/reopen/role changes are rechecked against moderation state.
+
+Audit rows include the opportunity, action, previous/next moderation state, Admin user and username snapshot, required reason and timestamp. The repository exposes insert/read operations only, entity columns are non-updatable, and a PostgreSQL trigger rejects audit-row UPDATE/DELETE.
+
+The Admin UI is `src/AdminOpportunityModerationPage.jsx`; its API contract is covered by `tests/admin-opportunity-moderation-api.test.js`. PostgreSQL-backed integration coverage is in `AdminOpportunityModerationIntegrationTest` and the application/invitation integration suites.
+
+Run the focused backend moderation and recruitment-guard suites:
+
+```bash
+./mvnw -Dspring.profiles.active=test \
+  -Dtest=AdminOpportunityModerationIntegrationTest,OpportunityApplicationServiceIntegrationTest,OpportunityInvitationServiceIntegrationTest,OpportunityDiscoveryServiceImplIntegrationTest test
+```
+
+The test profile must use `researchconnect_test`. Never run these fixtures against development or production data.

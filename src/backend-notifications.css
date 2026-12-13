@@ -114,3 +114,31 @@
 @media (prefers-reduced-motion: reduce) {
   .rg-notification-text-action .is-spinning, .rg-notification-skeleton > i, .rg-notification-skeleton b, .rg-notification-skeleton small { animation: none; }
 }
+
+
+/* One-time arrival prompt anchored to the authenticated notification bell. */
+.notification-bell-anchor { position: relative; display: inline-flex; align-items: center; }
+.notification-arrival-popover {
+  position: absolute; z-index: 90; top: calc(100% + 12px); right: -12px;
+  display: grid; grid-template-columns: 34px minmax(0, 1fr) 22px; gap: 10px;
+  width: min(310px, calc(100vw - 28px)); padding: 13px;
+  border: 1px solid var(--line-strong); border-radius: 13px;
+  background: var(--surface); color: var(--text);
+  box-shadow: 0 16px 42px rgba(7, 15, 31, .22);
+  animation: notification-arrival-in .2s ease-out both;
+}
+.notification-arrival-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 11px; background: var(--brand-soft); color: var(--brand); }
+.notification-arrival-copy { display: grid; gap: 5px; min-width: 0; }
+.notification-arrival-copy strong { color: var(--text); font-size: 11px; font-weight: 850; line-height: 1.4; }
+.notification-arrival-copy p { margin: 0; color: var(--muted); font-size: 9px; line-height: 1.55; }
+.notification-arrival-copy button { justify-self: start; margin-top: 2px; padding: 0; border: 0; background: transparent; color: var(--brand); font-size: 9px; font-weight: 850; }
+.notification-arrival-copy button:hover { text-decoration: underline; }
+.notification-arrival-close { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 7px; background: var(--surface-2); color: var(--muted); font-size: 17px; line-height: 1; }
+.notification-arrival-close:hover { background: var(--brand-soft); color: var(--text); }
+@keyframes notification-arrival-in { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 600px) {
+  .notification-arrival-popover { right: -8px; width: min(290px, calc(100vw - 22px)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .notification-arrival-popover { animation: none; }
+}

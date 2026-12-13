@@ -17,16 +17,17 @@ The frontend now uses the authenticated Spring Boot backend for the features tha
 - **Direct Messages:** persistent one-to-one conversations for eligible accepted Opportunity applications and permitted Project team members; paginated history and read handling are integrated in the backend and `src/BackendMessagesPage.jsx`.
 - **Saved Items:** authenticated users can save, list and remove both researchers and opportunities; the backend rechecks target visibility and the Saved page is connected through `src/BackendSavedItemsPage.jsx`.
 - **Admin verification:** backend-issued `ADMIN` role login, pending verification queue, protected private document preview, reasoned approve/reject decisions and per-verification-record affiliation audit history.
-- **Collaboration Request Audit History:** the new read-only Admin API and separate Admin screen search append-only state-transition events for Opportunity Applications, Opportunity Invitations and Project Invitations. This is separate from affiliation-verification and account-lifecycle audit history.
-- **Notifications:** authenticated Student, Faculty and Admin accounts have a private paginated in-app inbox, unread count, per-item read state and mark-all-read. The topbar bell displays the unread badge and refreshes on a timer/focus. Major collaboration decisions are delivered through both the existing transactional email outbox and the in-app inbox; routine descriptive edits, milestones and direct messages are in-app only. Email delivery remains asynchronous and SMTP failures do not remove the in-app item.
+- **Collaboration Request Audit History:** the read-only Admin API and separate Admin screen search append-only state-transition events for Opportunity Applications, Opportunity Invitations and Project Invitations. This is separate from affiliation-verification and account-lifecycle audit history.
+- **Admin Opportunity Moderation:** the protected Admin queue supports reasoned hide, restore and terminal soft-removal actions. Each transition records an append-only audit event with actor, state change, reason and timestamp. Moderation is separate from recruitment status; hiding/removing never hard-deletes the opportunity or its applications, memberships or history.
+- **Notifications:** authenticated Student, Faculty and Admin accounts have a private paginated in-app inbox, unread count, per-item read state and mark-all-read. The topbar bell displays the unread badge and refreshes on a timer/focus; a new notification since the user's last observed inbox item triggers a one-time dismissible prompt beside the bell. Major collaboration decisions are delivered through both the existing transactional email outbox and the in-app inbox; routine descriptive edits, milestones, direct messages and Admin opportunity moderation decisions are in-app only. Email delivery remains asynchronous and SMTP failures do not remove the in-app item.
 
 Admin sign-in is **not a local demo**. There is no Admin role selector, mock Admin credential or public Admin signup. The account must already exist and have the backend `ADMIN` role assigned by an authorized operator. Student and faculty accounts use the same sign-in form; the role returned by the backend determines the workspace.
 
 ## Backend features that do not yet have frontend/API support
 
-Smart matching, automated matching explanations, some broader team-management workflows, feedback, portfolio records and moderation remain prototype/deferred areas for signed-in backend users. Project team membership and invitations are implemented in the backend; Responsibilities, Tasks, Contribution Ledger and Working Agreements remain distinct Phase 8 modules. Accepted Opportunity applications do not silently create Project membership.
+Smart matching, automated matching explanations, feedback, portfolio records and taxonomy management remain prototype/deferred areas for signed-in backend users. Project team membership and invitations are implemented in the backend; Responsibilities, Tasks, Contribution Ledger and Working Agreements remain distinct Phase 8 modules. Accepted Opportunity applications do not silently create Project membership.
 
-The notification inbox is implemented on the V37 `in_app_notifications` table; V45 expands the allowed notification types without deleting existing rows. The in-app inbox and transactional email outboxes are separate delivery channels. Notification preferences and real-time push delivery are not implemented. User blocking, reports/appeals, opportunity moderation and taxonomy management are also not yet available as full backend workflows. Opportunity posting and application APIs are available to Student/Faculty owners and applicants; they are not an Admin moderation console. The Admin workspace exposes account lifecycle, affiliation-verification/per-case audit, and collaboration-request audit operations only.
+The notification inbox is implemented on the V37 `in_app_notifications` table; V45 and V47 expand the allowed notification types without deleting existing rows. Admin opportunity HIDE/RESTORE/REMOVE decisions create owner-facing in-app notices only, with the moderation reason and opportunity link; they do not enqueue email. The in-app inbox and transactional email outboxes are separate delivery channels. Notification preferences and WebSocket-based real-time message/push delivery are not implemented. User blocking and reports/appeals remain outside the current backend workflow. Admin Opportunity Moderation is implemented separately from owner recruitment status: active Admins can hide, restore or soft-remove an opportunity with a required reason and immutable audit history. Hidden and removed opportunities are excluded from discovery and new recruitment; existing records and collaboration history are retained.
 
 Backend-only controls such as private file storage, upload rate limits, retention/deletion scheduling, transactional email outbox and database audit persistence are enforced by the backend. They do not require separate user-facing frontend actions.
 
@@ -62,7 +63,7 @@ Email OTP verifies mailbox ownership only. It does not verify current student/fa
 
 ## Main backend API integrations
 
-The frontend client is in `src/api.js`; backend-connected screens are in `src/BackendFeatures.jsx`, `src/ResearchProjectsPage.jsx`, `src/BackendOpportunitiesPage.jsx`, `src/BackendRequestsPage.jsx` and `src/App.jsx`.
+The frontend client is in `src/api.js`; backend-connected screens are in `src/BackendFeatures.jsx`, `src/ResearchProjectsPage.jsx`, `src/BackendOpportunitiesPage.jsx`, `src/BackendRequestsPage.jsx`, `src/AdminOpportunityModerationPage.jsx` and `src/App.jsx`.
 
 | Feature | Backend endpoints used |
 |---|---|
@@ -87,6 +88,7 @@ The frontend client is in `src/api.js`; backend-connected screens are in `src/Ba
 | Project collaboration workspace | Under `/api/v1/research-projects/{projectId}`: `/responsibilities/**`, `/tasks/**`, `/contributions/**`, `/working-agreement`, `/working-agreements/**` (including assignment/decision/status/history, review/dispute and acknowledgement actions) |
 | Admin user directory and lifecycle | `GET /api/v1/admin/users`, `GET /api/v1/admin/users/{userId}`, `GET /api/v1/admin/administrators`, `PUT /api/v1/admin/users/{userId}/deactivation`, `PUT /api/v1/admin/users/{userId}/reactivation`, `DELETE /api/v1/admin/users/{userId}`, `GET /api/v1/admin/users/{userId}/lifecycle-audit-events` |
 | Admin monitoring | `GET /api/v1/admin/monitoring/overview` |
+| Admin opportunity moderation | `GET /api/v1/admin/opportunities?moderationStatus=&query=&page=&size=`, `PATCH /api/v1/admin/opportunities/{opportunityId}/moderation` (action + required reason), `GET /api/v1/admin/opportunities/{opportunityId}/moderation-audit-events?page=&size=` |
 | Admin queue | `GET /api/v1/admin/affiliation-verifications` |
 | Admin private document | `GET /api/v1/admin/affiliation-verifications/{verificationRecordId}/document` |
 | Admin decision | `PUT /api/v1/admin/affiliation-verifications/{verificationRecordId}/decision` |
@@ -111,9 +113,9 @@ cd backend
 ./mvnw -Dspring.profiles.active=test test
 ```
 
-`npm test` runs the built-in Node contract tests for the Project Workspace, Opportunity workflow/invitation, Direct Messages, Saved Items, Notification Inbox and Admin collaboration-audit API wrappers. The tests assert routes, payloads, session-cookie handling and CSRF headers. `npm run build` verifies that Vite can compile and bundle the full frontend.
+`npm test` runs the built-in Node contract tests for the Project Workspace, Opportunity workflow/invitation, Direct Messages, Saved Items, Notification Inbox, Admin collaboration-audit and Admin opportunity-moderation API wrappers. The tests assert routes, payloads, session-cookie handling and CSRF headers. `npm run build` verifies that Vite can compile and bundle the full frontend.
 
-The backend test profile must point to the dedicated `researchconnect_test` database. Flyway validates and applies the repository's checked-in migrations (currently through V45) during backend test-context initialization. Do not point the test profile at a development or production database. PostgreSQL-backed service integration tests cover opportunity draft creation/update/patch, owner isolation, version-aware lifecycle transitions, campus discovery visibility, filtering, pagination and privacy-safe creator details, in addition to the application/invitation and Project workflow suites. A live browser end-to-end test additionally requires a running Spring Boot backend, test database and Student/Faculty accounts.
+The backend test profile must point to the dedicated `researchconnect_test` database. Flyway validates and applies the repository's checked-in migrations (currently through V46) during backend test-context initialization. Do not point the test profile at a development or production database. PostgreSQL-backed service integration tests cover opportunity draft CRUD/update/patch, owner isolation, version-aware lifecycle transitions, campus discovery visibility, filtering, pagination and privacy-safe creator details; application/invitation acceptance is rechecked against moderation state; Admin moderation tests cover reason validation, active-Admin authorization, hide/restore/remove transitions, append-only audit and soft-removal. A live browser end-to-end test additionally requires a running Spring Boot backend, test database and Student/Faculty/Admin accounts.
 
 After starting the backend and frontend, verify with accounts and email addresses you control:
 
@@ -135,6 +137,9 @@ After starting the backend and frontend, verify with accounts and email addresse
 16. Verify the Notifications page, topbar bell and sidebar show the backend unread count; new items appear after refresh/focus, the All/Unread filters paginate correctly, opening an item marks it read, and Mark all read clears the unread count.
 17. Submit an Opportunity application, send/decide/cancel Opportunity and Project invitations, perform affiliation verification, key assignments/decisions, contribution review/dispute and agreement changes; verify each major event creates both an email outbox entry and an in-app notification for the intended recipient.
 18. Update a task/responsibility/contribution's routine fields/status, create/update a milestone and send a direct message; verify these create in-app notifications only (no additional collaboration email outbox row). Confirm message notification text does not expose message content and one user cannot read or mark another user's notification as read.
+19. As Admin, HIDE, RESTORE and REMOVE a disposable opportunity with a reason; verify each successful transition creates an in-app notification for the owner with the reason and opportunity resource, but no collaboration email-outbox row. Verify the bell-side new-notification prompt appears once for a new item, dismisses or opens the inbox, and does not reappear on the next poll/reload for the same item.
+19. As an active Admin, open **Opportunity moderation** from the Admin workspace. Search/filter the queue, open an opportunity and inspect its moderation history. Try to hide it with an empty/short reason and confirm the action is blocked; submit a valid reason and verify the HIDDEN state plus actor/reason/timestamp audit event. Restore it and verify the VISIBLE state and a second audit event. Soft-remove a test opportunity and confirm it becomes terminal, disappears from discovery/new recruitment, remains in the database, and retains its applications, memberships and audit history. Verify a non-Admin receives 403 for queue/history/actions and a write without CSRF is rejected.
+20. While an opportunity is HIDDEN or REMOVED, verify public discovery omits it; new applications and invitations are rejected; pending application/invitation acceptance is rejected; and the owner cannot edit, publish, reopen or change recruitment roles. Verify a hidden opportunity can be restored without changing its underlying recruitment status, while a removed opportunity cannot be restored.
 
 Do not use real student identity documents in screenshots, test fixtures or Git commits. The backend stores verification documents privately and serves them only through the authorized Admin endpoint.
 
@@ -143,21 +148,27 @@ Do not use real student identity documents in screenshots, test fixtures or Git 
 - `src/App.jsx` — primary application state, role routing, login/signup/reset flows and page composition.
 - `src/api.js` — authenticated API client, CSRF handling, JSON/multipart/binary requests.
 - `src/BackendFeatures.jsx` / `src/collaboration-audit.css` — affiliation, discovery, Admin verification/audit and collaboration request audit.
-- `src/BackendNotificationsPage.jsx` / `src/backend-notifications.css` — bilingual in-app notification inbox, unread filters, read actions, pagination and bell badge.
+- `src/BackendNotificationsPage.jsx` / `src/backend-notifications.css` — bilingual in-app notification inbox, unread filters, read actions, pagination, bell badge and one-time bell-side arrival prompt.
+- `src/notification-arrival.js` — per-user last-notification marker comparison used to avoid repeating the arrival prompt.
+- `src/AdminOpportunityModerationPage.jsx` / `src/admin-opportunity-moderation.css` — Admin-only moderation queue, reasoned hide/restore/soft-remove actions, confirmation and append-only audit history.
 - `src/ResearchProjectsPage.jsx` / `src/research-projects.css` — API-connected Phase 7 Project Workspace, lifecycle, milestone UI and recruitment entry points.
 - `src/BackendOpportunitiesPage.jsx` / `src/backend-opportunities.css` — Opportunity discovery, posting, draft/publish lifecycle, applications and owner review.
 - `src/OpportunityInvitations.jsx` / `src/opportunity-invitations.css` — incoming Opportunity invitation inbox and owner-side role-specific invitation management.
 - `backend/src/main/resources/db/migration/V28__link_projects_and_opportunities.sql` — owner/affiliation-safe Project–Opportunity relationship and one-active-campaign database constraint.
 - `backend/src/main/resources/db/migration/V39__create_collaboration_request_audit_events.sql` — append-only application/invitation state-transition history.
-- `backend/src/main/resources/db/migration/V45__complete_in_app_notification_types.sql` — forward-only expansion of persisted in-app notification event types.
+- `backend/src/main/resources/db/migration/V45__complete_in_app_notification_types.sql` and `V47__owner_in_app_opportunity_moderation_notifications.sql` — forward-only notification type expansions that preserve existing inbox rows.
+- `backend/src/main/resources/db/migration/V46__add_admin_opportunity_moderation.sql` — separate opportunity moderation state, actor metadata, audited transitions and database-enforced append-only audit history.
 - `backend/src/test/java/com/researchconnect/service/impl/ResearchOpportunityServiceImplIntegrationTest.java` / `OpportunityDiscoveryServiceImplIntegrationTest.java` — PostgreSQL-backed owner-management and campus-discovery service coverage.
+- `backend/src/test/java/com/researchconnect/service/impl/AdminOpportunityModerationIntegrationTest.java` — Admin authorization, required reason, state transitions, soft-removal and immutable audit integration coverage.
 - `backend/docs/opportunity-service-test-coverage.md` — focused Opportunity service test scope and commands.
 - `tests/research-project-api.test.js` — Project API route, payload, session-cookie and CSRF contract test.
 - `tests/opportunity-workflow-api.test.js` — Opportunity discovery, draft/publish, applications and Project-link API contract test.
 - `tests/opportunity-invitations-api.test.js` — Opportunity invitation endpoint, payload, session-cookie and CSRF contract test.
 - `tests/direct-messaging-api.test.js` / `tests/saved-items-api.test.js` — Messages and Saved Items frontend API contracts.
 - `tests/notification-inbox-api.test.js` — notification inbox, unread count, per-item read and mark-all-read API/CSRF contract.
+- `tests/notification-arrival.test.js` — first-fetch baseline, new-arrival detection, duplicate suppression and out-of-order response handling.
 - `tests/collaboration-audit-api.test.js` — Admin collaboration audit history filter/pagination API contract.
+- `tests/admin-opportunity-moderation-api.test.js` — Admin moderation queue, action/reason payload, session, CSRF and audit-history API contract.
 - `src/backend-integration.css` — styling for backend-connected screens and status notices.
 - `src/data.js` and `src/matching.js` — local illustrative prototype data and matching demonstration used by modules whose backend APIs are not available yet.
 - `backend/` — Spring Boot API, Flyway schema migrations, service/repository layers and integration tests.

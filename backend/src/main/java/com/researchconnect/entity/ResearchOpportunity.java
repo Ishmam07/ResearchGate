@@ -3,6 +3,7 @@ package com.researchconnect.entity;
 import com.researchconnect.enums.OpportunityConfidentialityLevel;
 import com.researchconnect.enums.OpportunityProjectStage;
 import com.researchconnect.enums.OpportunityStatus;
+import com.researchconnect.enums.OpportunityModerationStatus;
 import com.researchconnect.enums.OpportunityVisibility;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
@@ -133,6 +134,18 @@ public class ResearchOpportunity {
     @Column(name = "status", nullable = false, length = 20)
     private OpportunityStatus status =
             OpportunityStatus.DRAFT;
+
+    // Administrative moderation is separate from the owner's recruitment lifecycle.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "moderation_status", nullable = false, length = 20)
+    private OpportunityModerationStatus moderationStatus = OpportunityModerationStatus.VISIBLE;
+
+    @Column(name = "moderated_at")
+    private Instant moderatedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "moderated_by_user_id")
+    private User moderatedBy;
 
     @Column(name = "published_at")
     private Instant publishedAt;

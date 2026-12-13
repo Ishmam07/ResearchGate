@@ -4,6 +4,7 @@ import com.researchconnect.enums.OpportunityConfidentialityLevel;
 import com.researchconnect.enums.OpportunityProjectStage;
 import com.researchconnect.enums.OpportunityStatus;
 import com.researchconnect.enums.OpportunityVisibility;
+import com.researchconnect.enums.OpportunityModerationStatus;
 import com.researchconnect.enums.OpportunityRequirementType;
 
 import java.math.BigDecimal;
@@ -66,7 +67,11 @@ public record OpportunityDraftResponse(
 
         UUID researchProjectId,
 
-        String researchProjectTitle
+        String researchProjectTitle,
+
+        OpportunityModerationStatus moderationStatus,
+
+        Instant moderatedAt
 
 ) {
 

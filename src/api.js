@@ -463,4 +463,13 @@ export const researchGateApi = {
   // Read-only, Admin-only collaboration request audit history.
   getAdminCollaborationRequestAuditHistory: ({ requestType, requestId, actorUserId, actorUsername, occurredFrom, occurredTo, page = 0, size = 20 } = {}) =>
     apiRequest(`/admin/collaboration-request-audit-events${queryString({ requestType, requestId, actorUserId, actorUsername, occurredFrom, occurredTo, page, size })}`),
+
+  // Admin-only opportunity moderation. All actions require a reason and create an immutable audit event.
+  getAdminOpportunityModerationQueue: ({ moderationStatus, query, page = 0, size = 20 } = {}) =>
+    apiRequest(`/admin/opportunities${queryString({ moderationStatus, query, page, size })}`),
+  moderateAdminOpportunity: (opportunityId, action, reason) => apiRequest(`/admin/opportunities/${encodeURIComponent(opportunityId)}/moderation`, {
+    method: 'PATCH', body: { action, reason },
+  }),
+  getAdminOpportunityModerationAuditHistory: (opportunityId, { page = 0, size = 20 } = {}) =>
+    apiRequest(`/admin/opportunities/${encodeURIComponent(opportunityId)}/moderation-audit-events${queryString({ page, size })}`),
 };

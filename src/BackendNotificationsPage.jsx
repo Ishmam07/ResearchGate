@@ -9,6 +9,7 @@ function typePresentation(type = '', language = 'en') {
   if (type.includes('INVITATION')) return { tone: 'blue', label: isBn ? 'আমন্ত্রণ' : 'Invitation', glyph: '↗' };
   if (type.includes('MESSAGE')) return { tone: 'teal', label: isBn ? 'বার্তা' : 'Message', glyph: '✉' };
   if (type.includes('AFFILIATION')) return { tone: 'amber', label: isBn ? 'যাচাই' : 'Verification', glyph: '✓' };
+  if (type.startsWith('OPPORTUNITY_MODERATION_')) return { tone: 'amber', label: isBn ? 'সুযোগ পর্যালোচনা' : 'Opportunity moderation', glyph: '⚑' };
   if (type.includes('MILESTONE')) return { tone: 'green', label: isBn ? 'মাইলস্টোন' : 'Milestone', glyph: '◆' };
   if (type.includes('TASK')) return { tone: 'cyan', label: isBn ? 'টাস্ক' : 'Task', glyph: '▤' };
   if (type.includes('RESPONSIBILITY')) return { tone: 'indigo', label: isBn ? 'দায়িত্ব' : 'Responsibility', glyph: '◎' };
@@ -115,6 +116,7 @@ export default function BackendNotificationsPage({ language = 'en', onNavigate, 
   const navigateFor = (item) => {
     const type = item.notificationType || '';
     if (type === 'NEW_MESSAGE') return 'messages';
+    if (type.startsWith('OPPORTUNITY_MODERATION_')) return 'opportunities';
     if (type.startsWith('APPLICATION_') || type.startsWith('OPPORTUNITY_INVITATION_')) return 'requests';
     if (type.startsWith('PROJECT_INVITATION_') || type.startsWith('PROJECT_')) return 'projects';
     if (type === 'AFFILIATION_VERIFICATION_DECIDED') return 'profile';

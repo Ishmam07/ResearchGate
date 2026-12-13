@@ -88,9 +88,9 @@ html[lang='bn'] .adm { font-feature-settings: normal; }
 .adm-notice b { color: var(--text); font-weight: 600; }
 
 /* ── Quick actions ────────────────────────────────────────────────────── */
-.adm-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
-.adm-action { position: relative; isolation: isolate; display: grid; grid-template-columns: 52px minmax(0, 1fr) 20px; align-items: center; gap: 20px; padding: 24px; border: 1px solid var(--line); border-radius: 24px; background: var(--surface); text-align: left; cursor: pointer; transition: transform .5s var(--ease), border-color .35s ease, box-shadow .5s var(--ease); }
-.adm-action .adm-ico { width: 52px; height: 52px; border-radius: 16px; transition: transform .5s var(--ease); }
+.adm-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.adm-action { position: relative; isolation: isolate; display: grid; grid-template-columns: 44px minmax(0, 1fr) 18px; align-items: center; gap: 14px; padding: 19px; border: 1px solid var(--line); border-radius: 24px; background: var(--surface); text-align: left; cursor: pointer; transition: transform .5s var(--ease), border-color .35s ease, box-shadow .5s var(--ease); }
+.adm-action .adm-ico { width: 44px; height: 44px; border-radius: 16px; transition: transform .5s var(--ease); }
 .adm-action:hover { transform: translateY(-4px); border-color: var(--line-strong); box-shadow: 0 18px 40px -22px rgba(0, 0, 0, .45); }
 .adm-action:hover .adm-ico { transform: scale(1.08) rotate(-4deg); }
 .adm-action > svg { color: var(--muted); transition: transform .45s var(--ease), color .3s ease; }

@@ -53,7 +53,7 @@ public class InAppNotificationServiceImpl implements InAppNotificationService {
         }
         String type = requiredText(notificationType, 50, "Notification type");
         String safeTitle = requiredText(title, 160, "Notification title");
-        String safeBody = requiredText(body, 500, "Notification body");
+        String safeBody = requiredText(body, 1200, "Notification body");
         String safeResourceType = optionalText(resourceType, 40);
 
         InAppNotification notification = new InAppNotification();

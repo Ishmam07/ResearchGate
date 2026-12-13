@@ -5,8 +5,10 @@ import { researchers as peopleSeed, seedOpportunities, seedProjects, seedRequest
 import { clearCsrfToken, researchGateApi as api } from './api.js';
 import { AdminAuditBackend, AdminCollaborationRequestAuditPage, AdminVerificationBackend, BackendDiscoveryPage, BackendResearcherDashboard, PrototypePageNotice, StudentAffiliationsPanel } from './BackendFeatures.jsx';
 import BackendNotificationsPage from './BackendNotificationsPage.jsx';
+import { getNotificationArrivalDecision } from './notification-arrival.js';
 import AdminControlCenter from './AdminControlCenter.jsx';
 import AdminAccountLifecyclePage from './AdminAccountLifecyclePage.jsx';
+import AdminOpportunityModerationPage from './AdminOpportunityModerationPage.jsx';
 import FeatureOrbit from './FeatureOrbit.jsx';
 import HeroMotion from './HeroMotion.jsx';
 import Hero3D from './Hero3D.jsx';
@@ -88,6 +90,7 @@ const guideContent = {
       {page:'admin-verification', icon:'shield', title:'Verify university affiliation', description:'Review the private ID-card evidence, inspect the case audit and record an approve/reject decision with a reason.', tip:'Email OTP proves mailbox access; the ID card supports the affiliation review.'},
       {page:'admin-audit', icon:'clipboard', title:'Review affiliation audit history', description:'Inspect audit events for verification cases loaded from the queue in this session.', tip:'This is the separate affiliation verification audit, not collaboration request history.'},
       {page:'admin-collaboration-audit', icon:'clipboard', title:'Review collaboration request audit history', description:'Search immutable history for Opportunity Applications, Opportunity Invitations and Project Invitations. Filter by request, actor or time range.', tip:'This read-only Admin view never edits or deletes audit events.'},
+      {page:'admin-opportunities', icon:'book', title:'Moderate research opportunities', description:'Search opportunities, hide or restore public visibility, and record a reasoned soft-removal with immutable audit history.', tip:'Moderation never hard-deletes opportunities or their collaboration history.'},
       {page:'settings', icon:'settings', title:'Set your workspace preferences', description:'Choose the interface language, theme and local display preferences.', tip:'Researcher profile visibility does not apply to Admin accounts.'}
     ]
   },
@@ -130,6 +133,7 @@ const guideContent = {
       {page:'admin-verification', icon:'shield', title:'বিশ্ববিদ্যালয়ের পরিচয় যাচাই', description:'Private ID-card evidence দেখুন, প্রয়োজন হলে case audit পরীক্ষা করুন এবং কারণসহ approve/reject সিদ্ধান্ত দিন।', tip:'Email OTP mailbox access যাচাই করে; affiliation নিশ্চিত হয় Admin-এর ID-card review-এর মাধ্যমে।'},
       {page:'admin-audit', icon:'clipboard', title:'Affiliation audit history', description:'এই session-এ queue থেকে পাওয়া verification case-এর document-view ও decision audit event দেখুন।', tip:'এটি affiliation verification audit; collaboration request history আলাদা page-এ আছে।'},
       {page:'admin-collaboration-audit', icon:'clipboard', title:'Collaboration Request Audit History', description:'Opportunity Application, Opportunity Invitation এবং Project Invitation-এর immutable history request, actor বা সময় দিয়ে খুঁজুন।', tip:'এই read-only Admin page-এ audit event edit বা delete করা যায় না।'},
+      {page:'admin-opportunities', icon:'book', title:'Opportunity moderation', description:'Opportunity খুঁজুন, visibility hide/restore করুন এবং কারণসহ soft-remove করে immutable audit history সংরক্ষণ করুন।', tip:'Moderation কোনো Opportunity বা তার collaboration history hard-delete করে না।'},
       {page:'settings', icon:'settings', title:'Workspace পছন্দ সেট করুন', description:'ভাষা, theme এবং local display preferences পরিবর্তন করুন।', tip:'Admin account-এর researcher profile visibility প্রয়োজন হয় না।'}
     ]
   }
@@ -454,10 +458,12 @@ export default function App() {
   const [backendSavedItems,setBackendSavedItems]=useState([]), [backendSavedLoading,setBackendSavedLoading]=useState(false), [backendSavedError,setBackendSavedError]=useState('');
   const [backendSavedActionKeys,setBackendSavedActionKeys]=useState(()=>new Set());
   const [backendNotificationUnreadCount,setBackendNotificationUnreadCount]=useState(0);
+  const [backendNotificationArrival,setBackendNotificationArrival]=useState(null);
   const [requestsInitialTab,setRequestsInitialTab]=useState('received');
   const backendSavedGenerationRef=useRef(0);
   const backendSavedMutationVersionRef=useRef(0);
   const backendSavedActionKeysRef=useRef(new Set());
+  const backendNotificationMarkersRef=useRef({});
   const [savedSearches,setSavedSearches]=useState([{id:'ss1',query:'Medical AI',dept:'All departments',role:'All roles',alerts:true,created:'Nov 15, 2026'}]);
   const [requestRows,setRequestRows]=useState(seedRequests.map(x=>({...x}))), [opportunities,setOpportunities]=useState(seedOpportunities), [projects,setProjects]=useState(seedProjects), [feedbackRows,setFeedbackRows]=useState(seedFeedback);
   const [opportunityProjectDraft,setOpportunityProjectDraft]=useState(null), [opportunityCampaignToManage,setOpportunityCampaignToManage]=useState(null);
@@ -476,31 +482,53 @@ export default function App() {
   const backendInitials=backendDisplayName.split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]?.toUpperCase()).join('')||'RG';
   const currentUser=backendUser?{name:backendDisplayName,initials:backendInitials,role:authSession?.roles?.includes('ADMIN')?'Platform administrator':authSession?.roles?.includes('FACULTY')?'Faculty researcher':'Student researcher',dept:'DIU',color:'sage'}:mode==='faculty'?{name:'Faculty Demo',initials:'FD',role:'Faculty demo workspace',dept:'CSE',color:'sage'}:{name:'Researcher',initials:'RG',role:'Public visitor',dept:'DIU',color:'sage'};
   const refreshBackendNotificationCount=async()=>{
-    if(!backendUser){setBackendNotificationUnreadCount(0);return 0;}
+    if(!backendUser){setBackendNotificationUnreadCount(0);setBackendNotificationArrival(null);return 0;}
     try{
-      const result=await api.getNotificationUnreadCount();
-      const count=Math.max(0,Number(result?.unreadCount||0));
+      const [countResult,recentResult]=await Promise.all([
+        api.getNotificationUnreadCount(),
+        api.getNotifications({page:0,size:1,unreadOnly:false}),
+      ]);
+      const count=Math.max(0,Number(countResult?.unreadCount||0));
       setBackendNotificationUnreadCount(count);
+
+      const newest=recentResult?.content?.[0]||null;
+      const userId=authSession?.userId;
+      if(userId){
+        const storageKey=`rg:last-notification:${userId}`;
+        let previousMarker=null;
+        try{previousMarker=JSON.parse(localStorage.getItem(storageKey)||'null');}catch{previousMarker=null;}
+        previousMarker ||= backendNotificationMarkersRef.current[userId] || null;
+        const decision=getNotificationArrivalDecision(newest,previousMarker,undefined,count>0);
+        if(decision.notification&&page!=='notifications')setBackendNotificationArrival({id:newest.id});
+        if(decision.marker&&decision.marker!==previousMarker){
+          backendNotificationMarkersRef.current[userId]=decision.marker;
+          try{localStorage.setItem(storageKey,JSON.stringify(decision.marker));}catch{/* The in-memory per-user marker still prevents repeated prompts during this session. */}
+        }
+      }
       return count;
     }catch(error){
-      if(error?.status===401||error?.status===403)setBackendNotificationUnreadCount(0);
+      if(error?.status===401||error?.status===403){setBackendNotificationUnreadCount(0);setBackendNotificationArrival(null);}
       return null;
     }
   };
   useEffect(()=>{
-    if(!backendUser){setBackendNotificationUnreadCount(0);return undefined;}
+    if(!backendUser){setBackendNotificationUnreadCount(0);setBackendNotificationArrival(null);return undefined;}
     refreshBackendNotificationCount();
     const intervalId=window.setInterval(()=>refreshBackendNotificationCount(),45000);
     const refreshOnFocus=()=>{if(document.visibilityState==='visible')refreshBackendNotificationCount();};
     window.addEventListener('focus',refreshOnFocus);
     document.addEventListener('visibilitychange',refreshOnFocus);
     return()=>{window.clearInterval(intervalId);window.removeEventListener('focus',refreshOnFocus);document.removeEventListener('visibilitychange',refreshOnFocus);};
-    // refreshBackendNotificationCount is intentionally stable for this authenticated identity.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[backendUser,authSession?.userId]);
+    // Refresh when the authenticated identity or current page changes; the latest inbox item
+    // is compared with a per-user local marker to show each arrival prompt only once.
+  },[backendUser,authSession?.userId,page]);
   useEffect(()=>{document.documentElement.dataset.theme=theme;document.documentElement.lang=lang==='bn'?'bn':'en';localStorage.setItem('rc-theme',theme);localStorage.setItem('rc-lang',lang);},[theme,lang]);
   useEffect(()=>{localStorage.setItem('rg-sidebar-collapsed',String(sidebarCollapsed));},[sidebarCollapsed]);
   useEffect(()=>{if(!toast)return;const id=window.setTimeout(()=>setToast(''),3400);return()=>clearTimeout(id);},[toast]);
+  useEffect(()=>{if(!backendNotificationArrival)return;const id=window.setTimeout(()=>setBackendNotificationArrival(null),8000);return()=>window.clearTimeout(id);},[backendNotificationArrival?.id]);
+  useEffect(()=>{if(page==='notifications')setBackendNotificationArrival(null);},[page]);
+  const dismissBackendNotificationArrival=()=>setBackendNotificationArrival(null);
+
   useEffect(()=>{if(guideState?.role===mode&&guideState.phase==='navigate'&&mode!=='public'&&window.innerWidth<=820)setMobileNavOpen(true);},[guideState?.role,guideState?.phase,guideState?.index,mode]);
   const notify=(msg=t('success'))=>setToast(msg);
   const resetBackendSavedWorkspace=()=>{
@@ -693,7 +721,7 @@ export default function App() {
     catch(error){notify(error?.message||'Could not save availability.');throw error;}
     finally{setProfileSaving(false);}
   };
-  const navigate=(next)=>{const protectedPages=['dashboard','profile','matches','projects','requests','messages','feedback','portfolio','saved','notifications','settings','admin-overview','admin-users','admin-verification','admin-audit','admin-collaboration-audit'];if(mode==='public'&&protectedPages.includes(next)){setAuthView('login');return;}if(mode==='admin'&&backendUser&&!['admin-overview','admin-users','admin-verification','admin-audit','admin-collaboration-audit','notifications','settings'].includes(next))return;if(String(next).startsWith('admin-')&&(!backendUser||!authSession?.roles?.includes('ADMIN')))return;if(next==='admin-verification'&&backendUser&&isAdmin)loadAdminQueue(adminQueuePage).catch(()=>{});setPage(next);setMobileNavOpen(false);window.scrollTo?.({top:0,behavior:'smooth'});};
+  const navigate=(next)=>{const protectedPages=['dashboard','profile','matches','projects','requests','messages','feedback','portfolio','saved','notifications','settings','admin-overview','admin-users','admin-verification','admin-audit','admin-collaboration-audit','admin-opportunities'];if(mode==='public'&&protectedPages.includes(next)){setAuthView('login');return;}if(mode==='admin'&&backendUser&&!['admin-overview','admin-users','admin-verification','admin-audit','admin-collaboration-audit','admin-opportunities','notifications','settings'].includes(next))return;if(String(next).startsWith('admin-')&&(!backendUser||!authSession?.roles?.includes('ADMIN')))return;if(next==='admin-verification'&&backendUser&&isAdmin)loadAdminQueue(adminQueuePage).catch(()=>{});setPage(next);setMobileNavOpen(false);window.scrollTo?.({top:0,behavior:'smooth'});};
   const openMessageConversation=(conversation)=>{setInitialMessageConversation(conversation);navigate('messages');};
   const openBackendNotification=async(item)=>{
     const type=item?.notificationType||'';
@@ -706,6 +734,7 @@ export default function App() {
     if(type==='OPPORTUNITY_INVITATION_RECEIVED'||type==='OPPORTUNITY_INVITATION_CANCELLED'){setRequestsInitialTab('invitations');navigate('requests');return;}
     if(type==='APPLICATION_STATUS_CHANGED'){setRequestsInitialTab('sent');navigate('requests');return;}
     if(type==='APPLICATION_SUBMITTED'||type==='APPLICATION_WITHDRAWN'){setRequestsInitialTab('received');navigate('requests');return;}
+    if(type.startsWith('OPPORTUNITY_MODERATION_')){navigate('opportunities');return;}
     if(type.startsWith('APPLICATION_')){setRequestsInitialTab('sent');navigate('requests');return;}
     navigate(type.startsWith('PROJECT_INVITATION_')||type.startsWith('PROJECT_')?'projects':type==='AFFILIATION_VERIFICATION_DECIDED'?'profile':'dashboard');
   };
@@ -728,12 +757,12 @@ export default function App() {
   const guideSteps=getGuideSteps(mode,lang);
   const guideTargetPage=guideState?.role===mode&&guideState.phase==='navigate'?guideSteps[guideState.index]?.page:null;
   const showResearcher=(item)=>setModal({type:'researcher-detail',data:item}), showOpportunity=(item)=>setModal({type:'opportunity-detail',data:item});
-  const navGroups=isAdmin?[{label:t('administration'),items:[{id:'admin-overview',label:t('overview'),icon:'home'},{id:'admin-users',label:t('users'),icon:'users'},{id:'admin-verification',label:t('verification'),icon:'shield',count:adminQueue.totalElements||null},{id:'admin-audit',label:'Affiliation audit',icon:'clipboard'},{id:'admin-collaboration-audit',label:lang==='bn'?'Collaboration audit':'Collaboration audit',icon:'clipboard'}]},{label:t('yourSpace'),items:[{id:'notifications',label:t('notifications'),icon:'bell',count:backendNotificationUnreadCount||null},{id:'settings',label:t('settings'),icon:'settings'}]}]:[{label:t('workspace'),items:[{id:'dashboard',label:t('home'),icon:'home'},...(backendUser?[{id:'profile',label:lang==='bn'?'আমার গবেষক প্রোফাইল':'My research profile',icon:'user'}]:[]),{id:'discover',label:t('discover'),icon:'search'},{id:'opportunities',label:t('opportunities'),icon:'book'},{id:'matches',label:t('matches'),icon:'sparkles',count:'3'}]},{label:t('yourSpace'),items:[{id:'projects',label:t('projects'),icon:'folder'},{id:'requests',label:t('requests'),icon:'users',count:backendUser?null:(requestRows.filter(r=>r.status==='Pending'&&r.direction==='incoming').length||null)},{id:'messages',label:t('messages'),icon:'message',count:backendUser?null:messages.filter(m=>m.unread).length||null},{id:'feedback',label:t('feedback'),icon:'star',count:feedbackRows.filter(f=>f.status!=='Submitted').length||null},{id:'portfolio',label:t('portfolio'),icon:'file'},{id:'saved',label:t('saved'),icon:'bookmark'}]},{label:t('yourSpace'),items:[{id:'notifications',label:t('notifications'),icon:'bell',count:backendUser?(backendNotificationUnreadCount||null):(unread||null)},{id:'settings',label:t('settings'),icon:'settings'}]}];
-  const titles={dashboard:t('dashboard'),profile:lang==='bn'?'আমার গবেষক প্রোফাইল':'My research profile',discover:t('discoverTitle'),opportunities:t('oppTitle'),matches:t('matchesTitle'),projects:t('projectsTitle'),requests:t('requestsTitle'),messages:t('messagesTitle'),feedback:t('feedbackTitle'),portfolio:t('portfolioTitle'),saved:t('savedTitle'),notifications:t('notificationsTitle'),settings:t('settingsTitle'),'admin-overview':t('adminTitle'),'admin-users':t('users'),'admin-verification':t('verification'),'admin-audit':lang==='bn'?'Affiliation audit history':'Affiliation audit history','admin-collaboration-audit':'Collaboration Request Audit History'};
+  const navGroups=isAdmin?[{label:t('administration'),items:[{id:'admin-overview',label:t('overview'),icon:'home'},{id:'admin-users',label:t('users'),icon:'users'},{id:'admin-verification',label:t('verification'),icon:'shield',count:adminQueue.totalElements||null},{id:'admin-audit',label:'Affiliation audit',icon:'clipboard'},{id:'admin-collaboration-audit',label:lang==='bn'?'Collaboration audit':'Collaboration audit',icon:'clipboard'},{id:'admin-opportunities',label:lang==='bn'?'Opportunity moderation':'Opportunity moderation',icon:'book'}]},{label:t('yourSpace'),items:[{id:'notifications',label:t('notifications'),icon:'bell',count:backendNotificationUnreadCount||null},{id:'settings',label:t('settings'),icon:'settings'}]}]:[{label:t('workspace'),items:[{id:'dashboard',label:t('home'),icon:'home'},...(backendUser?[{id:'profile',label:lang==='bn'?'আমার গবেষক প্রোফাইল':'My research profile',icon:'user'}]:[]),{id:'discover',label:t('discover'),icon:'search'},{id:'opportunities',label:t('opportunities'),icon:'book'},{id:'matches',label:t('matches'),icon:'sparkles',count:'3'}]},{label:t('yourSpace'),items:[{id:'projects',label:t('projects'),icon:'folder'},{id:'requests',label:t('requests'),icon:'users',count:backendUser?null:(requestRows.filter(r=>r.status==='Pending'&&r.direction==='incoming').length||null)},{id:'messages',label:t('messages'),icon:'message',count:backendUser?null:messages.filter(m=>m.unread).length||null},{id:'feedback',label:t('feedback'),icon:'star',count:feedbackRows.filter(f=>f.status!=='Submitted').length||null},{id:'portfolio',label:t('portfolio'),icon:'file'},{id:'saved',label:t('saved'),icon:'bookmark'}]},{label:t('yourSpace'),items:[{id:'notifications',label:t('notifications'),icon:'bell',count:backendUser?(backendNotificationUnreadCount||null):(unread||null)},{id:'settings',label:t('settings'),icon:'settings'}]}];
+  const titles={dashboard:t('dashboard'),profile:lang==='bn'?'আমার গবেষক প্রোফাইল':'My research profile',discover:t('discoverTitle'),opportunities:t('oppTitle'),matches:t('matchesTitle'),projects:t('projectsTitle'),requests:t('requestsTitle'),messages:t('messagesTitle'),feedback:t('feedbackTitle'),portfolio:t('portfolioTitle'),saved:t('savedTitle'),notifications:t('notificationsTitle'),settings:t('settingsTitle'),'admin-overview':t('adminTitle'),'admin-users':t('users'),'admin-verification':t('verification'),'admin-audit':lang==='bn'?'Affiliation audit history':'Affiliation audit history','admin-collaboration-audit':'Collaboration Request Audit History','admin-opportunities':lang==='bn'?'Opportunity moderation':'Opportunity moderation'};
   if(sessionRestoring)return <SessionRestoreSkeleton isAdmin={authSession?.roles?.includes('ADMIN')} theme={theme} collapsed={sidebarCollapsed}/>;
   if(authView)return <AuthScreen type={authView} t={t} lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} setAuthView={setAuthView} onAuthenticated={handleBackendAuthenticated} onDemoAccess={roleNavigate} notify={notify}/>;
   if(mode==='public')return <div className="site-root public-root" data-guide-page={page}><PublicTopbar t={t} lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} page={page} guideTargetPage={guideTargetPage} onSignIn={()=>setAuthView('login')} onSignUp={()=>setAuthView('signup')} onNavigate={handleGuideNavigation}/>{page==='home'?<LandingPage t={t} lang={lang} onNavigate={handleGuideNavigation} onSignUp={()=>setAuthView('signup')} onSignIn={()=>setAuthView('login')} opportunities={opportunities} onShowOpportunity={showOpportunity}/>:page==='discover'?<DiscoverPage t={t} mode={mode} lang={lang} query={query} setQuery={setQuery} people={filteredPeople} researcherFilter={researcherFilter} setResearcherFilter={setResearcherFilter} roleFilter={roleFilter} setRoleFilter={setRoleFilter} savedSearches={savedSearches} setSavedSearches={setSavedSearches} notify={notify} onShow={showResearcher} onConnect={sendRequest} savedIds={savedIds} toggleSaved={toggleSaved}/>:<OpportunitiesPage t={t} mode={mode} lang={lang} query={query} setQuery={setQuery} items={filteredOpps} filter={oppFilter} setFilter={setOppFilter} onShow={showOpportunity} onApply={applyToOpportunity} appliedIds={appliedIds} onCreate={()=>setAuthView('login')} savedIds={savedIds} toggleSaved={toggleSaved}/>}<SiteFooter t={t}/><GuideBot role="public" lang={lang} page={page} guideState={guideState} setGuideState={setGuideState} onNavigate={handleGuideNavigation} onDismiss={dismissGuide}/><Modal modal={modal} setModal={setModal} t={t} lang={lang} mode={mode} onConnect={sendRequest} onApply={applyToOpportunity} appliedIds={appliedIds} savedIds={savedIds} toggleSaved={toggleSaved} createOpportunity={createOpportunity} createProject={createProject} submitFeedback={submitFeedback} notify={notify}/><Toast message={toast}/></div>;
-  return <div className={`app-root ${compactMode?'compact-mode':''} ${sidebarCollapsed?'sidebar-is-collapsed':''}`}><Sidebar t={t} mode={mode} user={currentUser} groups={navGroups} page={page} guideTargetPage={guideTargetPage} navigate={handleGuideNavigation} mobileOpen={mobileNavOpen} closeMobile={()=>setMobileNavOpen(false)} onSignOut={handleSignOut} collapsed={sidebarCollapsed} onToggleCollapsed={()=>setSidebarCollapsed(v=>!v)}/><div className="app-main"><AppTopbar t={t} lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} mode={mode} activePage={page} title={titles[page]||page} query={query} setQuery={setQuery} navigate={handleGuideNavigation} user={currentUser} backendUser={backendUser} unread={backendUser?backendNotificationUnreadCount:unread} openNotifications={openNotifications} openMobile={()=>setMobileNavOpen(true)}/><div className={`demo-strip ${backendUser?'backend-connected-strip':''}`}><span className="demo-dot"/><strong>{backendUser?(isAdmin?'Admin backend session':'Backend connected'):'Faculty demo workspace'}</strong><span className="strip-separator">·</span><span>{backendUser?(isAdmin?'Admin login, searchable Student/Faculty directories, account deactivation/reactivation/pseudonymization, lifecycle audit history, affiliation queue, private ID-card access, approve/reject decisions and per-case audit history use protected backend APIs.': 'Authentication, researcher profile, availability, affiliations, discovery, Opportunities, applications, private Project Workspace, Project team collaboration, Messages and Notifications use protected backend APIs. Feedback and other modules without APIs remain clearly marked prototypes.'):'This faculty role is a local preview with sample data; it is not a real faculty account.'}</span><button onClick={()=>setModal({type:'prototype-info'})}>{t('showDetails')} <Icon name="arrow-up-right" size={13}/></button></div><main className="page-content" key={page} data-guide-page={page}>
+  return <div className={`app-root ${compactMode?'compact-mode':''} ${sidebarCollapsed?'sidebar-is-collapsed':''}`}><Sidebar t={t} mode={mode} user={currentUser} groups={navGroups} page={page} guideTargetPage={guideTargetPage} navigate={handleGuideNavigation} mobileOpen={mobileNavOpen} closeMobile={()=>setMobileNavOpen(false)} onSignOut={handleSignOut} collapsed={sidebarCollapsed} onToggleCollapsed={()=>setSidebarCollapsed(v=>!v)}/><div className="app-main"><AppTopbar t={t} lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} mode={mode} activePage={page} title={titles[page]||page} query={query} setQuery={setQuery} navigate={handleGuideNavigation} user={currentUser} backendUser={backendUser} unread={backendUser?backendNotificationUnreadCount:unread} openNotifications={openNotifications} openMobile={()=>setMobileNavOpen(true)} notificationArrival={backendNotificationArrival} dismissNotificationArrival={dismissBackendNotificationArrival}/><div className={`demo-strip ${backendUser?'backend-connected-strip':''}`}><span className="demo-dot"/><strong>{backendUser?(isAdmin?'Admin backend session':'Backend connected'):'Faculty demo workspace'}</strong><span className="strip-separator">·</span><span>{backendUser?(isAdmin?'Admin login, searchable Student/Faculty directories, account deactivation/reactivation/pseudonymization, lifecycle audit history, affiliation queue, private ID-card access, approve/reject decisions, opportunity moderation and immutable moderation history use protected backend APIs.': 'Authentication, researcher profile, availability, affiliations, discovery, Opportunities, applications, private Project Workspace, Project team collaboration, Messages and Notifications use protected backend APIs. Feedback and other modules without APIs remain clearly marked prototypes.'):'This faculty role is a local preview with sample data; it is not a real faculty account.'}</span><button onClick={()=>setModal({type:'prototype-info'})}>{t('showDetails')} <Icon name="arrow-up-right" size={13}/></button></div><main className="page-content" key={page} data-guide-page={page}>
     {page==='profile'&&<><ResearcherProfilePage profile={researchProfile} availability={availability} initialDisplayName={profileDraftName} profileMissing={profileMissing} saving={profileSaving} onSaveProfile={saveResearchProfile} onSaveAvailability={saveResearchAvailability} lang={lang}/><StudentAffiliationsPanel affiliations={affiliations} loading={affiliationsLoading} onRefresh={loadMyAffiliations} language={lang}/></>}
     {page==='dashboard'&&(backendUser?<BackendResearcherDashboard profile={researchProfile} affiliations={affiliations} availability={availability} onNavigate={navigate} language={lang}/>:<DashboardPage t={t} lang={lang} user={currentUser} mode={mode} navigate={navigate} opportunities={opportunities} projects={projects} onShowResearcher={showResearcher} onShowOpportunity={showOpportunity} onConnect={sendRequest} onApply={applyToOpportunity} savedIds={savedIds} toggleSaved={toggleSaved} activities={activities} requestRows={requestRows}/>)}
     {page==='discover'&& (backendUser?<BackendDiscoveryPage language={lang} savedResearcherIds={backendSavedResearcherIds} savingItemKeys={backendSavedActionKeys} onToggleSavedItem={toggleBackendSavedItem}/>:<DiscoverPage t={t} mode={mode} lang={lang} query={query} setQuery={setQuery} people={filteredPeople} researcherFilter={researcherFilter} setResearcherFilter={setResearcherFilter} roleFilter={roleFilter} setRoleFilter={setRoleFilter} savedSearches={savedSearches} setSavedSearches={setSavedSearches} notify={notify} onShow={showResearcher} onConnect={sendRequest} savedIds={savedIds} toggleSaved={toggleSaved}/>)}
@@ -752,6 +781,7 @@ export default function App() {
     {page==='admin-verification'&&<AdminVerificationBackend queue={adminQueue} loading={adminQueueLoading} error={adminQueueError} page={adminQueuePage} onPage={(nextPage)=>loadAdminQueue(nextPage).catch(()=>{})} onRefresh={()=>loadAdminQueue(adminQueuePage).catch(()=>{})} onDecision={submitAdminDecision} onKnownCase={rememberAdminCase} language={lang}/>}
     {page==='admin-audit'&&<AdminAuditBackend cases={adminKnownCases} language={lang} onNavigate={navigate}/>}
     {page==='admin-collaboration-audit'&&<AdminCollaborationRequestAuditPage language={lang}/>}
+    {page==='admin-opportunities'&&<AdminOpportunityModerationPage language={lang}/>}
     <footer className="page-footer"><span>Research Gate · DIU <i>· Prototype v1.0</i></span><span><Icon name="shield" size={13}/> Private by default · Built for research collaboration</span></footer>
     </main></div><Modal modal={modal} setModal={setModal} t={t} lang={lang} mode={mode} onConnect={sendRequest} onApply={applyToOpportunity} appliedIds={appliedIds} savedIds={savedIds} toggleSaved={toggleSaved} createOpportunity={createOpportunity} createProject={createProject} submitFeedback={submitFeedback} notify={notify}/><Toast message={toast}/><GuideBot role={mode} lang={lang} page={page} guideState={guideState} setGuideState={setGuideState} onNavigate={navigate} onDismiss={dismissGuide}/></div>;
 }
@@ -960,12 +990,13 @@ function Sidebar({t,mode,user,groups,page,guideTargetPage,navigate,mobileOpen,cl
     <div className="sidebar-bottom"><div className="sidebar-user"><Avatar initials={user.initials} color={user.color} size="md" verified={mode==='faculty'}/><div><b>{user.name}</b><small>{user.role}</small></div><button className="icon-button small" onClick={()=>navigate('settings')} aria-label="Settings" title="Settings"><Icon name="settings" size={16}/></button></div><button className="sign-out-button" onClick={onSignOut} title={t('signOut')}><Icon name="logout" size={16}/><span>{t('signOut')}</span></button></div>
   </aside>{collapsed&&!mobileOpen&&hoverTooltip&&<div className="sidebar-hover-tooltip" style={{top:hoverTooltip.top}} role="tooltip">{hoverTooltip.label}</div>}</>;
 }
-function AppTopbar({t,lang,setLang,theme,setTheme,mode,activePage,title,query,setQuery,navigate,user,backendUser=false,unread,openNotifications,openMobile}) {
+function AppTopbar({t,lang,setLang,theme,setTheme,mode,activePage,title,query,setQuery,navigate,user,backendUser=false,unread,openNotifications,openMobile,notificationArrival,dismissNotificationArrival}) {
   const quickItems=mode==='admin' ? [
     {id:'admin-overview',label:t('overview'),icon:'home'},
     {id:'admin-verification',label:t('verification'),icon:'shield'},
     {id:'admin-audit',label:'Affiliation audit',icon:'clipboard'},
-    {id:'admin-collaboration-audit',label:'Collaboration audit',icon:'clipboard'}
+    {id:'admin-collaboration-audit',label:'Collaboration audit',icon:'clipboard'},
+    {id:'admin-opportunities',label:'Opportunity moderation',icon:'book'}
   ] : [
     {id:'discover',label:t('discover'),icon:'search'},
     {id:'opportunities',label:t('opportunities'),icon:'book'},
@@ -982,7 +1013,20 @@ function AppTopbar({t,lang,setLang,theme,setTheme,mode,activePage,title,query,se
       {mode!=='admin'&&<label className="top-search"><Icon name="search" size={17}/><input aria-label={t('search')} value={query} onChange={e=>{setQuery(e.target.value);if(e.target.value.trim())navigate('discover');}} placeholder={t('search')}/>{query?<button type="button" className="ui-search-clear" aria-label="Clear search" onClick={()=>setQuery('')}><Icon name="x" size={14}/></button>:<kbd>⌘ K</kbd>}</label>}
       <button className="language-button" aria-label={lang==='en'?'Switch language to Bengali':'Switch language to English'} onClick={()=>setLang(lang==='en'?'bn':'en')}><Icon name="globe" size={15}/><span>{lang==='en'?'বাংলা':'English'}</span></button>
       <button className="nav-icon-control" aria-label={theme==='light'?'Switch to dark mode':'Switch to light mode'} onClick={event=>applyThemeWithRipple(theme==='light'?'dark':'light',setTheme,event)}><Icon name={theme==='light'?'moon':'sun'} size={17}/></button>
-      {(mode!=='admin'||backendUser)&&<button className="icon-button notify-button" aria-label={`${t('notifications')} (${unread})`} aria-current={activePage==='notifications'?'page':undefined} onClick={openNotifications}><Icon name="bell"/>{unread>0&&<i>{unread>99?'99+':unread}</i>}</button>}
+      {(mode!=='admin'||backendUser)&&<div className="notification-bell-anchor">
+        <button className="icon-button notify-button" aria-label={`${t('notifications')} (${unread})`} aria-current={activePage==='notifications'?'page':undefined} onClick={()=>{dismissNotificationArrival?.();openNotifications();}}>
+          <Icon name="bell"/>{unread>0&&<i>{unread>99?'99+':unread}</i>}
+        </button>
+        {backendUser&&notificationArrival&&<div className="notification-arrival-popover" role="status" aria-live="polite">
+          <span className="notification-arrival-icon"><Icon name="bell" size={16}/></span>
+          <div className="notification-arrival-copy">
+            <strong>{lang==='bn'?'আপনার জন্য নতুন নোটিফিকেশন এসেছে':'You have a new notification'}</strong>
+            <p>{lang==='bn'?'সর্বশেষ আপডেট দেখতে আপনার নোটিফিকেশন ইনবক্স খুলুন।':'Open your notification inbox to see the latest update.'}</p>
+            <button type="button" onClick={()=>{dismissNotificationArrival?.();openNotifications();}}>{lang==='bn'?'নোটিফিকেশন দেখুন':'View notification'}</button>
+          </div>
+          <button type="button" className="notification-arrival-close" aria-label={lang==='bn'?'বন্ধ করুন':'Dismiss notification message'} onClick={dismissNotificationArrival}>×</button>
+        </div>}
+      </div>}
       <button className="topbar-profile" onClick={()=>navigate(mode==='admin'?'settings':backendUser?'profile':'portfolio')} aria-label={lang==='bn'?'প্রোফাইল খুলুন':'Open profile'}><Avatar initials={user.initials} color={user.color} size="sm"/><Icon name="chevron-down" size={13}/></button>
     </div>
   </header>;
@@ -1624,7 +1668,7 @@ function AdminAnalyticsDashboard({queue,loading=false,users=[],opportunities=[],
           <button type="button" onClick={()=>navigate('admin-verification')}><span className="task-icon tone-amber"><Icon name="shield"/></span><span><b>{pending} {bn?'টি affiliation review অপেক্ষমাণ':'affiliation review(s) awaiting review'}</b><small>{bn?'Private ID-card দেখুন এবং reason-সহ সিদ্ধান্ত নিন।':'Inspect the private ID card and record a reasoned approval or rejection.'}</small></span><Icon name="arrow-right"/></button>
           <button type="button" onClick={()=>navigate('admin-audit')}><span className="task-icon tone-violet"><Icon name="clipboard"/></span><span><b>{bn?'Verification audit history':'Verification audit history'}</b><small>{bn?'এই session-এ queue-তে দেখা case-এর per-record audit দেখুন।':'Inspect per-record audit history for cases discovered in this session.'}</small></span><Icon name="arrow-right"/></button>
           <button type="button" disabled className="rg-admin-unavailable-task"><span className="task-icon tone-rose"><Icon name="alert"/></span><span><b>{bn?'Reports ও appeals':'Reports & appeals'}</b><small>{bn?'Backend moderation API এখনো implement হয়নি।':'Backend moderation API is not implemented yet.'}</small></span><Badge>Unavailable</Badge></button>
-          <button type="button" disabled className="rg-admin-unavailable-task"><span className="task-icon tone-cyan"><Icon name="book"/></span><span><b>{bn?'Opportunity moderation':'Opportunity moderation'}</b><small>{bn?'Backend moderation API এখনো implement হয়নি।':'Backend moderation API is not implemented yet.'}</small></span><Badge>Unavailable</Badge></button>
+          <button type="button" onClick={()=>navigate('admin-opportunities')}><span className="task-icon tone-cyan"><Icon name="book"/></span><span><b>{bn?'Opportunity moderation':'Opportunity moderation'}</b><small>{bn?'কারণসহ hide, restore ও soft-remove করুন এবং audit history দেখুন।':'Hide, restore or soft-remove opportunities with a reason and review the audit history.'}</small></span><Icon name="arrow-right"/></button>
         </div>
       </section>
       <section className="panel admin-health">

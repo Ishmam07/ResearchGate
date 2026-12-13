@@ -1,6 +1,8 @@
 # Research Gate — 29 November Checklist Backend Update
 
-> **Historical snapshot notice (12 December 2026):** This document records an earlier V40-era implementation snapshot and is retained as delivery history. Its statements that Messages, Saved Items, Notification Inbox or collaboration audit are still pending are superseded by the current root `README.md` and the merged `main` source (currently through V45). Use the root README's API integration table and smoke-test checklist for the current implementation status.
+> **Historical snapshot notice (13 December 2026):** This document is retained as historical delivery context and describes an earlier V40-era snapshot. Its statements that Messages, Saved Items, Notification Inbox, collaboration audit or Admin Opportunity Moderation remain pending are superseded by the current merged `main` source (through V46) and the root `README.md`. Do not use this historical plan as the current checklist or implementation status.
+
+
 
 
 This checklist entry point is reconciled against the current project ZIP main snapshot `d14763be2c18e92216c0e81397da2aa01a99c9ba` (schema V40) and the Collaboration Request Audit History follow-on authored in this update. The supervisor checklist has nine original areas; item 10 (Notification Inbox) is inferred from the later follow-up and should be confirmed with the supervisor. Do not treat a migration-only table as a delivered feature.

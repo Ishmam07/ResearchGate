@@ -1,6 +1,8 @@
 # Research Gate — 29 November Checklist PR Plan
 
-> **Historical snapshot notice (12 December 2026):** This document records an earlier V40-era implementation snapshot and is retained as delivery history. Its statements that Messages, Saved Items, Notification Inbox or collaboration audit are still pending are superseded by the current root `README.md` and the merged `main` source (currently through V45). Use the root README's API integration table and smoke-test checklist for the current implementation status.
+> **Historical snapshot notice (13 December 2026):** This document is retained as historical delivery context and describes an earlier V40-era snapshot. Its statements that Messages, Saved Items, Notification Inbox, collaboration audit or Admin Opportunity Moderation remain pending are superseded by the current merged `main` source (through V46) and the root `README.md`. Do not use this historical plan as the current checklist or implementation status.
+
+
 
 
 The consolidated backend archive is a review/apply snapshot. **Do not submit the entire snapshot as one pull request.** The supervisor requested one feature branch and pull request per module, with service tests and HTTP CSRF/role checks for every new endpoint.

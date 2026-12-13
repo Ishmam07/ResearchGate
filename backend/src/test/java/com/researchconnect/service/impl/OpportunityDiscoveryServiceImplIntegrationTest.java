@@ -19,6 +19,7 @@ import com.researchconnect.enums.OpportunityConfidentialityLevel;
 import com.researchconnect.enums.OpportunityProjectStage;
 import com.researchconnect.enums.OpportunityRequirementType;
 import com.researchconnect.enums.OpportunityStatus;
+import com.researchconnect.enums.OpportunityModerationStatus;
 import com.researchconnect.enums.OpportunityVisibility;
 import com.researchconnect.enums.ProfileVisibility;
 import com.researchconnect.enums.VerificationClaimType;
@@ -226,17 +227,27 @@ class OpportunityDiscoveryServiceImplIntegrationTest {
                 "Computer Science",
                 OpportunityProjectStage.PLANNING,
                 OpportunityStatus.OPEN,
-                OpportunityVisibility.PRIVATE,
+                OpportunityVisibility.CAMPUS,
                 OpportunityConfidentialityLevel.STANDARD,
                 "Private Role",
                 "Private Skill"
         );
+        hidden.setModerationStatus(OpportunityModerationStatus.HIDDEN);
+        hidden.setModeratedAt(Instant.now());
+        hidden.setModeratedBy(reviewer);
+        entityManager.flush();
 
         ResponseStatusException exception = assertThrows(
                 ResponseStatusException.class,
                 () -> discoveryService.getOpportunityDetails(viewer.user().getId(), hidden.getId())
         );
         assertEquals(HttpStatus.NOT_FOUND.value(), exception.getStatusCode().value());
+
+        OpportunityDiscoveryPageResponse search = discoveryService.searchOpportunities(
+                viewer.user().getId(), "private opportunity must not leak", null, null, 0, 20
+        );
+        assertEquals(0, search.totalElements(),
+                "Hidden opportunities must be excluded from discovery search as well as detail lookup.");
     }
 
     @Test
