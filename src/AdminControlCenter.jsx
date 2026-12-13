@@ -408,6 +408,11 @@ export default function AdminControlCenter({ queue, loading, error, onNavigate, 
           <span className="adm-action-copy"><b>Audit history</b><small>{bn ? 'Affiliation decision-এর retained audit' : 'Inspect retained affiliation decision records'}</small><em>Read-only · protected API</em></span>
           <Ico name="arrow" size={18} />
         </button>
+        <button type="button" className="adm-action" onClick={() => onNavigate('admin-opportunities')} style={{ '--c': '#e0657b' }}>
+          <span className="adm-ico"><Ico name="shield" /></span>
+          <span className="adm-action-copy"><b>{bn ? 'Opportunity moderation' : 'Moderate opportunities'}</b><small>{bn ? 'কারণসহ hide, restore বা soft-remove' : 'Reasoned hide, restore and soft-removal with immutable audit'}</small><em>Protected Admin API · append-only history</em></span>
+          <Ico name="arrow" size={18} />
+        </button>
       </section>
 
       <SectionHead eyebrow="Monitoring snapshot" title={bn ? 'প্রতিষ্ঠানের বর্তমান অবস্থা' : 'Institutional snapshot'} desc={overview?.generatedAt ? `Generated ${formatDateTime(overview.generatedAt, language)}` : 'Live data from the protected Admin monitoring API.'} />
@@ -496,6 +501,7 @@ export default function AdminControlCenter({ queue, loading, error, onNavigate, 
           ['Authenticated Admin session', 'Live backend role and server-side authorization. Admin login uses the normal login endpoint.', 'Workspace settings', 'settings', true],
           ['Institutional monitoring', 'Live API · role-based totals, account and affiliation status, opportunity lifecycle, monthly registrations and retained Admin audit actions.', null, null, true],
           ['User account lifecycle', 'Live API · searchable Student and Faculty directories, reasoned deactivation, reactivation, pseudonymization and lifecycle audit. Admin accounts stay read-only.', 'Open account management', 'admin-users', true],
+          ['Opportunity moderation', 'Live API · required-reason hide, restore and soft-remove actions with immutable audit history.', 'Open moderation queue', 'admin-opportunities', true],
           ['Online presence', 'No heartbeat, WebSocket or live session-presence API is connected.', null, null, false, 'Future API'],
           ['Research project registry', 'The current backend exposes collaboration opportunities, not a separate global research-project registry.', null, null, false, 'Not in current API'],
         ].map(([name, text, action, page, live, tag]) => (

@@ -3,6 +3,7 @@ package com.researchconnect.dto;
 import com.researchconnect.enums.OpportunityProjectStage;
 import com.researchconnect.enums.OpportunityStatus;
 import com.researchconnect.enums.OpportunityVisibility;
+import com.researchconnect.enums.OpportunityModerationStatus;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -23,6 +24,8 @@ public record OpportunityManagementSummaryResponse(
         Instant applicationDeadlineAt,
         long version,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        OpportunityModerationStatus moderationStatus,
+        Instant moderatedAt
 ) {
 }

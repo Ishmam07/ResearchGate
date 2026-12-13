@@ -21,6 +21,7 @@ import com.researchconnect.enums.OpportunityApplicationStatus;
 import com.researchconnect.enums.OpportunityInvitationStatus;
 import com.researchconnect.enums.OpportunityConfidentialityLevel;
 import com.researchconnect.enums.OpportunityStatus;
+import com.researchconnect.enums.OpportunityModerationStatus;
 import com.researchconnect.enums.OpportunityVisibility;
 import com.researchconnect.enums.ResearchProjectInvitationStatus;
 import com.researchconnect.enums.ResearchProjectMembershipStatus;
@@ -619,9 +620,10 @@ public class OpportunityApplicationServiceImpl
 
         if (targetStatus == OpportunityApplicationStatus.ACCEPTED) {
 
-            if (opportunity.getStatus() != OpportunityStatus.OPEN) {
+            if (opportunity.getStatus() != OpportunityStatus.OPEN
+                    || opportunity.getModerationStatus() != OpportunityModerationStatus.VISIBLE) {
                 throw conflict(
-                        "Applications can only be accepted while the opportunity is OPEN."
+                        "Applications can only be accepted while the opportunity is OPEN and visible."
                 );
             }
 
@@ -974,7 +976,8 @@ public class OpportunityApplicationServiceImpl
             ResearchOpportunity opportunity
     ) {
 
-        if (opportunity.getStatus() != OpportunityStatus.OPEN
+        if (opportunity.getModerationStatus() != OpportunityModerationStatus.VISIBLE
+                || opportunity.getStatus() != OpportunityStatus.OPEN
                 || opportunity.getVisibility() != OpportunityVisibility.CAMPUS
                 || opportunity.getConfidentialityLevel()
                 != OpportunityConfidentialityLevel.STANDARD) {

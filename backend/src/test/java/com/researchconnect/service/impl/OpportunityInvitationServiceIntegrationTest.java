@@ -35,6 +35,7 @@ import com.researchconnect.enums.OpportunityInvitationStatus;
 import com.researchconnect.enums.OpportunityProjectStage;
 import com.researchconnect.enums.OpportunityRequirementType;
 import com.researchconnect.enums.OpportunityStatus;
+import com.researchconnect.enums.OpportunityModerationStatus;
 import com.researchconnect.enums.OpportunityVisibility;
 import com.researchconnect.enums.ProfileVisibility;
 import com.researchconnect.enums.ResearchProjectInvitationStatus;
@@ -202,6 +203,36 @@ class OpportunityInvitationServiceIntegrationTest {
                 20
         );
         assertEquals(1, creatorInvitations.totalElements());
+    }
+
+    @Test
+    void hiddenOpportunityBlocksNewInvitationsAndAcceptanceOfExistingPendingInvitations() {
+        Fixture fixture = createFixture(2, ProfileVisibility.CAMPUS);
+        OpportunityInvitationResponse pending = invitationService.createInvitation(
+                fixture.creator().getId(), fixture.opportunity().getId(),
+                createRequest(fixture.invitee(), fixture.role())
+        );
+
+        fixture.opportunity().setModerationStatus(OpportunityModerationStatus.HIDDEN);
+        fixture.opportunity().setModeratedAt(Instant.now());
+        fixture.opportunity().setModeratedBy(fixture.admin());
+        entityManager.flush();
+
+        ResponseStatusException newInvitation = assertThrows(ResponseStatusException.class,
+                () -> invitationService.createInvitation(
+                        fixture.creator().getId(), fixture.opportunity().getId(),
+                        createRequest(fixture.invitee(), fixture.role())
+                ));
+        assertEquals(HttpStatus.CONFLICT, newInvitation.getStatusCode());
+
+        ResponseStatusException acceptance = assertThrows(ResponseStatusException.class,
+                () -> invitationService.decideInvitation(
+                        fixture.invitee().getId(), pending.id(),
+                        new OpportunityInvitationDecisionRequest(OpportunityInvitationStatus.ACCEPTED)
+                ));
+        assertEquals(HttpStatus.CONFLICT, acceptance.getStatusCode());
+        assertEquals(OpportunityInvitationStatus.PENDING,
+                invitationRepository.findById(pending.id()).orElseThrow().getStatus());
     }
 
     @Test

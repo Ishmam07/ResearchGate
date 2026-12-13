@@ -24,6 +24,7 @@ import com.researchconnect.enums.OpportunityApplicationStatus;
 import com.researchconnect.enums.OpportunityConfidentialityLevel;
 import com.researchconnect.enums.OpportunityProjectStage;
 import com.researchconnect.enums.OpportunityStatus;
+import com.researchconnect.enums.OpportunityModerationStatus;
 import com.researchconnect.enums.OpportunityVisibility;
 import com.researchconnect.enums.ProfileVisibility;
 import com.researchconnect.enums.ResearchProjectInvitationStatus;
@@ -307,6 +308,36 @@ class OpportunityApplicationServiceIntegrationTest {
 
         assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
         assertEquals(1, applicationRepository.count());
+    }
+
+    @Test
+    void hiddenOpportunityBlocksNewApplicationsAndAcceptanceOfExistingPendingApplications() {
+        Fixture fixture = createFixture(2);
+        OpportunityApplicationResponse submitted = applicationService.applyToOpportunity(
+                fixture.applicant().getId(), fixture.opportunity().getId(),
+                applicationRequest(fixture.applicantAffiliation(), fixture.role())
+        );
+
+        fixture.opportunity().setModerationStatus(OpportunityModerationStatus.HIDDEN);
+        fixture.opportunity().setModeratedAt(Instant.now());
+        fixture.opportunity().setModeratedBy(fixture.admin());
+        entityManager.flush();
+
+        ResponseStatusException newApplication = assertThrows(ResponseStatusException.class,
+                () -> applicationService.applyToOpportunity(
+                        fixture.applicant().getId(), fixture.opportunity().getId(),
+                        applicationRequest(fixture.applicantAffiliation(), fixture.role())
+                ));
+        assertEquals(HttpStatus.CONFLICT, newApplication.getStatusCode());
+
+        ResponseStatusException acceptance = assertThrows(ResponseStatusException.class,
+                () -> applicationService.updateApplicationStatus(
+                        fixture.creator().getId(), fixture.opportunity().getId(), submitted.id(),
+                        new OpportunityApplicationStatusRequest(OpportunityApplicationStatus.ACCEPTED,
+                                "Selected after review.")));
+        assertEquals(HttpStatus.CONFLICT, acceptance.getStatusCode());
+        assertEquals(OpportunityApplicationStatus.SUBMITTED,
+                applicationRepository.findById(submitted.id()).orElseThrow().getStatus());
     }
 
     @Test

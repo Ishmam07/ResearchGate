@@ -50,7 +50,7 @@ class InAppNotificationServiceImplTest {
     void createNotificationPersistsBoundedPersonalNotification() {
         User recipient = user("recipient_07");
         User actor = user("actor_08");
-        String longBody = "x".repeat(520);
+        String longBody = "x".repeat(1300);
 
         service.createNotification(recipient, actor, "NEW_MESSAGE", "New message", longBody,
                 "MESSAGE_CONVERSATION", UUID.randomUUID());
@@ -61,7 +61,7 @@ class InAppNotificationServiceImplTest {
         assertEquals(recipient, saved.getRecipient());
         assertEquals(actor, saved.getActor());
         assertEquals("NEW_MESSAGE", saved.getNotificationType());
-        assertEquals(500, saved.getBody().length());
+        assertEquals(1200, saved.getBody().length());
         assertEquals("MESSAGE_CONVERSATION", saved.getResourceType());
     }
 

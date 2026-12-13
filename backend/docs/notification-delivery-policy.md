@@ -21,6 +21,7 @@ Research Gate sends major user-facing collaboration events through **Email + In-
 - Routine responsibility description/title edits.
 - Routine task description/title edits.
 - Routine contribution record edits.
+- Admin opportunity moderation actions (HIDE, RESTORE and REMOVE). The opportunity owner receives the moderation action and reason in the in-app inbox only; no email-outbox event is created.
 
 Material responsibility/task status transitions remain Email + In-app because they communicate assignment progress or completion.
 
@@ -35,8 +36,8 @@ OTP, signup verification and password-reset messages remain security/transaction
 - `PATCH /api/v1/notifications/{notificationId}/read` — mark one owned item read.
 - `PATCH /api/v1/notifications/read-all` — mark all current-user items read.
 
-All endpoints require the authenticated session. Mutating endpoints require the normal session CSRF header. A notification is looked up by both notification ID and authenticated recipient ID; unauthorized IDs return 404. Page size is limited to 50.
+All endpoints require the authenticated session. Mutating endpoints require the normal session CSRF header. A notification is looked up by both notification ID and authenticated recipient ID; unauthorized IDs return 404. Page size is limited to 50. Notification titles are limited to 160 characters and bodies to 1,200 characters so an owner-facing moderation notice can retain the full 1,000-character reason.
 
 ## UI behavior
 
-The topbar bell displays the unread count (`99+` for larger totals), opens the Notifications page, and refreshes the count when the workspace regains focus and periodically while signed in. The page supports All/Unread filters, pagination, single-item read state and Mark all read. Opening a message notification resolves the participant-authorized conversation and opens that exact thread.
+The topbar bell displays the unread count (`99+` for larger totals), opens the Notifications page, and refreshes the count when the workspace regains focus and periodically while signed in. When a notification newer than the per-user last-seen marker is detected, a small dismissible prompt appears beside the bell once. On the first login after this prompt feature is introduced, existing unread activity also triggers one prompt, while read history does not. The marker is stored per authenticated user; clicking the prompt opens the inbox. The page supports All/Unread filters, pagination, single-item read state and Mark all read. Opening a message notification resolves the participant-authorized conversation and opens that exact thread.

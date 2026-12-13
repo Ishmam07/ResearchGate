@@ -43,7 +43,7 @@ public class InAppNotification {
     @Column(name = "title", nullable = false, length = 160, updatable = false)
     private String title;
 
-    @Column(name = "body", nullable = false, length = 500, updatable = false)
+    @Column(name = "body", nullable = false, length = 1200, updatable = false)
     private String body;
 
     @Column(name = "resource_type", length = 40, updatable = false)

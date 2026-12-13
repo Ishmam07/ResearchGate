@@ -33,6 +33,8 @@ public interface OpportunityDiscoveryRepository
 
                     WHERE opportunity.status = :openStatus
 
+                      AND opportunity.moderationStatus = com.researchconnect.enums.OpportunityModerationStatus.VISIBLE
+
                       AND opportunity.visibility = :campusVisibility
 
                       AND opportunity.confidentialityLevel =
@@ -181,6 +183,8 @@ public interface OpportunityDiscoveryRepository
                     LEFT JOIN opportunity.researchProject linkedProject
 
                     WHERE opportunity.status = :openStatus
+
+                      AND opportunity.moderationStatus = com.researchconnect.enums.OpportunityModerationStatus.VISIBLE
 
                       AND opportunity.visibility = :campusVisibility
 
@@ -360,6 +364,8 @@ public interface OpportunityDiscoveryRepository
             LEFT JOIN opportunity.researchProject linkedProject
 
             WHERE opportunity.id = :opportunityId
+
+              AND opportunity.moderationStatus = com.researchconnect.enums.OpportunityModerationStatus.VISIBLE
 
               AND opportunity.status =
                   com.researchconnect.enums.OpportunityStatus.OPEN

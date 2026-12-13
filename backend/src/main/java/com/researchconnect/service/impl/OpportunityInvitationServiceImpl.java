@@ -23,6 +23,7 @@ import com.researchconnect.enums.OpportunityApplicationStatus;
 import com.researchconnect.enums.OpportunityConfidentialityLevel;
 import com.researchconnect.enums.OpportunityInvitationStatus;
 import com.researchconnect.enums.OpportunityStatus;
+import com.researchconnect.enums.OpportunityModerationStatus;
 import com.researchconnect.enums.OpportunityVisibility;
 import com.researchconnect.enums.ProfileVisibility;
 import com.researchconnect.enums.ResearchProjectInvitationStatus;
@@ -715,6 +716,9 @@ public class OpportunityInvitationServiceImpl
     }
 
     private void validateOpportunityCanReceiveInvitation(ResearchOpportunity opportunity) {
+        if (opportunity.getModerationStatus() != OpportunityModerationStatus.VISIBLE) {
+            throw conflict("Administrative moderation currently prevents new Opportunity invitations.");
+        }
         if (opportunity.getStatus() != OpportunityStatus.DRAFT
                 && opportunity.getStatus() != OpportunityStatus.OPEN) {
             throw conflict("Only DRAFT or OPEN opportunities can receive invitations.");
@@ -734,6 +738,9 @@ public class OpportunityInvitationServiceImpl
     private void validateOpportunityAcceptableForInvitation(
             ResearchOpportunity opportunity, ResearchProject linkedProject
     ) {
+        if (opportunity.getModerationStatus() != OpportunityModerationStatus.VISIBLE) {
+            throw conflict("This Opportunity is currently hidden by an Administrator; the invitation cannot be accepted.");
+        }
         // Draft role invitations can be accepted before public recruitment is
         // published. A Draft Project grants preview-only membership; an already
         // Active Project grants normal membership because its workspace is open.
