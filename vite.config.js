@@ -12,6 +12,12 @@ export default defineConfig({
         changeOrigin: true,
         secure: false,
       },
+      '/ws': {
+        target: process.env.RESEARCHCONNECT_API_ORIGIN || 'http://localhost:8081',
+        changeOrigin: true,
+        secure: false,
+        ws: true,
+      },
     },
   },
 });

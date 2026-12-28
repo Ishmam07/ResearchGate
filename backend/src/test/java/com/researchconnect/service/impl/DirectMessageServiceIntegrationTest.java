@@ -3,6 +3,7 @@ package com.researchconnect.service.impl;
 import com.researchconnect.dto.OpportunityApplicationRequest;
 import com.researchconnect.dto.OpportunityApplicationStatusRequest;
 import com.researchconnect.entity.Affiliation;
+import com.researchconnect.entity.OpportunityApplication;
 import com.researchconnect.entity.OpportunityRole;
 import com.researchconnect.entity.ResearchOpportunity;
 import com.researchconnect.entity.ResearcherProfile;
@@ -24,6 +25,7 @@ import com.researchconnect.enums.VerificationClaimType;
 import com.researchconnect.enums.VerificationStatus;
 import com.researchconnect.repository.DirectMessageConversationRepository;
 import com.researchconnect.repository.DirectMessageRepository;
+import com.researchconnect.repository.OpportunityApplicationRepository;
 import com.researchconnect.service.DirectMessageService;
 import com.researchconnect.service.OpportunityApplicationService;
 import jakarta.persistence.EntityManager;
@@ -64,6 +66,9 @@ class DirectMessageServiceIntegrationTest {
 
     @Autowired
     private DirectMessageRepository messageRepository;
+
+    @Autowired
+    private OpportunityApplicationRepository applicationRepository;
 
     @BeforeEach
     void verifyTestDatabase() {
@@ -119,6 +124,35 @@ class DirectMessageServiceIntegrationTest {
 
         assertThrows(org.springframework.web.server.ResponseStatusException.class,
                 () -> directMessageService.getMessages(outsider.getId(), conversation.id(), 0, 20));
+    }
+
+    @Test
+    void withdrawnOpportunityApplicationsNoLongerExposeConversationOrPresencePeer() {
+        Fixture fixture = createAcceptedApplicationFixture();
+        var conversation = directMessageService.startConversation(fixture.applicant().getId(), fixture.applicationId());
+
+        OpportunityApplication application = applicationRepository.findById(fixture.applicationId()).orElseThrow();
+        application.setStatus(OpportunityApplicationStatus.WITHDRAWN);
+        entityManager.flush();
+
+        assertEquals(0, directMessageService.getMyConversations(fixture.applicant().getId(), 0, 20)
+                .content().size());
+        assertEquals(0, conversationRepository.findPeerUsernames(fixture.applicant().getId()).size());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> directMessageService.getConversation(fixture.applicant().getId(), conversation.id()));
+    }
+
+    @Test
+    void sendingIsBlockedWhenTheOtherParticipantNoLongerHasCurrentVerifiedAffiliation() {
+        Fixture fixture = createAcceptedApplicationFixture();
+        var conversation = directMessageService.startConversation(fixture.applicant().getId(), fixture.applicationId());
+        fixture.ownerAffiliation().setCurrent(false);
+        entityManager.flush();
+
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> directMessageService.sendMessage(fixture.applicant().getId(), conversation.id(),
+                        new com.researchconnect.dto.SendDirectMessageRequest("This must not reach an ineligible peer.")));
+        assertEquals(0, messageRepository.countByConversation_Id(conversation.id()));
     }
 
     @Test
@@ -184,7 +218,7 @@ class DirectMessageServiceIntegrationTest {
         assertEquals(OpportunityApplicationStatus.SUBMITTED, application.status());
         assertNotNull(application.id());
 
-        return new Fixture(admin, owner, applicant, opportunity.getId(), application.id());
+        return new Fixture(admin, owner, applicant, ownerAffiliation, opportunity.getId(), application.id());
     }
 
     private User createUser(String prefix, String roleCode) {
@@ -238,6 +272,7 @@ class DirectMessageServiceIntegrationTest {
         return affiliation;
     }
 
-    private record Fixture(User admin, User owner, User applicant, UUID opportunityId, UUID applicationId) {
+    private record Fixture(User admin, User owner, User applicant, Affiliation ownerAffiliation,
+                           UUID opportunityId, UUID applicationId) {
     }
 }

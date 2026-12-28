@@ -151,6 +151,10 @@ public class SecurityConfig {
                                 "/api/v1/admin/**"
                         ).hasRole("ADMIN")
 
+                        // WebSocket handshakes require the existing authenticated HTTP session.
+                        // STOMP destinations are independently restricted by the inbound channel interceptor.
+                        .requestMatchers("/ws", "/ws/**").authenticated()
+
                         // All researcher profile endpoints require authentication.
 
                         .requestMatchers(

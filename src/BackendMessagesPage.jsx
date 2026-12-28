@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { researchGateApi as api } from './api.js';
+import { getRealtimeMessagingStatus, sendRealtimeCommand, syncRealtimeMessagingPresence } from './realtime-messaging.js';
 import './backend-messages.css';
 
 const CONVERSATION_PAGE_SIZE = 20;
@@ -22,8 +23,20 @@ const initials = (value) => String(value || 'RG')
   .map((part) => part[0]?.toUpperCase())
   .join('') || 'RG';
 
+async function fetchLatestConversationHistory(conversationId) {
+  const firstPage = await api.getConversationMessages(conversationId, { page: 0, size: MESSAGE_PAGE_SIZE });
+  const lastPage = Math.max(0, Number(firstPage?.totalPages || 1) - 1);
+  const latestPage = lastPage === 0
+    ? firstPage
+    : await api.getConversationMessages(conversationId, { page: lastPage, size: MESSAGE_PAGE_SIZE });
+  return { page: Number.isInteger(latestPage?.page) ? latestPage.page : lastPage,
+    totalPages: Number(latestPage?.totalPages || 1),
+    content: Array.isArray(latestPage?.content) ? latestPage.content : [] };
+}
+
 export default function BackendMessagesPage({
   language = 'en',
+  currentUserId = null,
   initialConversation = null,
   onNavigate,
 }) {
@@ -35,18 +48,40 @@ export default function BackendMessagesPage({
   const [messages, setMessages] = useState([]);
   const [messagePage, setMessagePage] = useState(0);
   const [hasOlderMessages, setHasOlderMessages] = useState(false);
-  const [draft, setDraft] = useState('');
+  const [draftsByConversation, setDraftsByConversation] = useState({});
   const [loadingConversations, setLoadingConversations] = useState(true);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [realtimeStatus, setRealtimeStatus] = useState(() => getRealtimeMessagingStatus());
+  const [typingUsername, setTypingUsername] = useState('');
+  const [presenceByUsername, setPresenceByUsername] = useState({});
+  const typingDisplayTimeoutRef = useRef(null);
+  const typingSendTimeoutRef = useRef(null);
+  const lastTypingSentAtRef = useRef(0);
+  const pendingMessageRef = useRef(null);
+  const conversationsRef = useRef(conversations);
+
+  useEffect(() => {
+    conversationsRef.current = conversations;
+  }, [conversations]);
 
   const selectedConversation = useMemo(
     () => conversations.find((conversation) => conversation.id === selectedId) || null,
     [conversations, selectedId],
   );
+  const draft = draftsByConversation[selectedId] || '';
+  const setDraft = useCallback((nextValue) => {
+    if (!selectedId) return;
+    setDraftsByConversation((current) => {
+      const currentValue = current[selectedId] || '';
+      const resolvedValue = typeof nextValue === 'function' ? nextValue(currentValue) : nextValue;
+      if (resolvedValue === currentValue) return current;
+      return { ...current, [selectedId]: resolvedValue };
+    });
+  }, [selectedId]);
 
   const loadConversations = useCallback(async (preferredConversation = null) => {
     const result = await api.getMessageConversations({ page: 0, size: CONVERSATION_PAGE_SIZE });
@@ -59,6 +94,15 @@ export default function BackendMessagesPage({
     setConversationTotalPages(Number(result?.totalPages || 0));
     setSelectedId((current) => preferredConversation?.id || current || items[0]?.id || '');
     return items;
+  }, []);
+
+  const loadLatestMessages = useCallback(async (conversationId) => {
+    if (!conversationId) return;
+    const latest = await fetchLatestConversationHistory(conversationId);
+    setMessages(latest.content);
+    setMessagePage(latest.page);
+    setHasOlderMessages(latest.page > 0);
+    return latest.content;
   }, []);
 
   useEffect(() => {
@@ -87,6 +131,8 @@ export default function BackendMessagesPage({
   }, [initialConversation?.id, bn]);
 
   useEffect(() => {
+    setTypingUsername('');
+    if (typingDisplayTimeoutRef.current) window.clearTimeout(typingDisplayTimeoutRef.current);
     if (!selectedId) {
       setMessages([]);
       setHasOlderMessages(false);
@@ -97,27 +143,19 @@ export default function BackendMessagesPage({
     setError('');
     setNotice('');
 
-    const loadLatestMessages = async () => {
-      const firstPage = await api.getConversationMessages(selectedId, { page: 0, size: MESSAGE_PAGE_SIZE });
-      const lastPage = Math.max(0, Number(firstPage?.totalPages || 1) - 1);
-      const latestPage = lastPage === 0
-        ? firstPage
-        : await api.getConversationMessages(selectedId, { page: lastPage, size: MESSAGE_PAGE_SIZE });
+    const loadSelectedConversation = async () => {
+      await loadLatestMessages(selectedId);
       if (!active) return;
-      setMessages(Array.isArray(latestPage?.content) ? latestPage.content : []);
-      setMessagePage(Number.isInteger(latestPage?.page) ? latestPage.page : lastPage);
-      setHasOlderMessages(lastPage > 0);
       try {
-        await api.markConversationRead(selectedId);
-        if (active) {
-          await loadConversations();
-        }
+        // The app-wide socket's connected handler marks this thread read.
+        // Avoid issuing a duplicate read command during initial history loading.
+        if (active) await loadConversations();
       } catch (readError) {
         if (active) setNotice(readError?.message || (bn ? 'পড়া হয়েছে হিসেবে চিহ্নিত করা যায়নি।' : 'Could not update the read state.'));
       }
     };
 
-    loadLatestMessages()
+    loadSelectedConversation()
       .catch((requestError) => {
         if (active) setError(requestError?.message || (bn ? 'বার্তা লোড করা যায়নি।' : 'Could not load messages.'));
       })
@@ -126,7 +164,193 @@ export default function BackendMessagesPage({
       });
 
     return () => { active = false; };
-  }, [selectedId, loadConversations, bn]);
+  }, [selectedId, loadConversations, loadLatestMessages, bn]);
+
+  useEffect(() => {
+    const updateConversationFromMessage = (event) => {
+      const item = event.detail;
+      const message = item?.message;
+      if (!item?.conversationId || !message?.id) return;
+      const isActiveConversation = item.conversationId === selectedId;
+      const pending = pendingMessageRef.current;
+      if (message.ownMessage && item.clientMessageId && pending?.clientMessageId === item.clientMessageId) {
+        pendingMessageRef.current = null;
+        setSending(false);
+        setDraftsByConversation((current) => {
+          if ((current[pending.conversationId] || '') !== pending.content) return current;
+          return { ...current, [pending.conversationId]: '' };
+        });
+      }
+      if (!conversationsRef.current.some((conversation) => conversation.id === item.conversationId)) {
+        loadConversations().catch(() => {});
+      }
+      setConversations((current) => {
+        const existing = current.find((conversation) => conversation.id === item.conversationId);
+        if (!existing) return current;
+        const updated = {
+          ...existing,
+          lastMessagePreview: item.lastMessagePreview || message.content,
+          lastMessageAt: item.lastMessageAt || message.createdAt,
+          unreadCount: isActiveConversation && !message.ownMessage ? 0 : Number(item.unreadCount || 0),
+        };
+        return [updated, ...current.filter((conversation) => conversation.id !== item.conversationId)];
+      });
+      if (isActiveConversation) {
+        setMessages((current) => current.some((entry) => entry.id === message.id)
+          ? current : [...current, message]);
+        if (!message.ownMessage) {
+          sendRealtimeCommand(item.conversationId, 'read', {});
+          window.setTimeout(() => loadConversations().catch(() => {}), 250);
+        }
+      } else {
+        loadConversations().catch(() => {});
+      }
+    };
+    const updateTyping = (event) => {
+      const item = event.detail;
+      if (item?.conversationId !== selectedId) return;
+      setTypingUsername(item.typing ? item.username : '');
+      if (typingDisplayTimeoutRef.current) window.clearTimeout(typingDisplayTimeoutRef.current);
+      if (item.typing) {
+        typingDisplayTimeoutRef.current = window.setTimeout(() => setTypingUsername(''), 2600);
+      }
+    };
+    const updateReadReceipt = (event) => {
+      const item = event.detail;
+      if (!item?.conversationId) return;
+      if (item.readerUserId === currentUserId) {
+        setConversations((current) => current.map((conversation) =>
+          conversation.id === item.conversationId ? { ...conversation, unreadCount: 0 } : conversation));
+        return;
+      }
+      if (item.conversationId === selectedId) {
+        setMessages((current) => current.map((message) =>
+          message.ownMessage && !message.readAt ? { ...message, readAt: item.readAt } : message));
+      }
+    };
+    const updatePresence = (event) => {
+      const item = event.detail;
+      if (item?.username) setPresenceByUsername((current) => ({ ...current, [item.username]: Boolean(item.online) }));
+    };
+    const updateStatus = (event) => {
+      const nextStatus = event.detail?.status || 'disconnected';
+      setRealtimeStatus(nextStatus);
+      if (nextStatus !== 'connected' && pendingMessageRef.current) {
+        setSending(false);
+        setNotice(bn
+          ? 'সংযোগ ফিরলে বার্তাটি সংরক্ষিত হয়েছে কি না যাচাই করা হবে। খসড়াটি এখনো সুরক্ষিত আছে।'
+          : 'Connection interrupted. The message will be checked against saved history after reconnect; your draft is preserved.');
+      }
+    };
+    const handleError = (event) => {
+      const message = event.detail?.message;
+      if (message) setError(message);
+      pendingMessageRef.current = null;
+      setSending(false);
+    };
+    const syncAfterReconnect = () => {
+      loadConversations().catch(() => {});
+      // The app-wide STOMP client already synchronizes presence after every CONNECT.
+      const pendingAtReconnect = pendingMessageRef.current;
+      if (pendingAtReconnect && pendingAtReconnect.conversationId !== selectedId) {
+        fetchLatestConversationHistory(pendingAtReconnect.conversationId)
+          .then(({ content }) => {
+            if (pendingMessageRef.current?.clientMessageId !== pendingAtReconnect.clientMessageId) return;
+            const wasPersisted = content.some((message) => message.ownMessage
+              && message.content === pendingAtReconnect.content
+              && new Date(message.createdAt).getTime() >= pendingAtReconnect.sentAt - 5000);
+            pendingMessageRef.current = null;
+            setSending(false);
+            if (wasPersisted) {
+              setDraftsByConversation((current) => {
+                if ((current[pendingAtReconnect.conversationId] || '') !== pendingAtReconnect.content) return current;
+                return { ...current, [pendingAtReconnect.conversationId]: '' };
+              });
+            } else {
+              setNotice(bn
+                ? 'সংযোগ বিচ্ছিন্ন হওয়ার আগে বার্তাটি নিশ্চিত হয়নি। খসড়াটি রাখা হয়েছে—সেই conversation-এ ফিরে আবার পাঠান।'
+                : 'The message was not confirmed before the connection dropped. Its draft is preserved in that conversation.');
+            }
+          })
+          .catch(() => {
+            if (pendingMessageRef.current?.clientMessageId === pendingAtReconnect.clientMessageId) {
+              pendingMessageRef.current = null;
+              setSending(false);
+              setNotice(bn
+                ? 'পুনঃসংযোগের পর বার্তা যাচাই করা যায়নি। খসড়াটি সংরক্ষিত আছে।'
+                : 'The pending message could not be verified after reconnect. Its draft is preserved.');
+            }
+          });
+      }
+      if (selectedId) {
+        loadLatestMessages(selectedId)
+          .then((history) => {
+            const pending = pendingMessageRef.current;
+            if (pending?.conversationId === selectedId) {
+              const wasPersisted = history.some((message) =>
+                message.ownMessage && message.content === pending.content
+                && new Date(message.createdAt).getTime() >= pending.sentAt - 5000);
+              pendingMessageRef.current = null;
+              setSending(false);
+              if (wasPersisted) {
+                setDraft((current) => current === pending.content ? '' : current);
+              } else {
+                setNotice(bn
+                  ? 'সংযোগ বিচ্ছিন্ন হওয়ার আগে বার্তাটি নিশ্চিত হয়নি। খসড়াটি রাখা হয়েছে—আবার পাঠাতে পারেন।'
+                  : 'The message was not confirmed before the connection dropped. Your draft is preserved; send it again when ready.');
+              }
+            }
+            sendRealtimeCommand(selectedId, 'read', {});
+          })
+          .catch((requestError) => setError(requestError?.message || (bn ? 'পুনঃসংযোগের পর বার্তা sync করা যায়নি।' : 'Could not sync messages after reconnect.')));
+      }
+    };
+    window.addEventListener('rg:messaging-message', updateConversationFromMessage);
+    window.addEventListener('rg:messaging-typing', updateTyping);
+    window.addEventListener('rg:messaging-read', updateReadReceipt);
+    window.addEventListener('rg:messaging-presence', updatePresence);
+    window.addEventListener('rg:messaging-status', updateStatus);
+    window.addEventListener('rg:messaging-error', handleError);
+    window.addEventListener('rg:messaging-connected', syncAfterReconnect);
+    const currentRealtimeStatus = getRealtimeMessagingStatus();
+    setRealtimeStatus(currentRealtimeStatus);
+    if (currentRealtimeStatus === 'connected') {
+      syncRealtimeMessagingPresence();
+      // The app-wide socket may have connected before this page mounted.
+      // Ensure opening a thread still publishes its read state immediately.
+      if (selectedId) sendRealtimeCommand(selectedId, 'read', {});
+    }
+    return () => {
+      window.removeEventListener('rg:messaging-message', updateConversationFromMessage);
+      window.removeEventListener('rg:messaging-typing', updateTyping);
+      window.removeEventListener('rg:messaging-read', updateReadReceipt);
+      window.removeEventListener('rg:messaging-presence', updatePresence);
+      window.removeEventListener('rg:messaging-status', updateStatus);
+      window.removeEventListener('rg:messaging-error', handleError);
+      window.removeEventListener('rg:messaging-connected', syncAfterReconnect);
+      if (typingDisplayTimeoutRef.current) window.clearTimeout(typingDisplayTimeoutRef.current);
+      if (typingSendTimeoutRef.current) {
+        window.clearTimeout(typingSendTimeoutRef.current);
+        if (selectedId) sendRealtimeCommand(selectedId, 'typing', { typing: false });
+      }
+      lastTypingSentAtRef.current = 0;
+    };
+  }, [selectedId, currentUserId, loadConversations, loadLatestMessages, setDraft, bn]);
+
+  const handleDraftChange = (value) => {
+    setDraft(value);
+    if (!selectedId) return;
+    const now = Date.now();
+    if (now - lastTypingSentAtRef.current > 900) {
+      sendRealtimeCommand(selectedId, 'typing', { typing: true });
+      lastTypingSentAtRef.current = now;
+    }
+    if (typingSendTimeoutRef.current) window.clearTimeout(typingSendTimeoutRef.current);
+    typingSendTimeoutRef.current = window.setTimeout(() => {
+      sendRealtimeCommand(selectedId, 'typing', { typing: false });
+      lastTypingSentAtRef.current = 0;
+    }, 1200);
+  };
 
   const loadOlderMessages = async () => {
     if (!selectedId || !hasOlderMessages || loadingOlder) return;
@@ -150,18 +374,31 @@ export default function BackendMessagesPage({
 
   const sendMessage = async () => {
     const content = draft.trim();
-    if (!selectedId || !content || content.length > 5000 || sending) return;
+    if (!selectedId || !content || content.length > 5000 || sending || pendingMessageRef.current) return;
     setSending(true);
     setError('');
     setNotice('');
+    const clientMessageId = window.crypto?.randomUUID?.()
+      || 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (token) => {
+        const random = Math.floor(Math.random() * 16);
+        return (token === 'x' ? random : (random & 0x3) | 0x8).toString(16);
+      });
+    pendingMessageRef.current = { clientMessageId, conversationId: selectedId, content, sentAt: Date.now() };
     try {
-      const saved = await api.sendConversationMessage(selectedId, content);
-      setMessages((current) => [...current, saved]);
-      setDraft('');
-      await loadConversations();
+      const accepted = sendRealtimeCommand(selectedId, 'send', { clientMessageId, content });
+      if (!accepted) {
+        pendingMessageRef.current = null;
+        throw new Error(bn
+          ? 'Real-time connection পুনঃসংযোগ হচ্ছে। সংযোগ ফিরে এলে আবার পাঠান।'
+          : 'The real-time connection is reconnecting. Send again when it is connected.');
+      }
+      sendRealtimeCommand(selectedId, 'typing', { typing: false });
+      if (typingSendTimeoutRef.current) window.clearTimeout(typingSendTimeoutRef.current);
+      lastTypingSentAtRef.current = 0;
+      // Keep the draft until the server broadcasts the persisted message acknowledgement.
     } catch (requestError) {
+      pendingMessageRef.current = null;
       setError(requestError?.message || (bn ? 'বার্তা পাঠানো যায়নি।' : 'Could not send this message.'));
-    } finally {
       setSending(false);
     }
   };
@@ -174,9 +411,14 @@ export default function BackendMessagesPage({
           <h1>{bn ? 'বার্তা' : 'Messages'}</h1>
           <p>{bn ? 'গৃহীত Project invitation বা accepted Opportunity collaboration-এর সদস্যদের সঙ্গে ব্যক্তিগতভাবে কথা বলুন।' : 'Private conversations with active Project teammates and accepted Opportunity collaborators.'}</p>
         </div>
-        <button type="button" className="rgm-refresh" onClick={() => loadConversations(selectedConversation)} disabled={loadingConversations}>
-          {loadingConversations ? (bn ? 'লোড হচ্ছে…' : 'Loading…') : (bn ? 'Refresh' : 'Refresh')}
-        </button>
+        <div className="rgm-heading-actions">
+          <span className={`rgm-realtime-status is-${realtimeStatus}`} role="status">
+            <i/> {realtimeStatus === 'connected' ? (bn ? 'লাইভ সংযুক্ত' : 'Live') : realtimeStatus === 'reconnecting' ? (bn ? 'পুনঃসংযোগ হচ্ছে' : 'Reconnecting') : (bn ? 'সংযোগ হচ্ছে' : 'Connecting')}
+          </span>
+          <button type="button" className="rgm-refresh" onClick={() => loadConversations(selectedConversation)} disabled={loadingConversations}>
+            {loadingConversations ? (bn ? 'লোড হচ্ছে…' : 'Loading…') : (bn ? 'Refresh' : 'Refresh')}
+          </button>
+        </div>
       </header>
 
       {error && <div className="rgm-alert rgm-alert-error" role="alert">{error}</div>}
@@ -201,7 +443,7 @@ export default function BackendMessagesPage({
                   onClick={() => setSelectedId(conversation.id)}
                   aria-current={conversation.id === selectedId ? 'true' : undefined}
                 >
-                  <span className="rgm-avatar">{initials(conversation.otherParticipantUsername)}</span>
+                  <span className={`rgm-avatar ${presenceByUsername[conversation.otherParticipantUsername] ? 'is-online' : ''}`}>{initials(conversation.otherParticipantUsername)}<i/></span>
                   <span className="rgm-conversation-copy">
                     <strong>@{conversation.otherParticipantUsername}</strong>
                     <small>{conversation.projectTitle || conversation.opportunityTitle || (bn ? 'Project conversation' : 'Project conversation')}</small>
@@ -229,7 +471,11 @@ export default function BackendMessagesPage({
           {selectedConversation ? <>
             <header className="rgm-thread-header">
               <span className="rgm-avatar rgm-avatar-large">{initials(selectedConversation.otherParticipantUsername)}</span>
-              <div><strong>@{selectedConversation.otherParticipantUsername}</strong><small>{selectedConversation.projectTitle || selectedConversation.opportunityTitle || (bn ? 'Project conversation' : 'Project conversation')}</small></div>
+              <div className="rgm-thread-person">
+                <strong>@{selectedConversation.otherParticipantUsername}</strong>
+                <small>{selectedConversation.projectTitle || selectedConversation.opportunityTitle || (bn ? 'Project conversation' : 'Project conversation')}</small>
+                <span className={`rgm-presence-label ${presenceByUsername[selectedConversation.otherParticipantUsername] ? 'is-online' : ''}`}>{presenceByUsername[selectedConversation.otherParticipantUsername] ? (bn ? 'অনলাইন' : 'Online') : (bn ? 'অফলাইন' : 'Offline')}</span>
+              </div>
               <span className="rgm-private-label">{bn ? 'ব্যক্তিগত' : 'Private'}</span>
             </header>
 
@@ -247,11 +493,15 @@ export default function BackendMessagesPage({
                 </article>
               )) : !loadingMessages ? <div className="rgm-thread-empty">{bn ? 'কথোপকথন শুরু করতে প্রথম বার্তাটি পাঠান।' : 'Send the first message to start this conversation.'}</div> : null}
             </div>
+            {typingUsername && <div className="rgm-typing-indicator" role="status" aria-live="polite">
+              <span>@{typingUsername} {bn ? 'লিখছেন' : 'is typing'}</span>
+              <i/><i/><i/>
+            </div>}
 
             <form className="rgm-composer" onSubmit={(event) => { event.preventDefault(); sendMessage(); }}>
               <textarea
                 value={draft}
-                onChange={(event) => setDraft(event.target.value)}
+                onChange={(event) => handleDraftChange(event.target.value)}
                 maxLength={5000}
                 rows={2}
                 placeholder={bn ? 'আপনার বার্তা লিখুন…' : 'Write a message…'}
@@ -265,8 +515,10 @@ export default function BackendMessagesPage({
               />
               <div className="rgm-composer-footer">
                 <small>{draft.length}/5000 · {bn ? 'Enter পাঠাবে, Shift+Enter নতুন লাইন' : 'Enter to send · Shift+Enter for a new line'}</small>
-                <button type="submit" disabled={!draft.trim() || draft.trim().length > 5000 || sending}>
-                  {sending ? (bn ? 'পাঠানো হচ্ছে…' : 'Sending…') : (bn ? 'পাঠান' : 'Send')}
+                <button type="submit" disabled={!draft.trim() || draft.trim().length > 5000 || sending || Boolean(pendingMessageRef.current)}>
+                  {sending || pendingMessageRef.current
+                    ? (realtimeStatus === 'connected' ? (bn ? 'পাঠানো হচ্ছে…' : 'Sending…') : (bn ? 'সংযোগের অপেক্ষায়…' : 'Waiting for connection…'))
+                    : (bn ? 'পাঠান' : 'Send')}
                 </button>
               </div>
             </form>

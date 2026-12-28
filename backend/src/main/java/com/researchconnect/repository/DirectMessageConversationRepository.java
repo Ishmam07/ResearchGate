@@ -22,6 +22,31 @@ public interface DirectMessageConversationRepository
 
     Optional<DirectMessageConversation> findByProject_IdAndApplicant_Id(UUID projectId, UUID memberUserId);
 
+    @Query("select account.id from User account where account.username = :username")
+    Optional<UUID> findUserIdByUsername(@Param("username") String username);
+
+    @Query("""
+            SELECT DISTINCT CASE
+                WHEN conversation.applicant.id = :userId THEN conversation.owner.username
+                ELSE conversation.applicant.username
+            END
+            FROM DirectMessageConversation conversation
+            LEFT JOIN conversation.application app
+            WHERE (conversation.applicant.id = :userId OR conversation.owner.id = :userId)
+              AND (conversation.project IS NULL OR EXISTS (
+                    SELECT member.id FROM ResearchProjectMember member
+                    WHERE member.project = conversation.project
+                      AND member.member.id = conversation.applicant.id
+                      AND member.status = com.researchconnect.enums.ResearchProjectMembershipStatus.ACTIVE
+                      AND member.member.accountStatus = com.researchconnect.enums.AccountStatus.ACTIVE
+              ))
+              AND (conversation.project IS NOT NULL OR (
+                    app.id IS NOT NULL
+                    AND app.status = com.researchconnect.enums.OpportunityApplicationStatus.ACCEPTED
+              ))
+            """)
+    java.util.List<String> findPeerUsernames(@Param("userId") UUID userId);
+
     long countByProject_IdAndApplicant_Id(UUID projectId, UUID memberUserId);
 
     @EntityGraph(attributePaths = {
@@ -30,6 +55,7 @@ public interface DirectMessageConversationRepository
     @Query("""
             SELECT conversation
             FROM DirectMessageConversation conversation
+            LEFT JOIN conversation.application application
             WHERE (conversation.applicant.id = :userId OR conversation.owner.id = :userId)
               AND (conversation.project IS NULL OR EXISTS (
                     SELECT member.id FROM ResearchProjectMember member
@@ -37,6 +63,10 @@ public interface DirectMessageConversationRepository
                       AND member.member.id = conversation.applicant.id
                       AND member.status = com.researchconnect.enums.ResearchProjectMembershipStatus.ACTIVE
                       AND member.member.accountStatus = com.researchconnect.enums.AccountStatus.ACTIVE
+              ))
+              AND (conversation.project IS NOT NULL OR (
+                    application.id IS NOT NULL
+                    AND application.status = com.researchconnect.enums.OpportunityApplicationStatus.ACCEPTED
               ))
             ORDER BY COALESCE(conversation.lastMessageAt, conversation.createdAt) DESC,
                      conversation.id DESC

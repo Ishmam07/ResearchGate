@@ -96,6 +96,11 @@ class ProjectDirectMessageServiceIntegrationTest {
         assertEquals(1, conversationRepository.countByProject_IdAndApplicant_Id(
                 fixture.projectId(), fixture.member().getId()));
 
+        assertTrue(conversationRepository.findPeerUsernames(fixture.member().getId())
+                .contains(fixture.owner().getUsername()));
+        assertTrue(conversationRepository.findPeerUsernames(fixture.owner().getId())
+                .contains(fixture.member().getUsername()));
+
         var sent = directMessageService.sendMessage(
                 fixture.member().getId(), memberThread.id(),
                 new SendDirectMessageRequest("  Please review the experiment plan.  "));

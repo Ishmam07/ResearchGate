@@ -42,6 +42,22 @@ Major collaboration events create an in-app row in the same business transaction
 The frontend inbox is `src/BackendNotificationsPage.jsx`; the unread bell badge is refreshed on workspace focus and periodically. `src/notification-arrival.js` compares the latest notification with a per-user last-seen marker so a small dismissible bell-side prompt appears once for a new arrival (the first fetch establishes a baseline). Frontend API contract test: `tests/notification-inbox-api.test.js`. Backend unit coverage includes `InAppNotificationServiceImplTest`, `CollaborationInAppDeliveryTest`, `AffiliationInAppDeliveryTest` and `NotificationDeliveryPolicyTest`.
 
 
+## Real-time direct messaging
+
+Direct Messages use `@stomp/stompjs` 7.5.0 over an authenticated STOMP 1.2 WebSocket endpoint at `/ws`. The browser reuses the existing `JSESSIONID` session; HTTP handshake authentication and the STOMP inbound channel interceptor restrict connections to active Student/Faculty sessions and allow only the messaging user queues and conversation-scoped send/typing/read destinations. The endpoint applies an origin allowlist; configure `RESEARCHCONNECT_WS_ALLOWED_ORIGINS` as a comma-separated list of exact frontend origins in each environment. Local Vite uses `http://localhost:5173` and `http://127.0.0.1:5173` by default.
+
+Client destinations:
+- `/app/messages/{conversationId}/send` — persists the message through `DirectMessageService` and publishes it to both participants after the service transaction completes.
+- `/app/messages/{conversationId}/typing` — emits a short-lived typing state after rechecking conversation access.
+- `/app/messages/{conversationId}/read` — marks incoming messages read and pushes read receipts to both participants.
+- `/app/messages/presence/sync` — returns current online state for existing conversation peers.
+
+User destinations are `/user/queue/messages`, `/user/queue/typing`, `/user/queue/read-receipts`, `/user/queue/presence` and `/user/queue/errors`. The frontend maintains one authenticated connection for the whole signed-in researcher workspace, not just while the Messages page is open. The STOMP client uses exponential reconnect backoff, connection timeouts and incoming/outgoing heartbeats. Messages and receipts are delivered live; the existing REST APIs remain responsible for creating/opening conversations, paginated persisted history, older-message pagination and missed-message synchronization after reconnect. The Messages UI sends and marks messages read only over STOMP; it keeps drafts while disconnected and synchronizes history/read state after reconnect. Legacy REST send/read endpoints remain for compatibility but are not used by the Messages UI.
+
+For a separate frontend/backend deployment, set `VITE_RESEARCHCONNECT_WS_URL` to the externally reachable `wss://.../ws` endpoint and ensure the reverse proxy forwards WebSocket upgrades. Set the backend `RESEARCHCONNECT_WS_ALLOWED_ORIGINS` to the exact deployed frontend origin. Do not use wildcard origins with session cookies. The configured Spring simple broker and online-presence registry are in-memory and support the current single backend instance. Before horizontal scaling, switch to an external STOMP broker relay (for example, RabbitMQ) and shared presence tracking so users connected to different application instances can exchange live events.
+
+Focused backend tests cover authenticated Student/Faculty authorization, live eligibility rechecks, message fan-out, typing, read receipts, presence synchronization and multi-tab presence lifecycle. Frontend unit tests cover allowed subscriptions/destinations, Spring user-queue event routing and endpoint URL resolution; STOMP framing, heartbeats and reconnect handling are delegated to the maintained `@stomp/stompjs` client. Full PostgreSQL integration and two-browser end-to-end verification are required before merge.
+
 ## Opportunity service integration tests
 
 `ResearchOpportunityServiceImplIntegrationTest` and `OpportunityDiscoveryServiceImplIntegrationTest` exercise the real Opportunity services and PostgreSQL repositories against `researchconnect_test`. They cover draft CRUD and patching, owner-only access, role identity preservation, version-aware status transitions, campus visibility, search filters, pagination, private creator redaction and invalid input handling.

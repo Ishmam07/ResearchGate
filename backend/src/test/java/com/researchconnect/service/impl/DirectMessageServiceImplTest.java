@@ -148,6 +148,7 @@ class DirectMessageServiceImplTest {
         UUID conversationId = UUID.randomUUID();
         User sender = new User(); sender.setId(senderId); sender.setUsername("student");
         User recipient = new User(); recipient.setId(recipientId); recipient.setUsername("owner");
+        recipient.setAccountStatus(AccountStatus.ACTIVE);
         DirectMessageConversation conversation = new DirectMessageConversation();
         conversation.setId(conversationId); conversation.setApplicant(sender); conversation.setOwner(recipient);
         OpportunityApplication application = new OpportunityApplication(); application.setStatus(OpportunityApplicationStatus.ACCEPTED);
@@ -156,6 +157,10 @@ class DirectMessageServiceImplTest {
         when(userRoleRepository.existsByUser_IdAndRole_Code(senderId, "ADMIN")).thenReturn(false);
         when(userRoleRepository.existsByUser_IdAndRole_Code(senderId, "STUDENT")).thenReturn(true);
         when(affiliationRepository.existsCurrentVerifiedAffiliation(senderId, "DIU", AffiliationVerificationStatus.VERIFIED)).thenReturn(true);
+        when(userRepository.findById(recipientId)).thenReturn(Optional.of(recipient));
+        when(userRoleRepository.existsByUser_IdAndRole_Code(recipientId, "ADMIN")).thenReturn(false);
+        when(userRoleRepository.existsByUser_IdAndRole_Code(recipientId, "STUDENT")).thenReturn(true);
+        when(affiliationRepository.existsCurrentVerifiedAffiliation(recipientId, "DIU", AffiliationVerificationStatus.VERIFIED)).thenReturn(true);
         when(conversationRepository.findParticipantConversationForUpdate(conversationId, senderId)).thenReturn(Optional.of(conversation));
         when(userRepository.getReferenceById(senderId)).thenReturn(sender);
         when(messageRepository.saveAndFlush(any(DirectMessage.class))).thenAnswer(invocation -> {
@@ -166,6 +171,9 @@ class DirectMessageServiceImplTest {
         var result = service.sendMessage(senderId, conversationId, new SendDirectMessageRequest("  Hello owner  "));
 
         assertEquals("Hello owner", result.message().content());
+        assertEquals(1L, result.unreadCount());
+        assertEquals("owner", result.otherParticipantUsername());
+        assertEquals(0L, result.senderUnreadCount());
         verify(inAppNotificationService).createNotification(
                 eq(recipient), eq(sender), eq("NEW_MESSAGE"),
                 eq("New message from student"), eq("student sent you a new message."),
