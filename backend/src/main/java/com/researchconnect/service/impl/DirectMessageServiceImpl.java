@@ -146,6 +146,12 @@ public class DirectMessageServiceImpl implements DirectMessageService {
 
     @Override
     @Transactional(readOnly = true)
+    public void assertMessagingEligible(UUID authenticatedUserId) {
+        requireEligibleResearcher(authenticatedUserId, false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public DirectMessageConversationPageResponse getMyConversations(UUID authenticatedUserId, int page, int size) {
         requireEligibleResearcher(authenticatedUserId, false);
         Page<DirectMessageConversation> result = conversationRepository.findAllForParticipant(
@@ -193,6 +199,10 @@ public class DirectMessageServiceImpl implements DirectMessageService {
         requireEligibleResearcher(authenticatedUserId, true);
         DirectMessageConversation conversation = requireParticipantConversation(conversationId, authenticatedUserId);
         requireConversationAccess(conversation, authenticatedUserId, true);
+        User recipient = conversation.getApplicant().getId().equals(authenticatedUserId)
+                ? conversation.getOwner() : conversation.getApplicant();
+        // Do not deliver live messages to a participant whose account, role or current DIU affiliation was revoked.
+        requireEligibleResearcher(recipient.getId(), false);
         String content = request.content() == null ? "" : request.content().strip();
         if (content.isBlank() || content.length() > 5000) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Message content must contain 1 to 5000 characters.");
@@ -205,8 +215,6 @@ public class DirectMessageServiceImpl implements DirectMessageService {
         conversation.setLastMessageAt(saved.getCreatedAt() == null ? Instant.now() : saved.getCreatedAt());
         conversationRepository.save(conversation);
 
-        User recipient = conversation.getApplicant().getId().equals(authenticatedUserId)
-                ? conversation.getOwner() : conversation.getApplicant();
         UUID recipientId = recipient.getId();
         inAppNotificationService.createNotification(
                 recipient,
@@ -220,10 +228,15 @@ public class DirectMessageServiceImpl implements DirectMessageService {
         eventPublisher.publishEvent(new DirectMessageSentEvent(
                 recipientId, authenticatedUserId, conversation.getId(), preview(content)
         ));
-        long unread = messageRepository.countByConversation_IdAndSender_IdNotAndReadAtIsNull(
+        long recipientUnread = messageRepository.countByConversation_IdAndSender_IdNotAndReadAtIsNull(
                 conversationId, recipientId
         );
-        return new DirectMessageResponseWithConversation(toMessageResponse(saved, authenticatedUserId), unread);
+        long senderUnread = messageRepository.countByConversation_IdAndSender_IdNotAndReadAtIsNull(
+                conversationId, authenticatedUserId
+        );
+        return new DirectMessageResponseWithConversation(
+                toMessageResponse(saved, authenticatedUserId), recipientUnread, recipient.getUsername(), senderUnread
+        );
     }
 
     @Override

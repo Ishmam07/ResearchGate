@@ -18,6 +18,8 @@ public interface DirectMessageRepository extends JpaRepository<DirectMessage, UU
             Pageable pageable
     );
 
+    long countByConversation_Id(UUID conversationId);
+
     long countByConversation_IdAndSender_IdNotAndReadAtIsNull(
             UUID conversationId,
             UUID participantUserId
