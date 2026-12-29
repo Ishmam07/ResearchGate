@@ -3,6 +3,7 @@ package com.researchconnect.controller;
 import com.researchconnect.dto.DirectMessageConversationPageResponse;
 import com.researchconnect.dto.DirectMessageConversationResponse;
 import com.researchconnect.dto.DirectMessagePageResponse;
+import com.researchconnect.dto.DirectMessageUnreadCountResponse;
 import com.researchconnect.dto.DirectMessageResponse;
 import com.researchconnect.dto.SendDirectMessageRequest;
 import com.researchconnect.dto.StartMessageConversationRequest;
@@ -43,6 +44,14 @@ public class DirectMessageController {
                         principal.getUserId(), request.projectId(), request.memberUserId()
                 );
         return ResponseEntity.status(HttpStatus.CREATED).body(conversation);
+    }
+
+    @GetMapping("/unread-count")
+    public ResponseEntity<DirectMessageUnreadCountResponse> getUnreadCount(
+            @AuthenticationPrincipal ResearchConnectUserDetails principal) {
+        return ResponseEntity.ok(new DirectMessageUnreadCountResponse(
+                directMessageService.getUnreadMessageCount(principal.getUserId())
+        ));
     }
 
     @GetMapping("/conversations")

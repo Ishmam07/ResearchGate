@@ -90,6 +90,7 @@ class DirectMessageServiceIntegrationTest {
 
         assertEquals(applicantConversation.id(), ownerConversation.id());
         assertEquals(1, conversationRepository.countByApplication_Id(fixture.applicationId()));
+        assertEquals(0, directMessageService.getUnreadMessageCount(fixture.owner().getId()));
 
         var sent = directMessageService.sendMessage(
                 fixture.applicant().getId(), applicantConversation.id(),
@@ -97,6 +98,8 @@ class DirectMessageServiceIntegrationTest {
         assertEquals("Hello, thank you for accepting.", sent.message().content());
         assertEquals(1, messageRepository.countByConversation_IdAndSender_IdNotAndReadAtIsNull(
                 applicantConversation.id(), fixture.owner().getId()));
+        assertEquals(1, directMessageService.getUnreadMessageCount(fixture.owner().getId()));
+        assertEquals(0, directMessageService.getUnreadMessageCount(fixture.applicant().getId()));
 
         entityManager.flush();
         entityManager.clear();
@@ -112,6 +115,7 @@ class DirectMessageServiceIntegrationTest {
         entityManager.clear();
         assertEquals(0, messageRepository.countByConversation_IdAndSender_IdNotAndReadAtIsNull(
                 applicantConversation.id(), fixture.owner().getId()));
+        assertEquals(0, directMessageService.getUnreadMessageCount(fixture.owner().getId()));
     }
 
     @Test

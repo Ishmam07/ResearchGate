@@ -215,6 +215,7 @@ export const researchGateApi = {
   }),
 
   searchResearchers: (params = {}) => apiRequest(`/researchers${queryString(params)}`),
+  getResearcherDetails: (researcherUserId) => apiRequest(`/researchers/${encodeURIComponent(researcherUserId)}`),
 
   // Research Project Workspace (Phase 7)
   getMyResearchProjects: ({ status, query, page = 0, size = 12 } = {}) =>
@@ -354,6 +355,7 @@ export const researchGateApi = {
   startMessageConversation: (target) => apiRequest('/messages/conversations', {
     method: 'POST', body: target,
   }),
+  getMessageUnreadCount: () => apiRequest('/messages/unread-count'),
   getMessageConversations: ({ page = 0, size = 20 } = {}) =>
     apiRequest(`/messages/conversations${queryString({ page, size })}`),
   getMessageConversation: (conversationId) =>

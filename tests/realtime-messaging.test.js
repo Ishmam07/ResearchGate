@@ -43,7 +43,7 @@ test('client send destinations are restricted to the supported conversation acti
 test('Messages UI uses WebSocket for live writes, typing, read state and preserves per-conversation drafts', async () => {
   const { readFile } = await import('node:fs/promises');
   const { fileURLToPath } = await import('node:url');
-  const pagePath = fileURLToPath(new URL('../src/BackendMessagesPage.jsx', import.meta.url));
+  const pagePath = fileURLToPath(new URL('../src/MessagesPage.jsx', import.meta.url));
   const appPath = fileURLToPath(new URL('../src/App.jsx', import.meta.url));
   const controllerPath = fileURLToPath(new URL('../backend/src/main/java/com/researchconnect/controller/DirectMessageWebSocketController.java', import.meta.url));
   const page = await readFile(pagePath, 'utf8');
@@ -62,6 +62,9 @@ test('Messages UI uses WebSocket for live writes, typing, read state and preserv
   assert.match(app, /import\('\.\/realtime-messaging\.js'\)/);
   assert.match(app, /connectResearchGateMessaging\(userId\)/);
   assert.match(app, /refreshAfterIncomingMessage/);
+  assert.match(app, /getMessageUnreadCount/);
+  assert.match(app, /backendMessageUnreadCount/);
+  assert.match(app, /DirectMessagesView/);
   assert.match(app, /rg:messaging-message/);
   assert.match(controller, /assertMessagingEligible\(conversation\.otherParticipantUserId\(\)\)/);
   assert.doesNotMatch(app, /import \{ connectResearchGateMessaging \} from '\.\/realtime-messaging\.js'/);

@@ -15,13 +15,14 @@ This feature does not implement group chat, attachments, message editing, or pub
 |---|---|---|
 | Start a Project or legacy application conversation | `POST /api/v1/messages/conversations` | `startMessageConversation(target)` |
 | List current user's conversations | `GET /api/v1/messages/conversations?page&size` | `getMessageConversations({ page, size })` |
+| Global unread message count for the app navigation | `GET /api/v1/messages/unread-count` | `getMessageUnreadCount()` |
 | Read a conversation's message page | `GET /api/v1/messages/conversations/{conversationId}/messages?page&size` | `getConversationMessages(id, { page, size })` |
 | Send a message (active frontend path) | `STOMP SEND /app/messages/{conversationId}/send` | `sendRealtimeCommand(id, 'send', { clientMessageId, content })` |
 | Send a message (legacy REST compatibility) | `POST /api/v1/messages/conversations/{conversationId}/messages` | `sendConversationMessage(id, content)` (not used by the Messages UI) |
 | Mark a conversation read (active frontend path) | `STOMP SEND /app/messages/{conversationId}/read` | `sendRealtimeCommand(id, 'read', {})` |
 | Mark read (legacy REST compatibility) | `PATCH /api/v1/messages/conversations/{conversationId}/read` | `markConversationRead(id)` (not used by the Messages UI) |
 
-Conversation creation, listing and paginated history HTTP requests use the existing session-cookie client. The Messages UI performs all live state changes—send, typing and mark-read—over STOMP; it does not fall back to REST writes while the socket is reconnecting. Once the connection returns, it synchronizes persisted history and read state. The WebSocket handshake reuses the authenticated HTTP session cookie; the server enforces the authenticated researcher principal and per-conversation service authorization on every STOMP action.
+Conversation creation, listing and paginated history HTTP requests use the existing session-cookie client. The product-facing `src/MessagesPage.jsx` performs all live state changes—send, typing and mark-read—over STOMP. `App.jsx` refreshes the global unread count on message/read events, socket reconnect, page changes, focus/visibility and a 30-second safety poll; opening a conversation makes the count decrease as messages are marked read. The Messages UI does not fall back to REST writes while the socket is reconnecting. Once the connection returns, it synchronizes persisted history and read state. The WebSocket handshake reuses the authenticated HTTP session cookie; the server enforces the authenticated researcher principal and per-conversation service authorization on every STOMP action.
 
 ## Access and security rules
 
@@ -38,7 +39,7 @@ Conversation creation, listing and paginated history HTTP requests use the exist
 | `DirectMessageServiceImplTest` | Direct-message service unit rules |
 | `DirectMessageServiceIntegrationTest` | Application-based conversation persistence and access integration |
 | `ProjectDirectMessageServiceIntegrationTest` | Project-membership conversation access, membership removal, and account pseudonymization integration |
-| `direct-messaging-api.test.js` | REST conversation/history route, payload, pagination, session-cookie, and CSRF contract |
+| `direct-messaging-api.test.js` | REST conversation/history/unread-count routes, payload, pagination, session-cookie, and CSRF contract |
 | `DirectMessagingInboundChannelInterceptorTest` | Session authentication, Student/Faculty role and current eligibility, allowed user queues and conversation-scoped SEND destinations |
 | `DirectMessageWebSocketControllerTest` | Persisted message fan-out/acknowledgement, typing events, read receipts and presence snapshot authorization |
 | `DirectMessagePresenceRegistryTest` | Multi-tab online presence remains online until the final session disconnects |
@@ -56,7 +57,7 @@ Run backend tests from `backend/` with `./mvnw test`. Run frontend tests from th
 - [ ] Both participants exchange messages instantly without reloading; the Messages UI sends live messages over STOMP rather than the REST send endpoint.
 - [ ] The recipient receives the message while on another authenticated workspace page; opening Messages shows the persisted conversation/history.
 - [ ] Conversation and message history remain after browser refresh; older pages still load through REST pagination.
-- [ ] New messages update unread state, conversation preview and the notification bell; opening the conversation marks it read and sends a live read receipt.
+- [ ] New messages update the conversation preview and global Messages unread badge; opening the conversation marks it read and the global unread count decreases after the read event.
 - [ ] Typing in one browser shows the animated typing indicator in the other; it clears when typing stops or times out.
 - [ ] Online/offline presence updates when the other participant connects/disconnects.
 - [ ] Interrupt and restore the network; the client reconnects with backoff/heartbeats and REST history sync recovers messages missed during disconnect.

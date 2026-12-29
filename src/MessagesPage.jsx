@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { researchGateApi as api } from './api.js';
 import { getRealtimeMessagingStatus, sendRealtimeCommand, syncRealtimeMessagingPresence } from './realtime-messaging.js';
-import './backend-messages.css';
+import './messages.css';
 
 const CONVERSATION_PAGE_SIZE = 20;
 const MESSAGE_PAGE_SIZE = 50;
@@ -34,7 +34,7 @@ async function fetchLatestConversationHistory(conversationId) {
     content: Array.isArray(latestPage?.content) ? latestPage.content : [] };
 }
 
-export default function BackendMessagesPage({
+export default function MessagesPage({
   language = 'en',
   currentUserId = null,
   initialConversation = null,
