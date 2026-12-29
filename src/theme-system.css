@@ -19,18 +19,19 @@
 :root:root[data-theme='light'] .badge-blue { color: #14598f !important; background: #e0f0fc !important; border-color: #bddcf5 !important; }
 :root:root[data-theme='light'] .badge-lilac { color: #5533b5 !important; background: #ece7fd !important; border-color: #d6ccfa !important; }
 
-/* 3. Theme switch: one calm cross-fade of the whole page instead of the ripple. */
-html::view-transition-group(root) { animation-duration: .45s !important; }
-html::view-transition-old(root), html::view-transition-new(root) {
-  animation-duration: .45s !important; animation-timing-function: ease !important; animation-delay: 0s !important;
-  clip-path: none !important; filter: none !important; transform: none !important; mix-blend-mode: plus-lighter;
+/* 3. Theme switch: a slow circular wave that grows from the theme button.
+   Only clip-path animates; per-frame filters and blur are what made it stutter. */
+html::view-transition-group(root) { animation-duration: 1s !important; }
+html::view-transition-old(root) { animation: none !important; mix-blend-mode: normal; }
+html::view-transition-new(root) { mix-blend-mode: normal; animation: rg-theme-wave 1s cubic-bezier(.45, .05, .35, 1) both !important; }
+@keyframes rg-theme-wave {
+  from { clip-path: circle(0 at var(--rc-theme-ripple-x, 50vw) var(--rc-theme-ripple-y, 50vh)); }
+  to { clip-path: circle(var(--rc-theme-ripple-radius, 150vmax) at var(--rc-theme-ripple-x, 50vw) var(--rc-theme-ripple-y, 50vh)); }
 }
-html::view-transition-old(root) { animation-name: rg-theme-out !important; }
-html::view-transition-new(root) { animation-name: rg-theme-in !important; }
-@keyframes rg-theme-out { from { opacity: 1; } to { opacity: 0; } }
-@keyframes rg-theme-in { from { opacity: 0; } to { opacity: 1; } }
-/* Freeze element transitions while the snapshot is taken, so nothing lags behind the fade. */
-html[data-theme-transition='true'] *, html[data-theme-transition='true'] *::before, html[data-theme-transition='true'] *::after { transition: none !important; }
+/* While the wave runs, hold back everything else that would repaint each frame. */
+html[data-theme-transition='true'] *, html[data-theme-transition='true'] *::before, html[data-theme-transition='true'] *::after {
+  transition: none !important; animation-play-state: paused !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+}
 
 /* 4. Shared loading skeleton. */
 .rg-skel { display: grid; gap: 14px; width: 100%; padding: 4px 0; }
@@ -49,7 +50,7 @@ html[data-theme-transition='true'] *, html[data-theme-transition='true'] *::befo
 @keyframes rg-skel-sweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @media (prefers-reduced-motion: reduce) {
   .rg-skel-block { animation: none; }
-  html::view-transition-old(root), html::view-transition-new(root) { animation: none !important; }
+  html::view-transition-new(root) { animation: none !important; }
 }
 
 /* 5. Remaining light-theme text that was too faint to read. */
