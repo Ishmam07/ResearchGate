@@ -14,3 +14,4 @@ dist/
 
 # Maven build output
 /backend/target/
+backend.zip
