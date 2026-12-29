@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import Skeleton from './Skeleton.jsx';
 import { researchGateApi as api } from './api.js';
 import './phase8-team.css';
 
@@ -116,7 +117,7 @@ export default function ProjectInvitationsInbox({ language = 'en', onMembershipC
 
       {error && <div className="rgp-alert rgp-alert-error" role="alert">{error}<button type="button" onClick={() => loadInvitations()}>{bn ? 'আবার চেষ্টা' : 'Retry'}</button></div>}
       {notice && <p className="rgp-phase8-notice" role="status">{notice}</p>}
-      {loading ? <div className="rgp-phase8-loading"><span className="rgp-spinner"/>{bn ? 'Invitation লোড হচ্ছে…' : 'Loading invitations…'}</div> : (
+      {loading ? <Skeleton variant="list" rows={2} label={bn ? 'Invitation লোড হচ্ছে…' : 'Loading invitations…'}/> : (
         <div className="rgp-phase8-inbox-grid">
           <div className="rgp-phase8-inbox-column">
             <h3>{bn ? 'আপনার জন্য invitation' : 'Invitations to you'}</h3>

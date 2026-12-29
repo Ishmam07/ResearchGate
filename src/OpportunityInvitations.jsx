@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Skeleton from './Skeleton.jsx';
 import { researchGateApi as api } from './api.js';
 import './opportunity-invitations.css';
 
@@ -97,7 +98,7 @@ export function OpportunityInvitationsInbox({ language = 'en' }) {
     {error && <div className="oix-alert oix-alert-error" role="alert">{error}</div>}
     {notice && <div className="oix-alert oix-alert-success" role="status">{notice}</div>}
 
-    {loading && !data ? <div className="oix-loading" aria-busy="true">{bn ? 'Invitation load হচ্ছে…' : 'Loading invitations…'}</div> : invitations.length ? <div className="oix-list">
+    {loading && !data ? <Skeleton variant="list" rows={2} label={bn ? 'Invitation load হচ্ছে…' : 'Loading invitations…'}/> : invitations.length ? <div className="oix-list">
       {invitations.map((invitation) => {
         const opportunity = invitation.opportunity || {};
         const pending = invitation.status === 'PENDING';
@@ -289,7 +290,7 @@ export function OpportunityInvitationManager({ opportunity, language = 'en' }) {
     {notice && <div className="oix-alert oix-alert-success" role="status">{notice}</div>}
 
     <div className="oix-sent-heading"><b>{bn ? 'এই Opportunity থেকে পাঠানো invitation' : 'Invitations sent for this Opportunity'}</b><button type="button" className="oix-text-button" onClick={loadInvitations} disabled={loadingInvitations}>{loadingInvitations ? (bn ? 'লোড হচ্ছে…' : 'Loading…') : (bn ? 'Refresh' : 'Refresh')}</button></div>
-    {loadingInvitations && !invitations.length ? <div className="oix-loading">{bn ? 'Invitation load হচ্ছে…' : 'Loading invitations…'}</div> : invitations.length ? <div className="oix-sent-list">
+    {loadingInvitations && !invitations.length ? <Skeleton variant="list" rows={2} label={bn ? 'Invitation load হচ্ছে…' : 'Loading invitations…'}/> : invitations.length ? <div className="oix-sent-list">
       {invitations.map((invitation) => <article className="oix-sent-row" key={invitation.id}>
         <div><b>{invitation.inviteeDisplayName || invitation.inviteeUsername}</b><small>@{invitation.inviteeUsername} · {invitation.invitedRoleName || '—'} · {dateTime(invitation.sentAt, language)}</small></div>
         <InvitationStatus value={invitation.status}/>

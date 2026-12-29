@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { researchGateApi as api } from './api.js';
 import { getRealtimeMessagingStatus, sendRealtimeCommand, syncRealtimeMessagingPresence } from './realtime-messaging.js';
 import './messages.css';
@@ -22,6 +22,37 @@ const initials = (value) => String(value || 'RG')
   .slice(0, 2)
   .map((part) => part[0]?.toUpperCase())
   .join('') || 'RG';
+
+const dayKey = (value) => {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '' : date.toDateString();
+};
+
+const formatDay = (value, language) => {
+  const bn = language === 'bn';
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (dayKey(value) === new Date().toDateString()) return bn ? 'আজ' : 'Today';
+  if (dayKey(value) === yesterday.toDateString()) return bn ? 'গতকাল' : 'Yesterday';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat(bn ? 'bn-BD' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(date);
+};
+
+const formatClock = (value, language) => {
+  const date = new Date(value);
+  if (!value || Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat(language === 'bn' ? 'bn-BD' : 'en-GB', { hour: '2-digit', minute: '2-digit' }).format(date);
+};
+
+const formatListTime = (value, language) => {
+  if (!value) return '';
+  return dayKey(value) === new Date().toDateString() ? formatClock(value, language) : formatDay(value, language);
+};
+
+const avatarTone = (value) => [...String(value || '')].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 4;
+
+const isNarrowScreen = () => window.matchMedia?.('(max-width: 650px)').matches;
 
 async function fetchLatestConversationHistory(conversationId) {
   const firstPage = await api.getConversationMessages(conversationId, { page: 0, size: MESSAGE_PAGE_SIZE });
@@ -63,6 +94,15 @@ export default function MessagesPage({
   const lastTypingSentAtRef = useRef(0);
   const pendingMessageRef = useRef(null);
   const conversationsRef = useRef(conversations);
+  const [search, setSearch] = useState('');
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [showList, setShowList] = useState(false);
+  const [showJump, setShowJump] = useState(false);
+  const showListRef = useRef(false);
+  const listRef = useRef(null);
+  const textareaRef = useRef(null);
+  const nearBottomRef = useRef(true);
+  const scrollSnapshotRef = useRef({ firstId: null, lastId: null, height: 0 });
 
   useEffect(() => {
     conversationsRef.current = conversations;
@@ -82,6 +122,71 @@ export default function MessagesPage({
       return { ...current, [selectedId]: resolvedValue };
     });
   }, [selectedId]);
+
+  const unreadTotal = conversations.reduce((sum, item) => sum + Number(item.unreadCount || 0), 0);
+  const visibleConversations = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    return conversations.filter((item) => (!unreadOnly || Number(item.unreadCount) > 0)
+      && (!needle || [item.otherParticipantUsername, item.projectTitle, item.opportunityTitle]
+        .some((field) => String(field || '').toLowerCase().includes(needle))));
+  }, [conversations, search, unreadOnly]);
+
+  const scrollToLatest = useCallback((behavior = 'auto') => {
+    const node = listRef.current;
+    if (!node) return;
+    node.scrollTo({ top: node.scrollHeight, behavior });
+    nearBottomRef.current = true;
+    setShowJump(false);
+  }, []);
+
+  useEffect(() => {
+    nearBottomRef.current = true;
+    setShowJump(false);
+  }, [selectedId]);
+
+  useLayoutEffect(() => {
+    const node = listRef.current;
+    if (!node) return;
+    const previous = scrollSnapshotRef.current;
+    const firstId = messages[0]?.id || null;
+    const last = messages[messages.length - 1];
+    const lastId = last?.id || null;
+    if (lastId !== previous.lastId) {
+      if (nearBottomRef.current || last?.ownMessage) scrollToLatest();
+      else setShowJump(true);
+    } else if (firstId !== previous.firstId) {
+      node.scrollTop += node.scrollHeight - previous.height;
+    }
+    scrollSnapshotRef.current = { firstId, lastId, height: node.scrollHeight };
+  }, [messages, scrollToLatest]);
+
+  const handleScroll = () => {
+    const node = listRef.current;
+    if (!node) return;
+    nearBottomRef.current = node.scrollHeight - node.scrollTop - node.clientHeight < 90;
+    setShowJump(!nearBottomRef.current);
+  };
+
+  useLayoutEffect(() => {
+    const node = textareaRef.current;
+    if (!node) return;
+    node.style.height = 'auto';
+    node.style.height = `${Math.min(node.scrollHeight + 2, 130)}px`;
+    if (nearBottomRef.current && listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
+  }, [draft, selectedId]);
+
+  const openConversation = (id) => {
+    setSelectedId(id);
+    showListRef.current = false;
+    setShowList(false);
+    if (id === selectedId) sendRealtimeCommand(id, 'read', {});
+    window.requestAnimationFrame(() => scrollToLatest());
+  };
+
+  const backToList = () => {
+    showListRef.current = true;
+    setShowList(true);
+  };
 
   const loadConversations = useCallback(async (preferredConversation = null) => {
     const result = await api.getMessageConversations({ page: 0, size: CONVERSATION_PAGE_SIZE });
@@ -172,6 +277,7 @@ export default function MessagesPage({
       const message = item?.message;
       if (!item?.conversationId || !message?.id) return;
       const isActiveConversation = item.conversationId === selectedId;
+      const isThreadVisible = isActiveConversation && !(showListRef.current && isNarrowScreen());
       const pending = pendingMessageRef.current;
       if (message.ownMessage && item.clientMessageId && pending?.clientMessageId === item.clientMessageId) {
         pendingMessageRef.current = null;
@@ -191,14 +297,14 @@ export default function MessagesPage({
           ...existing,
           lastMessagePreview: item.lastMessagePreview || message.content,
           lastMessageAt: item.lastMessageAt || message.createdAt,
-          unreadCount: isActiveConversation && !message.ownMessage ? 0 : Number(item.unreadCount || 0),
+          unreadCount: isThreadVisible && !message.ownMessage ? 0 : Number(item.unreadCount || 0),
         };
         return [updated, ...current.filter((conversation) => conversation.id !== item.conversationId)];
       });
       if (isActiveConversation) {
         setMessages((current) => current.some((entry) => entry.id === message.id)
           ? current : [...current, message]);
-        if (!message.ownMessage) {
+        if (!message.ownMessage && isThreadVisible) {
           sendRealtimeCommand(item.conversationId, 'read', {});
           window.setTimeout(() => loadConversations().catch(() => {}), 250);
         }
@@ -424,33 +530,44 @@ export default function MessagesPage({
       {error && <div className="rgm-alert rgm-alert-error" role="alert">{error}</div>}
       {notice && <div className="rgm-alert" role="status">{notice}</div>}
 
-      <div className="rgm-layout">
+      <div className={`rgm-layout ${showList ? 'show-list' : ''}`}>
         <aside className="rgm-conversation-panel">
           <div className="rgm-panel-heading">
-            <div><strong>{bn ? 'কথোপকথন' : 'Conversations'}</strong><small>{conversations.length} {bn ? 'টি দেখানো হচ্ছে' : 'shown'}</small></div>
-            <span className="rgm-count">{conversations.reduce((sum, item) => sum + Number(item.unreadCount || 0), 0)}</span>
+            <label className="rgm-search">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input type="search" value={search} onChange={(event) => setSearch(event.target.value)}
+                placeholder={bn ? 'নাম বা project খুঁজুন' : 'Search people or projects'}
+                aria-label={bn ? 'কথোপকথন খুঁজুন' : 'Search conversations'}/>
+            </label>
+            <div className="rgm-filters">
+              <button type="button" aria-pressed={!unreadOnly} onClick={() => setUnreadOnly(false)}>{bn ? 'সব' : 'All'}</button>
+              <button type="button" aria-pressed={unreadOnly} onClick={() => setUnreadOnly(true)}>
+                {bn ? 'অপঠিত' : 'Unread'}{unreadTotal > 0 && <span className="rgm-count">{unreadTotal}</span>}
+              </button>
+            </div>
           </div>
 
           {loadingConversations && !conversations.length ? (
             <div className="rgm-conversation-skeleton" aria-busy="true"><i/><i/><i/></div>
           ) : conversations.length ? (
             <div className="rgm-conversation-list">
-              {conversations.map((conversation) => (
+              {!visibleConversations.length && <p className="rgm-no-match" role="status">{bn ? 'কিছু পাওয়া যায়নি।' : 'No matching conversations.'}</p>}
+              {visibleConversations.map((conversation) => (
                 <button
                   type="button"
                   key={conversation.id}
-                  className={`rgm-conversation ${conversation.id === selectedId ? 'is-active' : ''}`}
-                  onClick={() => setSelectedId(conversation.id)}
+                  className={`rgm-conversation ${conversation.id === selectedId ? 'is-active' : ''} ${Number(conversation.unreadCount) > 0 ? 'has-unread' : ''}`}
+                  onClick={() => openConversation(conversation.id)}
                   aria-current={conversation.id === selectedId ? 'true' : undefined}
                 >
-                  <span className={`rgm-avatar ${presenceByUsername[conversation.otherParticipantUsername] ? 'is-online' : ''}`}>{initials(conversation.otherParticipantUsername)}<i/></span>
+                  <span className={`rgm-avatar tone-${avatarTone(conversation.otherParticipantUsername)} ${presenceByUsername[conversation.otherParticipantUsername] ? 'is-online' : ''}`}>{initials(conversation.otherParticipantUsername)}<i/></span>
                   <span className="rgm-conversation-copy">
                     <strong>@{conversation.otherParticipantUsername}</strong>
                     <small>{conversation.projectTitle || conversation.opportunityTitle || (bn ? 'Project conversation' : 'Project conversation')}</small>
                     <span>{conversation.lastMessagePreview || (bn ? 'এখনো কোনো বার্তা নেই' : 'No messages yet')}</span>
                   </span>
                   <span className="rgm-conversation-meta">
-                    <small>{formatTime(conversation.lastMessageAt || conversation.createdAt, language)}</small>
+                    <small>{formatListTime(conversation.lastMessageAt || conversation.createdAt, language)}</small>
                     {Number(conversation.unreadCount) > 0 && <b>{conversation.unreadCount}</b>}
                   </span>
                 </button>
@@ -470,7 +587,10 @@ export default function MessagesPage({
         <section className="rgm-thread-panel" aria-label={bn ? 'বার্তার thread' : 'Message thread'}>
           {selectedConversation ? <>
             <header className="rgm-thread-header">
-              <span className="rgm-avatar rgm-avatar-large">{initials(selectedConversation.otherParticipantUsername)}</span>
+              <button type="button" className="rgm-back" onClick={backToList} aria-label={bn ? 'তালিকায় ফিরুন' : 'Back to conversations'}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+              </button>
+              <span className={`rgm-avatar tone-${avatarTone(selectedConversation.otherParticipantUsername)}`}>{initials(selectedConversation.otherParticipantUsername)}</span>
               <div className="rgm-thread-person">
                 <strong>@{selectedConversation.otherParticipantUsername}</strong>
                 <small>{selectedConversation.projectTitle || selectedConversation.opportunityTitle || (bn ? 'Project conversation' : 'Project conversation')}</small>
@@ -479,31 +599,50 @@ export default function MessagesPage({
               <span className="rgm-private-label">{bn ? 'ব্যক্তিগত' : 'Private'}</span>
             </header>
 
-            <div className="rgm-message-list" aria-live="polite">
+            <div className="rgm-message-list" aria-live="polite" ref={listRef} onScroll={handleScroll}>
               {hasOlderMessages && <button type="button" className="rgm-load-older" onClick={loadOlderMessages} disabled={loadingOlder}>
                 {loadingOlder ? (bn ? 'লোড হচ্ছে…' : 'Loading…') : (bn ? 'আগের বার্তা দেখুন' : 'Load earlier messages')}
               </button>}
-              {loadingMessages && !messages.length ? <div className="rgm-message-skeleton" aria-busy="true"><i/><i/><i/></div> : messages.length ? messages.map((message) => (
-                <article className={`rgm-message-row ${message.ownMessage ? 'is-own' : ''}`} key={message.id}>
-                  {!message.ownMessage && <span className="rgm-message-avatar">{initials(selectedConversation.otherParticipantUsername)}</span>}
-                  <div className="rgm-message-bubble">
-                    <p>{message.content}</p>
-                    <small>{formatTime(message.createdAt, language)}{message.ownMessage && message.readAt ? ` · ${bn ? 'পড়া হয়েছে' : 'Read'}` : ''}</small>
-                  </div>
-                </article>
-              )) : !loadingMessages ? <div className="rgm-thread-empty">{bn ? 'কথোপকথন শুরু করতে প্রথম বার্তাটি পাঠান।' : 'Send the first message to start this conversation.'}</div> : null}
+              {loadingMessages && !messages.length ? <div className="rgm-message-skeleton" aria-busy="true"><i/><i/><i/></div> : messages.length ? messages.map((message, index) => {
+                const previous = messages[index - 1];
+                const next = messages[index + 1];
+                const newDay = !previous || dayKey(previous.createdAt) !== dayKey(message.createdAt);
+                const joins = (first, second) => first && second && first.ownMessage === second.ownMessage
+                  && dayKey(first.createdAt) === dayKey(second.createdAt)
+                  && new Date(second.createdAt) - new Date(first.createdAt) < 5 * 60 * 1000;
+                const startsGroup = !joins(previous, message);
+                const endsGroup = !joins(message, next);
+                return (
+                  <React.Fragment key={message.id}>
+                    {newDay && <div className="rgm-day"><span>{formatDay(message.createdAt, language)}</span></div>}
+                    <article className={`rgm-message-row ${message.ownMessage ? 'is-own' : ''} ${startsGroup ? 'starts-group' : ''} ${endsGroup ? 'ends-group' : ''}`}>
+                      <div className="rgm-message-bubble" title={formatTime(message.createdAt, language)}>
+                        <p>{message.content}</p>
+                      </div>
+                      {endsGroup && <small className="rgm-message-meta">
+                        {formatClock(message.createdAt, language)}{message.ownMessage && message.readAt ? <span className="rgm-read"> ✓✓ {bn ? 'পড়া হয়েছে' : 'Read'}</span> : ''}
+                      </small>}
+                    </article>
+                  </React.Fragment>
+                );
+              }) : !loadingMessages ? <div className="rgm-thread-empty">{bn ? 'কথোপকথন শুরু করতে প্রথম বার্তাটি পাঠান।' : 'Send the first message to start this conversation.'}</div> : null}
             </div>
+            {showJump && <div className="rgm-jump-anchor">
+              <button type="button" className="rgm-jump" onClick={() => scrollToLatest('smooth')}>↓ {bn ? 'সর্বশেষ বার্তা' : 'Latest'}</button>
+            </div>}
             {typingUsername && <div className="rgm-typing-indicator" role="status" aria-live="polite">
               <span>@{typingUsername} {bn ? 'লিখছেন' : 'is typing'}</span>
               <i/><i/><i/>
             </div>}
 
             <form className="rgm-composer" onSubmit={(event) => { event.preventDefault(); sendMessage(); }}>
+              <div className="rgm-composer-box">
               <textarea
+                ref={textareaRef}
                 value={draft}
                 onChange={(event) => handleDraftChange(event.target.value)}
                 maxLength={5000}
-                rows={2}
+                rows={1}
                 placeholder={bn ? 'আপনার বার্তা লিখুন…' : 'Write a message…'}
                 aria-label={bn ? 'বার্তার লেখা' : 'Message content'}
                 onKeyDown={(event) => {
@@ -513,13 +652,17 @@ export default function MessagesPage({
                   }
                 }}
               />
-              <div className="rgm-composer-footer">
-                <small>{draft.length}/5000 · {bn ? 'Enter পাঠাবে, Shift+Enter নতুন লাইন' : 'Enter to send · Shift+Enter for a new line'}</small>
-                <button type="submit" disabled={!draft.trim() || draft.trim().length > 5000 || sending || Boolean(pendingMessageRef.current)}>
+                <button type="submit" className="rgm-send" disabled={!draft.trim() || draft.trim().length > 5000 || sending || Boolean(pendingMessageRef.current)}
+                  aria-label={sending || pendingMessageRef.current ? (bn ? 'পাঠানো হচ্ছে' : 'Sending') : (bn ? 'পাঠান' : 'Send')}>
                   {sending || pendingMessageRef.current
-                    ? (realtimeStatus === 'connected' ? (bn ? 'পাঠানো হচ্ছে…' : 'Sending…') : (bn ? 'সংযোগের অপেক্ষায়…' : 'Waiting for connection…'))
-                    : (bn ? 'পাঠান' : 'Send')}
+                    ? <span className="rgm-spinner" aria-hidden="true"/>
+                    : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>}
                 </button>
+              </div>
+              <div className="rgm-composer-footer">
+                <small>{bn ? 'Enter পাঠাবে · Shift+Enter নতুন লাইন' : 'Enter to send · Shift+Enter for a new line'}</small>
+                {(sending || pendingMessageRef.current) && realtimeStatus !== 'connected' && <small role="status">{bn ? 'সংযোগের অপেক্ষায়…' : 'Waiting for connection…'}</small>}
+                {draft.length > 4500 && <small>{draft.length}/5000</small>}
               </div>
             </form>
           </> : (

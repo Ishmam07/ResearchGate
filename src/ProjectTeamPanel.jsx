@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Skeleton from './Skeleton.jsx';
 import { researchGateApi as api } from './api.js';
 import './phase8-team.css';
 
@@ -185,7 +186,7 @@ export default function ProjectTeamPanel({ projectId, currentUsername, currentUs
         {team && <span className="rgp-recruitment-count">{members.length + 1}</span>}
       </div>
       {error && <div className="rgp-alert rgp-alert-error" role="alert">{error}<button type="button" onClick={() => loadTeam()}>{bn ? 'Retry' : 'Retry'}</button></div>}
-      {loading ? <div className="rgp-phase8-loading"><span className="rgp-spinner"/>{bn ? 'Team লোড হচ্ছে…' : 'Loading project team…'}</div> : team && (
+      {loading ? <Skeleton variant="list" rows={2} label={bn ? 'Team লোড হচ্ছে…' : 'Loading project team…'}/> : team && (
         <>
           <div className="rgp-phase8-team-list">
             <article className="rgp-phase8-member-card rgp-phase8-owner-card">

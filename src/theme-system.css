@@ -1,0 +1,69 @@
+/* Loaded last. One place for theme tokens, light-theme colour corrections,
+   the theme-switch transition and the shared loading skeleton. */
+
+/* 1. Names used across feature stylesheets but never defined, so their dark fallbacks leaked into light mode. */
+:root:root[data-theme], :root:root .rg-session-skeleton {
+  --text-primary: var(--text); --text-secondary: var(--muted); --text-muted: var(--muted);
+  --surface-1: var(--surface); --surface-raised: var(--surface); --surface-card: var(--surface);
+  --surface-subtle: var(--surface-2); --surface-input: var(--surface-2); --surface-hover: var(--surface-2); --surface-soft: var(--surface-2);
+  --panel: var(--surface); --border: var(--line); --border-subtle: var(--line); --brand-line: var(--line-strong); --accent: var(--brand);
+  --rgp-surface: var(--surface); --rgp-surface-soft: var(--surface-2); --rgp-border: var(--line); --rgp-text: var(--text); --rgp-muted: var(--muted); --rgp-accent: var(--brand);
+  --acc-surface-soft: var(--surface-2); --acc-border: var(--line); --acc-muted: var(--muted);
+}
+
+/* 2. Light theme: colours that were written for a dark background. */
+:root:root[data-theme='light'] .demo-strip { background: var(--surface) !important; border-color: var(--line) !important; color: var(--muted); }
+:root:root[data-theme='light'] .badge-good { color: #0b6b48 !important; background: #dcf5ea !important; border-color: #b5e6d2 !important; }
+:root:root[data-theme='light'] .badge-warning { color: #855309 !important; background: #fdf0d7 !important; border-color: #f3dbab !important; }
+:root:root[data-theme='light'] :is(.badge-danger, .badge-rose) { color: #a82843 !important; background: #fde6ea !important; border-color: #f6c4ce !important; }
+:root:root[data-theme='light'] .badge-blue { color: #14598f !important; background: #e0f0fc !important; border-color: #bddcf5 !important; }
+:root:root[data-theme='light'] .badge-lilac { color: #5533b5 !important; background: #ece7fd !important; border-color: #d6ccfa !important; }
+
+/* 3. Theme switch: one calm cross-fade of the whole page instead of the ripple. */
+html::view-transition-group(root) { animation-duration: .45s !important; }
+html::view-transition-old(root), html::view-transition-new(root) {
+  animation-duration: .45s !important; animation-timing-function: ease !important; animation-delay: 0s !important;
+  clip-path: none !important; filter: none !important; transform: none !important; mix-blend-mode: plus-lighter;
+}
+html::view-transition-old(root) { animation-name: rg-theme-out !important; }
+html::view-transition-new(root) { animation-name: rg-theme-in !important; }
+@keyframes rg-theme-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes rg-theme-in { from { opacity: 0; } to { opacity: 1; } }
+/* Freeze element transitions while the snapshot is taken, so nothing lags behind the fade. */
+html[data-theme-transition='true'] *, html[data-theme-transition='true'] *::before, html[data-theme-transition='true'] *::after { transition: none !important; }
+
+/* 4. Shared loading skeleton. */
+.rg-skel { display: grid; gap: 14px; width: 100%; padding: 4px 0; }
+.rg-skel-block { display: block; border-radius: 10px; background: linear-gradient(100deg, var(--surface-2) 35%, var(--surface-3, var(--line)) 50%, var(--surface-2) 65%); background-size: 300% 100%; animation: rg-skel-sweep 1.4s ease-in-out infinite; }
+.rg-skel-title { width: min(280px, 60%); height: 28px; }
+.rg-skel-line { width: min(460px, 90%); height: 11px; }
+.rg-skel-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+.rg-skel-card, .rg-skel-row { border: 1px solid var(--line); border-radius: 16px; background: var(--surface); padding: 16px; }
+.rg-skel-card { display: grid; gap: 12px; }
+.rg-skel-card .rg-skel-block:first-child { width: 42px; height: 42px; border-radius: 13px; }
+.rg-skel-row { display: flex; align-items: center; gap: 13px; }
+.rg-skel-row > .rg-skel-block { flex: 0 0 38px; height: 38px; border-radius: 12px; }
+.rg-skel-row > span { display: grid; flex: 1; gap: 9px; }
+.rg-skel-row .rg-skel-line:last-child { width: 55%; }
+.rg-skel-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@keyframes rg-skel-sweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .rg-skel-block { animation: none; }
+  html::view-transition-old(root), html::view-transition-new(root) { animation: none !important; }
+}
+
+/* 5. Remaining light-theme text that was too faint to read. */
+:root:root[data-theme='light'] :is(.rg-auth-login-options button, .rg-auth-switch button) { color: var(--brand) !important; }
+:root:root[data-theme='light'] .rg-demo-workspaces b { color: var(--text) !important; }
+:root:root[data-theme='light'] .rg-demo-workspaces small { color: var(--muted) !important; }
+:root:root[data-theme='light'] :is(.rg-profile-field, .rg-profile-field > span) { color: var(--text) !important; }
+:root:root[data-theme='light'] :is(.rg-profile-field small, .rg-profile-form-footer > span, .rg-profile-page p) { color: var(--muted) !important; }
+:root:root[data-theme='light'] :is(.rg-profile-field input, .rg-profile-field textarea, .rg-slot-row input, .rg-slot-row select) { background: var(--surface-2) !important; border-color: var(--line-strong) !important; color: var(--text) !important; }
+:root:root[data-theme='light'] :is(.match-step-number, .match-guide-step > span, .match-guide-step .eyebrow, .eyebrow, .sidebar .nav-count) { color: var(--brand) !important; }
+:root:root[data-theme='light'] :is(.rc-researcher-verification.is-verified, .adm-chip-live, .oc-chip-status) { color: #0b6b48 !important; }
+:root:root[data-theme='light'] :is(.rc-researcher-section-label, .topic-pills > span) { color: #1f5599 !important; }
+:root:root[data-theme='light'] .adm-action-copy em { color: #855309 !important; }
+:root:root[data-theme='light'] .oc-skill { color: #6f4a12 !important; }
+:root:root[data-theme='light'] .avatar-blue { color: #1f5599 !important; }
+:root:root[data-theme='light'] :is(.rgm-conversation-copy small, .rgm-conversation-meta small) { color: var(--muted); }
+:root:root[data-theme='dark'] .aom-primary-button { color: #15101f !important; }

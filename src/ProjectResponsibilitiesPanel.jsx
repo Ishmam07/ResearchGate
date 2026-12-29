@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Skeleton from './Skeleton.jsx';
 import { researchGateApi as api } from './api.js';
 import './phase8-responsibilities.css';
 
@@ -273,7 +274,7 @@ export default function ProjectResponsibilitiesPanel({ projectId, projectStatus,
         <button type="button" className="rgp-button rgp-button-quiet rgp-button-small" onClick={() => loadData()} disabled={loading}>{bn ? 'Refresh' : 'Refresh'}</button>
       </div>
 
-      {loading ? <div className="rgp-phase82-loading"><span className="rgp-spinner"/>{bn ? 'Responsibilities লোড হচ্ছে…' : 'Loading responsibilities…'}</div> : responsibilities.length ? (
+      {loading ? <Skeleton variant="list" rows={2} label={bn ? 'Responsibilities লোড হচ্ছে…' : 'Loading responsibilities…'}/> : responsibilities.length ? (
         <div className="rgp-phase82-list">
           {responsibilities.map((item) => {
             const isAssignee = Boolean(currentUserId && item.assigneeUserId === currentUserId);

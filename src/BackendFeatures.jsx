@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import Skeleton from './Skeleton.jsx';
 import { researchGateApi as api } from './api.js';
 import { AnimatedNumber } from './AnimatedMetric.jsx';
 import './collaboration-audit.css';
@@ -161,7 +162,7 @@ export function StudentAffiliationsPanel({ affiliations = [], loading = false, o
       {success && <div className="rc-feature-alert rc-feature-alert-success" role="status">{success}</div>}
 
       {loading ? (
-        <div className="rc-feature-loading"><span className="rc-feature-spinner" />{bn ? 'Affiliation তথ্য লোড হচ্ছে…' : 'Loading affiliation records…'}</div>
+        <Skeleton variant="list" rows={2} label={bn ? 'Affiliation তথ্য লোড হচ্ছে…' : 'Loading affiliation records…'}/>
       ) : affiliations.length === 0 ? (
         <div className="rc-feature-empty">
           <span className="rc-feature-empty-symbol">ID</span>
@@ -654,7 +655,7 @@ export function AdminCollaborationRequestAuditPage({ language = 'en' }) {
       <section className="rc-collab-audit-results">
         <div className="rc-collab-audit-section-heading"><div><span className="rc-feature-eyebrow">AUDIT HISTORY</span><h2>{bn ? 'সংরক্ষিত event' : 'Recorded events'}</h2></div><span className="rc-collab-audit-total">{result?.totalElements ?? '—'} {bn ? 'টি event' : 'events'}</span></div>
         {error && <div className="rc-feature-alert rc-feature-alert-error" role="alert">{error}<button type="button" onClick={() => setRefreshToken((current) => current + 1)}> {bn ? 'আবার চেষ্টা' : 'Retry'}</button></div>}
-        {loading ? <div className="rc-collab-audit-loading" role="status">{bn ? 'Audit history load হচ্ছে…' : 'Loading audit history…'}</div> : result?.items?.length ? <div className="rc-collab-audit-list">{result.items.map((event) => <article className="rc-collab-audit-card" key={event.auditEventId}>
+        {loading ? <Skeleton variant="list" rows={2} label={bn ? 'Audit history load হচ্ছে…' : 'Loading audit history…'}/> : result?.items?.length ? <div className="rc-collab-audit-list">{result.items.map((event) => <article className="rc-collab-audit-card" key={event.auditEventId}>
           <div className="rc-collab-audit-card-top"><span className="rc-feature-status rc-status-pending">{requestLabel(event.requestType)}</span><time>{dateTime(event.occurredAt, language)}</time></div>
           <div className="rc-collab-audit-transition"><span>{statusLabel(event.fromStatus)}</span><b aria-hidden="true">→</b><strong>{event.toStatus}</strong></div>
           <div className="rc-collab-audit-meta"><span><small>{bn ? 'Actor username snapshot' : 'Actor username snapshot'}</small><b>{event.actorUsername}</b><code>{event.actorUserId}</code></span><span><small>{bn ? 'Request ID' : 'Request ID'}</small><code>{event.requestId}</code></span></div>

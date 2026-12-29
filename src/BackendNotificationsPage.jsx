@@ -5,19 +5,46 @@ const PAGE_SIZE = 20;
 
 function typePresentation(type = '', language = 'en') {
   const isBn = language === 'bn';
-  if (type.includes('APPLICATION')) return { tone: 'violet', label: isBn ? 'আবেদন' : 'Application', glyph: 'A' };
-  if (type.includes('INVITATION')) return { tone: 'blue', label: isBn ? 'আমন্ত্রণ' : 'Invitation', glyph: '↗' };
-  if (type.includes('MESSAGE')) return { tone: 'teal', label: isBn ? 'বার্তা' : 'Message', glyph: '✉' };
-  if (type.includes('AFFILIATION')) return { tone: 'amber', label: isBn ? 'যাচাই' : 'Verification', glyph: '✓' };
-  if (type.startsWith('OPPORTUNITY_MODERATION_')) return { tone: 'amber', label: isBn ? 'সুযোগ পর্যালোচনা' : 'Opportunity moderation', glyph: '⚑' };
-  if (type.includes('MILESTONE')) return { tone: 'green', label: isBn ? 'মাইলস্টোন' : 'Milestone', glyph: '◆' };
-  if (type.includes('TASK')) return { tone: 'cyan', label: isBn ? 'টাস্ক' : 'Task', glyph: '▤' };
-  if (type.includes('RESPONSIBILITY')) return { tone: 'indigo', label: isBn ? 'দায়িত্ব' : 'Responsibility', glyph: '◎' };
-  if (type.includes('CONTRIBUTION')) return { tone: 'orange', label: isBn ? 'অবদান' : 'Contribution', glyph: '✦' };
-  if (type.includes('AGREEMENT')) return { tone: 'rose', label: isBn ? 'সমঝোতা' : 'Agreement', glyph: '§' };
-  if (type.includes('PROJECT_MEMBER')) return { tone: 'rose', label: isBn ? 'প্রজেক্ট টিম' : 'Project team', glyph: '♙' };
-  if (type.startsWith('PROJECT_')) return { tone: 'rose', label: isBn ? 'প্রজেক্ট' : 'Project', glyph: '◆' };
-  return { tone: 'slate', label: isBn ? 'কার্যক্রম' : 'Activity', glyph: '•' };
+  if (type.includes('APPLICATION')) return { tone: 'violet', label: isBn ? 'আবেদন' : 'Application', glyph: 'file' };
+  if (type.includes('INVITATION')) return { tone: 'blue', label: isBn ? 'আমন্ত্রণ' : 'Invitation', glyph: 'invite' };
+  if (type.includes('MESSAGE')) return { tone: 'teal', label: isBn ? 'বার্তা' : 'Message', glyph: 'message' };
+  if (type.includes('AFFILIATION')) return { tone: 'amber', label: isBn ? 'যাচাই' : 'Verification', glyph: 'check' };
+  if (type.startsWith('OPPORTUNITY_MODERATION_')) return { tone: 'amber', label: isBn ? 'সুযোগ পর্যালোচনা' : 'Opportunity moderation', glyph: 'flag' };
+  if (type.includes('MILESTONE')) return { tone: 'green', label: isBn ? 'মাইলস্টোন' : 'Milestone', glyph: 'flag' };
+  if (type.includes('TASK')) return { tone: 'cyan', label: isBn ? 'টাস্ক' : 'Task', glyph: 'task' };
+  if (type.includes('RESPONSIBILITY')) return { tone: 'indigo', label: isBn ? 'দায়িত্ব' : 'Responsibility', glyph: 'target' };
+  if (type.includes('CONTRIBUTION')) return { tone: 'orange', label: isBn ? 'অবদান' : 'Contribution', glyph: 'spark' };
+  if (type.includes('AGREEMENT')) return { tone: 'rose', label: isBn ? 'সমঝোতা' : 'Agreement', glyph: 'file' };
+  if (type.includes('PROJECT_MEMBER')) return { tone: 'rose', label: isBn ? 'প্রজেক্ট টিম' : 'Project team', glyph: 'team' };
+  if (type.startsWith('PROJECT_')) return { tone: 'rose', label: isBn ? 'প্রজেক্ট' : 'Project', glyph: 'flag' };
+  return { tone: 'slate', label: isBn ? 'কার্যক্রম' : 'Activity', glyph: 'bell' };
+}
+
+const ICON_PATHS = {
+  message: 'M4 5h16v11H9l-5 4z',
+  file: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h4',
+  invite: 'M4 7h16v11H4zM4 8l8 6 8-6',
+  check: 'M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0zM8.5 12.2l2.4 2.4 4.8-5',
+  flag: 'M6 21V4h11l-2 4 2 4H6',
+  task: 'M5 4h14v16H5zM8.5 12l2.3 2.3 4.7-5',
+  target: 'M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+  spark: 'M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z',
+  team: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.5 2.7-5.5 6-5.5s6 2 6 5.5M16 5a3 3 0 0 1 0 6M18 15c2 .7 3 2.5 3 5',
+  bell: 'M6 17v-6a6 6 0 0 1 12 0v6l2 2H4zM10 21.5h4',
+};
+
+function LineIcon({ name }) {
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICON_PATHS[name] || ICON_PATHS.bell}/></svg>;
+}
+
+function dayGroup(value, isBn) {
+  const date = new Date(value);
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  if (date.toDateString() === today.toDateString()) return isBn ? 'আজ' : 'Today';
+  if (date.toDateString() === yesterday.toDateString()) return isBn ? 'গতকাল' : 'Yesterday';
+  return isBn ? 'আগের' : 'Earlier';
 }
 
 function formatDate(value, language) {
@@ -40,7 +67,7 @@ function NotificationRow({ item, language, onOpen, onMarkRead, busy }) {
         onClick={() => onOpen(item)}
         aria-label={`${isBn ? 'নোটিফিকেশন খুলুন' : 'Open notification'}: ${item.title}`}
       >
-        <span aria-hidden="true">{meta.glyph}</span>
+        <LineIcon name={meta.glyph}/>
       </button>
       <button type="button" className="rg-notification-content" onClick={() => onOpen(item)}>
         <span className="rg-notification-row-top">
@@ -204,26 +231,15 @@ export default function BackendNotificationsPage({ language = 'en', onNavigate, 
 
   return (
     <div className="rg-notifications-page">
-      <section className="rg-notifications-hero">
-        <div className="rg-notifications-hero-copy">
-          <span className="rg-notifications-eyebrow"><i /> {isBn ? 'আপনার গবেষণা কর্মক্ষেত্র' : 'YOUR RESEARCH WORKSPACE'}</span>
+      <header className="rg-notifications-header">
+        <div>
           <h1>{isBn ? 'নোটিফিকেশন' : 'Notifications'}</h1>
-          <p>{isBn ? 'গুরুত্বপূর্ণ সিদ্ধান্ত, টিমের আপডেট এবং নতুন বার্তা—সব এক জায়গায়।' : 'Important decisions, team activity and new messages, gathered in one place.'}</p>
-          <div className="rg-notification-summary-line">
-            <span><b>{unreadCount}</b> {isBn ? 'টি অপঠিত' : 'unread'}</span>
-            <span className="rg-notification-summary-divider" />
-            <span>{totalElements} {isBn ? 'টি এই তালিকায়' : 'in this view'}</span>
-          </div>
+          <p>{isBn ? 'গুরুত্বপূর্ণ সিদ্ধান্ত, টিমের আপডেট এবং নতুন বার্তা—সব এক জায়গায়।' : 'Important decisions, team activity and new messages, gathered in one place.'}</p>
         </div>
-        <div className="rg-notifications-hero-art" aria-hidden="true">
-          <span className="rg-notifications-orbit orbit-one" />
-          <span className="rg-notifications-orbit orbit-two" />
-          <span className="rg-notifications-art-bell">♢</span>
-          <span className="rg-notifications-art-dot dot-one" />
-          <span className="rg-notifications-art-dot dot-two" />
-          <span className="rg-notifications-art-dot dot-three" />
-        </div>
-      </section>
+        <span className={`rg-notifications-pill ${unreadCount ? 'has-unread' : ''}`} role="status">
+          {unreadCount ? (isBn ? `${unreadCount} টি অপঠিত` : `${unreadCount} unread`) : (isBn ? 'সব দেখা হয়েছে' : 'All caught up')}
+        </span>
+      </header>
 
       <section className="rg-notifications-panel">
         <div className="rg-notifications-toolbar">
@@ -254,14 +270,22 @@ export default function BackendNotificationsPage({ language = 'en', onNavigate, 
         ) : items.length ? (
           <>
             <div className="rg-notification-list">
-              {items.map((item) => <NotificationRow
-                key={item.id}
-                item={item}
-                language={language}
-                onOpen={openNotification}
-                onMarkRead={markRead}
-                busy={busyIds.has(item.id)}
-              />)}
+              {items.map((item, index) => {
+                const group = dayGroup(item.createdAt, isBn);
+                const startsGroup = index === 0 || dayGroup(items[index - 1].createdAt, isBn) !== group;
+                return (
+                  <React.Fragment key={item.id}>
+                    {startsGroup && <h2 className="rg-notification-group">{group}</h2>}
+                    <NotificationRow
+                      item={item}
+                      language={language}
+                      onOpen={openNotification}
+                      onMarkRead={markRead}
+                      busy={busyIds.has(item.id)}
+                    />
+                  </React.Fragment>
+                );
+              })}
             </div>
             <div className="rg-notification-pagination">
               <span>{pageLabel}</span>

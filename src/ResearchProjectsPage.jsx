@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Skeleton from './Skeleton.jsx';
 import { researchGateApi as api } from './api.js';
 import ProjectTeamPanel from './ProjectTeamPanel.jsx';
 import ProjectInvitationsInbox from './ProjectInvitationsInbox.jsx';
@@ -574,7 +575,7 @@ export default function ResearchProjectsPage({ affiliations = [], accountRoles =
       <section className="rgp-shared-projects">
         <div className="rgp-shared-projects-head"><div><span className="rgp-eyebrow">TEAM MEMBERSHIP</span><h2>{bn ? 'আপনার সঙ্গে share করা project' : 'Shared with you'}</h2><p>{bn ? 'Accepted collaborator হলে project এখানে দেখা যাবে। Owner publish না করা পর্যন্ত limited preview থাকবে।' : 'Accepted collaborators appear here. Projects waiting for owner publication show a limited preview until the workspace opens.'}</p></div><span className="rgp-recruitment-count">{sharedTotalElements}</span></div>
         {sharedError && <div className="rgp-alert rgp-alert-error" role="alert">{sharedError}<button type="button" onClick={() => loadSharedProjects(sharedPage)}>{bn ? 'আবার চেষ্টা' : 'Retry'}</button></div>}
-        {sharedLoading ? <div className="rgp-phase8-loading"><span className="rgp-spinner"/>{bn ? 'Shared project লোড হচ্ছে…' : 'Loading shared projects…'}</div> : sharedProjects.length ? <div className="rgp-project-grid">{sharedProjects.map((project) => {
+        {sharedLoading ? <Skeleton variant="list" rows={2} label={bn ? 'Shared project লোড হচ্ছে…' : 'Loading shared projects…'}/> : sharedProjects.length ? <div className="rgp-project-grid">{sharedProjects.map((project) => {
           const waitingForPublish = project.membershipStatus === 'WAITING_FOR_PUBLISH';
           return <article className={`rgp-project-card rgp-shared-project-card${waitingForPublish ? ' rgp-project-awaiting-publish' : ''}`} key={project.id}>
           <div className="rgp-project-card-top"><div className="rgp-project-icon"><ProjectGlyph name="users" size={20}/></div><StatusPill value={project.status} language={language}/></div>
