@@ -107,6 +107,8 @@ class ProjectDirectMessageServiceIntegrationTest {
         assertEquals("Please review the experiment plan.", sent.message().content());
         assertEquals(1, messageRepository.countByConversation_IdAndSender_IdNotAndReadAtIsNull(
                 memberThread.id(), fixture.owner().getId()));
+        assertEquals(1, directMessageService.getUnreadMessageCount(fixture.owner().getId()));
+        assertEquals(0, directMessageService.getUnreadMessageCount(fixture.member().getId()));
 
         entityManager.flush();
         entityManager.clear();
@@ -122,6 +124,7 @@ class ProjectDirectMessageServiceIntegrationTest {
         entityManager.clear();
         assertEquals(0, messageRepository.countByConversation_IdAndSender_IdNotAndReadAtIsNull(
                 ownerThread.id(), fixture.owner().getId()));
+        assertEquals(0, directMessageService.getUnreadMessageCount(fixture.owner().getId()));
 
         var memberInbox = directMessageService.getMyConversations(fixture.member().getId(), 0, 20);
         assertEquals(1, memberInbox.totalElements());

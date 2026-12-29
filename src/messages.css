@@ -4,3 +4,15 @@
 .rgm-heading-actions{display:flex;align-items:center;gap:10px;flex:0 0 auto}.rgm-realtime-status{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border:1px solid var(--border,#dce3ec);border-radius:999px;color:var(--text-muted,#728096);font-size:10px;font-weight:750;white-space:nowrap}.rgm-realtime-status i,.rgm-avatar>i{width:7px;height:7px;display:inline-block;border-radius:50%;background:#a2adbd}.rgm-realtime-status.is-connected i,.rgm-presence-label.is-online:before,.rgm-avatar.is-online>i{background:#2ca77a}.rgm-realtime-status.is-reconnecting i{background:#d39b3d;box-shadow:0 0 0 3px rgba(211,155,61,.12)}.rgm-realtime-status.is-disconnected i{background:#c55a65}.rgm-avatar{position:relative}.rgm-avatar>i{position:absolute;right:-1px;bottom:-1px;width:10px;height:10px;border:2px solid var(--surface,#fff);background:#a2adbd}.rgm-thread-person{display:flex;flex-direction:column;gap:3px;min-width:0}.rgm-presence-label{font-size:9px;color:var(--text-muted,#8793a4)}.rgm-presence-label:before{content:'';display:inline-block;width:6px;height:6px;margin-right:5px;border-radius:50%;background:#a2adbd;vertical-align:1px}.rgm-presence-label.is-online{color:#26966d}.rgm-presence-label.is-online:before{background:#2ca77a}.rgm-typing-indicator{min-height:27px;display:flex;align-items:center;gap:4px;padding:3px 20px;color:var(--text-muted,#8290a2);font-size:10px}.rgm-typing-indicator span{margin-right:3px}.rgm-typing-indicator i{width:5px;height:5px;border-radius:50%;background:#6e8db8;animation:rgm-typing-bounce .9s infinite ease-in-out}.rgm-typing-indicator i:nth-of-type(2){animation-delay:.12s}.rgm-typing-indicator i:nth-of-type(3){animation-delay:.24s}@keyframes rgm-typing-bounce{0%,60%,100%{transform:translateY(0);opacity:.48}30%{transform:translateY(-4px);opacity:1}}
 @media(max-width:650px){.rgm-heading-actions{width:100%;justify-content:space-between}.rgm-heading{flex-direction:column;align-items:stretch}.rgm-realtime-status{font-size:9px;padding:6px 8px}}
 @media(prefers-reduced-motion:reduce){.rgm-typing-indicator i{animation:none;opacity:.8}}
+
+/* Keep the message composer visible when the workspace grid is height-constrained. */
+.rgm-layout { grid-template-rows: minmax(0, 1fr); }
+.rgm-thread-panel { min-height: 0; height: 100%; overflow: hidden; }
+.rgm-message-list { flex: 1 1 0; min-height: 0; }
+.rgm-composer { display: flex !important; flex: 0 0 auto; flex-direction: column; min-height: 0; position: relative; z-index: 2; visibility: visible; opacity: 1; }
+.rgm-composer textarea { display: block; flex: 0 0 auto; box-sizing: border-box; }
+.rgm-composer-footer { flex: 0 0 auto; }
+@media (max-width: 650px) {
+  .rgm-layout { grid-template-rows: auto minmax(0, 1fr); }
+  .rgm-thread-panel { height: auto; min-height: 490px; }
+}

@@ -166,6 +166,13 @@ public class DirectMessageServiceImpl implements DirectMessageService {
 
     @Override
     @Transactional(readOnly = true)
+    public long getUnreadMessageCount(UUID authenticatedUserId) {
+        requireEligibleResearcher(authenticatedUserId, false);
+        return messageRepository.countUnreadForParticipant(authenticatedUserId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public DirectMessageConversationResponse getConversation(UUID authenticatedUserId, UUID conversationId) {
         requireEligibleResearcher(authenticatedUserId, false);
         DirectMessageConversation conversation = conversationRepository.findParticipantConversation(
