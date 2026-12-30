@@ -1,22 +1,58 @@
 import React from 'react';
 
-const Line = ({ className = '' }) => <i className={`rg-skel-block rg-skel-line ${className}`} />;
+const Block = ({ className = '' }) => <i className={`rg-skel-block ${className}`} />;
+const times = (count, render) => Array.from({ length: count }, (_, index) => render(index));
 
-/** Placeholder shown while data or a page chunk loads. `page` adds a heading and cards; `list` shows rows. */
+const Header = ({ action = true }) => (
+  <div className="rg-skel-header">
+    <div><Block className="rg-skel-eyebrow" /><Block className="rg-skel-title" /><Block className="rg-skel-line" /></div>
+    {action && <Block className="rg-skel-button" />}
+  </div>
+);
+const Rows = ({ count }) => times(count, (i) => (
+  <div className="rg-skel-row" key={i}><Block className="rg-skel-icon" /><span><Block className="rg-skel-line" /><Block className="rg-skel-line short" /></span></div>
+));
+const Cards = ({ count }) => (
+  <div className="rg-skel-cards">
+    {times(count, (i) => (
+      <div className="rg-skel-card" key={i}>
+        <div className="rg-skel-between"><Block className="rg-skel-icon" /><Block className="rg-skel-chip" /></div>
+        <Block className="rg-skel-heading" /><Block className="rg-skel-line" /><Block className="rg-skel-line short" />
+        <div className="rg-skel-between"><Block className="rg-skel-chip" /><Block className="rg-skel-button" /></div>
+      </div>
+    ))}
+  </div>
+);
+const Search = ({ filters = 1 }) => (
+  <div className="rg-skel-search"><Block className="grow" />{times(filters, (i) => <Block key={i} />)}<Block className="rg-skel-button" /></div>
+);
+const Tabs = () => <div className="rg-skel-tabs">{times(3, (i) => <Block key={i} className="rg-skel-tab" />)}</div>;
+
+/** Each variant follows the layout of the page it stands in for. */
+const LAYOUTS = {
+  opportunities: () => <><Header /><Tabs /><Search filters={2} /><Cards count={6} /></>,
+  projects: () => <><Header /><Search /><Cards count={6} /></>,
+  requests: () => <><Header /><Tabs /><Block className="rg-skel-bar" /><Rows count={4} /></>,
+  saved: () => <><Header action={false} /><Tabs /><Cards count={3} /></>,
+  messages: () => <>
+    <Header />
+    <div className="rg-skel-chat">
+      <div className="rg-skel-chat-list"><Block className="rg-skel-bar" /><Rows count={5} /></div>
+      <div className="rg-skel-chat-thread">
+        <Rows count={1} />
+        <div className="rg-skel-bubbles">{times(5, (i) => <Block key={i} />)}</div>
+        <Block className="rg-skel-bar" />
+      </div>
+    </div>
+  </>,
+};
+
 export default function Skeleton({ variant = 'list', rows = 3, label = 'Loading…' }) {
-  const items = Array.from({ length: rows }, (_, index) => index);
+  const Layout = LAYOUTS[variant];
   return (
     <div className="rg-skel" role="status" aria-busy="true">
       <span className="rg-skel-sr">{label}</span>
-      {variant === 'page' ? <>
-        <i className="rg-skel-block rg-skel-title" aria-hidden="true" />
-        <div aria-hidden="true"><Line /></div>
-        <div className="rg-skel-cards" aria-hidden="true">
-          {items.map((item) => <div className="rg-skel-card" key={item}><i className="rg-skel-block" /><Line /><Line /></div>)}
-        </div>
-      </> : items.map((item) => (
-        <div className="rg-skel-row" key={item} aria-hidden="true"><i className="rg-skel-block" /><span><Line /><Line /></span></div>
-      ))}
+      <div className="rg-skel-body" aria-hidden="true">{Layout ? <Layout /> : <Rows count={rows} />}</div>
     </div>
   );
 }

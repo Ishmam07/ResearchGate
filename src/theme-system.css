@@ -33,21 +33,43 @@ html[data-theme-transition='true'] *, html[data-theme-transition='true'] *::befo
   transition: none !important; animation-play-state: paused !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
 }
 
-/* 4. Shared loading skeleton. */
-.rg-skel { display: grid; gap: 14px; width: 100%; padding: 4px 0; }
-.rg-skel-block { display: block; border-radius: 10px; background: linear-gradient(100deg, var(--surface-2) 35%, var(--surface-3, var(--line)) 50%, var(--surface-2) 65%); background-size: 300% 100%; animation: rg-skel-sweep 1.4s ease-in-out infinite; }
-.rg-skel-title { width: min(280px, 60%); height: 28px; }
-.rg-skel-line { width: min(460px, 90%); height: 11px; }
-.rg-skel-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
-.rg-skel-card, .rg-skel-row { border: 1px solid var(--line); border-radius: 16px; background: var(--surface); padding: 16px; }
-.rg-skel-card { display: grid; gap: 12px; }
-.rg-skel-card .rg-skel-block:first-child { width: 42px; height: 42px; border-radius: 13px; }
-.rg-skel-row { display: flex; align-items: center; gap: 13px; }
-.rg-skel-row > .rg-skel-block { flex: 0 0 38px; height: 38px; border-radius: 12px; }
-.rg-skel-row > span { display: grid; flex: 1; gap: 9px; }
-.rg-skel-row .rg-skel-line:last-child { width: 55%; }
+/* 4. Loading skeletons, shaped like the page they replace. */
+.rg-skel { width: 100%; }
+.rg-skel-body { display: grid; gap: 16px; }
+.rg-skel-block { display: block; height: 12px; border-radius: 9px; background: linear-gradient(100deg, var(--surface-2) 35%, var(--surface-3, var(--line)) 50%, var(--surface-2) 65%); background-size: 300% 100%; animation: rg-skel-sweep 1.4s ease-in-out infinite; }
+.rg-skel-header { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; }
+.rg-skel-header > div { display: grid; flex: 1; gap: 11px; }
+.rg-skel-eyebrow { width: 150px; height: 9px; }
+.rg-skel-title { width: min(340px, 70%); height: 32px; }
+.rg-skel-line { width: min(480px, 92%); }
+.rg-skel-line.short { width: min(280px, 58%); }
+.rg-skel-heading { width: 70%; height: 18px; }
+.rg-skel-button { flex: 0 0 auto; width: 116px; height: 38px; border-radius: 11px; }
+.rg-skel-chip { width: 74px; height: 22px; border-radius: 99px; }
+.rg-skel-icon { flex: 0 0 40px; width: 40px; height: 40px; border-radius: 13px; }
+.rg-skel-bar { width: 100%; height: 44px; border-radius: 13px; }
+.rg-skel-tabs { display: flex; gap: 10px; }
+.rg-skel-tab { width: 150px; height: 36px; border-radius: 11px; }
+.rg-skel-search { display: flex; gap: 10px; }
+.rg-skel-search > .rg-skel-block { height: 44px; width: 160px; border-radius: 12px; }
+.rg-skel-search > .grow { flex: 1; }
+.rg-skel-search > .rg-skel-button { width: 116px; }
+.rg-skel-between { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.rg-skel-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.rg-skel-card, .rg-skel-row, .rg-skel-chat { border: 1px solid var(--line); border-radius: 17px; background: var(--surface); }
+.rg-skel-card { display: grid; gap: 14px; padding: 18px; }
+.rg-skel-row { display: flex; align-items: center; gap: 13px; padding: 15px; }
+.rg-skel-row > span { display: grid; flex: 1; gap: 10px; min-width: 0; }
+.rg-skel-chat { display: grid; grid-template-columns: minmax(240px, 310px) 1fr; height: clamp(520px, 72vh, 760px); overflow: hidden; }
+.rg-skel-chat-list { display: grid; align-content: start; gap: 4px; padding: 12px; border-right: 1px solid var(--line); overflow: hidden; }
+.rg-skel-chat .rg-skel-row { border: 0; background: transparent; padding: 10px 6px; }
+.rg-skel-chat-thread { display: flex; flex-direction: column; gap: 14px; padding: 12px 18px; }
+.rg-skel-bubbles { display: flex; flex: 1; flex-direction: column; justify-content: flex-end; gap: 14px; }
+.rg-skel-bubbles > .rg-skel-block { width: 46%; height: 40px; border-radius: 17px; }
+.rg-skel-bubbles > .rg-skel-block:nth-child(even) { align-self: flex-end; width: 36%; }
 .rg-skel-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @keyframes rg-skel-sweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (max-width: 650px) { .rg-skel-chat { grid-template-columns: 1fr; } .rg-skel-chat-list { display: none; } .rg-skel-search { flex-direction: column; } .rg-skel-search > .rg-skel-block { width: 100%; flex: none; } .rg-skel-tab { flex: 1; width: auto; } }
 @media (prefers-reduced-motion: reduce) {
   .rg-skel-block { animation: none; }
   html::view-transition-new(root) { animation: none !important; }
@@ -68,3 +90,41 @@ html[data-theme-transition='true'] *, html[data-theme-transition='true'] *::befo
 :root:root[data-theme='light'] .avatar-blue { color: #1f5599 !important; }
 :root:root[data-theme='light'] :is(.rgm-conversation-copy small, .rgm-conversation-meta small) { color: var(--muted); }
 :root:root[data-theme='dark'] .aom-primary-button { color: #15101f !important; }
+
+/* 6. Typography. */
+:root:root {
+  --rg-font-body: 'Plus Jakarta Sans Variable', 'Noto Sans Bengali Variable', system-ui, sans-serif;
+  --rg-font-heading: var(--rg-font-body); --rc-font-body: var(--rg-font-body); --rc-font-display: var(--rg-font-body);
+}
+html body, html body *:not(code, pre, kbd) { font-family: var(--rg-font-body) !important; }
+
+/* 7. Neutral boxes: no tinted outlines or coloured accent strips. Form fields keep their focus ring. */
+:root:root .page-content :is(article, [class*='-card'], .panel, .rc-feature-security-banner, .rc-researcher-focus-block) { border-color: var(--line) !important; }
+:root:root .page-content :is(.stat-card, .oc-card, .researcher-card, .rc-researcher-card, .opportunity-card, .project-card)::before,
+:root:root .page-content :is(.stat-card, .oc-card, .opportunity-card, .project-card)::after,
+:root:root .page-content :is(.rc-backend-dashboard-summary, .rc-admin-metric-grid) article::after,
+:root:root .page-content .rc-admin-queue-summary > div::after { display: none !important; }
+
+/* 8. Dark theme: jet black page, neutral grey boxes. */
+:root:root[data-theme='dark'] {
+  --bg: #000000; --surface: #151517; --surface-2: #1f1f23; --surface-3: #2a2a30;
+  --line: rgba(255, 255, 255, .09); --line-strong: rgba(255, 255, 255, .17);
+  --text: #f4f4f6; --muted: #b9b9c2; --muted-2: #94949e;
+}
+:root:root[data-theme='dark'], :root:root[data-theme='dark'] body,
+:root:root[data-theme='dark'] :is(.app-root, .app-main, .page-content, .public-root) { background: #000 !important; }
+:root:root[data-theme='dark'] :is(.app-root, .app-main)::before, :root:root[data-theme='dark'] body::before { display: none !important; }
+:root:root[data-theme='dark'] :is(.sidebar, .app-topbar) { background: #0b0b0c !important; }
+:root:root[data-theme='dark'] .page-content :is(.panel, .stat-card, .oc-card, .researcher-card, .rc-researcher-card, .settings-card, .adm-card, .adm-action, .rg-notifications-panel, .rgm-layout, .demo-strip, .rc-backend-dashboard-summary article, .rgp-project-card),
+:root:root[data-theme='dark'] .page-content .demo-strip,
+:root:root[data-theme='dark'] .app-main > .demo-strip { background: var(--surface) !important; }
+
+/* 9. Night light: a warm layer over the whole page that absorbs blue. */
+html[data-night='on']::after { content: ''; position: fixed; inset: 0; z-index: 2147483647; pointer-events: none; background: #ff9b3d; opacity: .22; mix-blend-mode: multiply; }
+.rg-night-toggle[aria-pressed='true'] { color: #e8891c !important; background: rgba(255, 155, 61, .16) !important; }
+
+/* 10. Search fields: one outline, not a box inside a box. */
+:root:root .page-content :is(.rgp-search, .bop-search-input, .bop-search-bar, .rc-discovery-input-shell) > input { border: 0 !important; background: transparent !important; box-shadow: none !important; }
+
+/* Larger type leaves no room for the top-bar shortcuts on laptop widths; the sidebar has the same links. */
+@media (max-width: 1500px) { .app-topbar .workspace-quicklinks { display: none !important; } }

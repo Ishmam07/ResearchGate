@@ -16,3 +16,9 @@ dist/
 /backend/target/
 backend.zip
 backend.zip
+
+node_modules/
+dist/
+target/
+.env*
+*.zip
