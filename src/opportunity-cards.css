@@ -9,7 +9,7 @@
 }
 .oc-card {
   --bg: var(--surface, var(--surface-card, #1a1b1e)); --ln: var(--line, var(--border-subtle, #2d2e34)); --ln2: var(--line-strong, #3d3f47);
-  --tx: var(--text, var(--text-primary, #f4f3fa)); --mu: var(--muted, var(--text-secondary, #a5a3b2)); --mu2: var(--muted-2, #8b8997);
+  --tx: var(--text, var(--text-primary, #f6f6f7)); --mu: var(--muted, var(--text-secondary, #a5a3b2)); --mu2: var(--muted-2, #8b8997);
   --soft: color-mix(in srgb, var(--tx) 6%, transparent); --soft2: color-mix(in srgb, var(--tx) 11%, transparent);
   --ok: #35b58c; --warn: #e2a94a; --bad: #e0657b;
 }
@@ -150,10 +150,10 @@
 .oc-toolbar span { font-size: 13.5px; color: var(--muted, var(--text-secondary, #a5a3b2)); }
 .oc-toolbar-ctl { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .oc-toolbar-ctl label { display: inline-flex; align-items: center; gap: 10px; font-size: 13.5px; color: var(--muted, #a5a3b2); }
-.oc-toolbar-ctl select { height: 42px; padding: 0 14px; border: 1px solid var(--line, var(--border-subtle, #2d2e34)); border-radius: 12px; background: var(--surface, var(--surface-card, #1a1b1e)); color: var(--text, var(--text-primary, #f4f3fa)); font: inherit; font-size: 14px; cursor: pointer; }
-.oc-toggle { display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 16px; border: 1px solid var(--line, var(--border-subtle, #2d2e34)); border-radius: 12px; background: transparent; color: var(--text, var(--text-primary, #f4f3fa)); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; transition: background-color .3s ease, border-color .3s ease, transform .35s var(--ease); }
+.oc-toolbar-ctl select { height: 42px; padding: 0 14px; border: 1px solid var(--line, var(--border-subtle, #2d2e34)); border-radius: 12px; background: var(--surface, var(--surface-card, #1a1b1e)); color: var(--text, var(--text-primary, #f6f6f7)); font: inherit; font-size: 14px; cursor: pointer; }
+.oc-toggle { display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 16px; border: 1px solid var(--line, var(--border-subtle, #2d2e34)); border-radius: 12px; background: transparent; color: var(--text, var(--text-primary, #f6f6f7)); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; transition: background-color .3s ease, border-color .3s ease, transform .35s var(--ease); }
 .oc-toggle:hover { background: color-mix(in srgb, var(--text, #fff) 6%, transparent); transform: translateY(-1px); }
-.oc-toggle.is-on { background: var(--text, #f4f3fa); color: var(--surface, #1a1b1e); border-color: var(--text, #f4f3fa); }
+.oc-toggle.is-on { background: var(--text, #f6f6f7); color: var(--surface, #1a1b1e); border-color: var(--text, #f6f6f7); }
 
 /* signed-in page: matching heading, tabs and search bar */
 .bop-page { gap: 28px; max-width: 1320px; font-size: 15px; }
@@ -162,8 +162,8 @@
 .bop-page .bop-eyebrow { font: 500 11.5px/1.2 var(--mono); letter-spacing: .1em; color: var(--muted-2, #8b8997); }
 .bop-page .bop-tabs { display: inline-flex; align-self: flex-start; gap: 4px; padding: 5px; border: 1px solid var(--line, var(--border-subtle, #2d2e34)); border-radius: 16px; background: color-mix(in srgb, var(--text, #fff) 5%, transparent); }
 .bop-page .bop-tabs button { height: 42px; padding: 0 20px; border: 0; border-radius: 12px; background: transparent; color: var(--muted, #a5a3b2); font: inherit; font-size: 14.5px; font-weight: 500; cursor: pointer; transition: background-color .35s var(--ease), color .3s ease, transform .35s var(--ease); }
-.bop-page .bop-tabs button:hover { color: var(--text, #f4f3fa); }
-.bop-page .bop-tabs button.active { background: var(--text, #f4f3fa); color: var(--surface, #1a1b1e); }
+.bop-page .bop-tabs button:hover { color: var(--text, #f6f6f7); }
+.bop-page .bop-tabs button.active { background: var(--text, #f6f6f7); color: var(--surface, #1a1b1e); }
 .bop-page .bop-search-bar { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) 190px auto; gap: 12px; padding: 14px; border: 1px solid var(--line, var(--border-subtle, #2d2e34)); border-radius: 22px; background: var(--surface, var(--surface-card, #1a1b1e)); transition: border-color .3s ease, box-shadow .4s var(--ease); }
 .bop-page .bop-search-bar:focus-within { border-color: var(--line-strong, #3d3f47); box-shadow: 0 18px 40px -26px #000; }
 .bop-page .bop-search-bar input, .bop-page .bop-search-bar select { height: 48px; min-width: 0; padding: 0 16px; border: 1px solid var(--line, var(--border-subtle, #2d2e34)); border-radius: 14px; background: transparent; color: inherit; font: inherit; font-size: 14.5px; }

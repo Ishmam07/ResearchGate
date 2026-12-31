@@ -1,14 +1,14 @@
 /* Research Gate — saturated chart colours and collapsible icon navigation. */
 
 :root {
-  --brand: #C026D3;
-  --brand-strong: #A21CAF;
-  --brand-soft: rgba(192,38,211,.18);
-  --brand-tint: rgba(192,38,211,.10);
+  --brand: #767683;
+  --brand-strong: #60606b;
+  --brand-soft: rgba(118,118,131,.18);
+  --brand-tint: rgba(118,118,131,.10);
   --blue: #EC4899;
   --blue-soft: rgba(236,72,153,.18);
-  --lilac: #A855F7;
-  --lilac-soft: rgba(168,85,247,.18);
+  --lilac: #d4d4d8;
+  --lilac-soft: rgba(212,212,216,.18);
   --amber: #F97316;
   --amber-soft: rgba(249,115,22,.18);
   --rose: #F43F5E;
@@ -17,14 +17,14 @@
   --mint-soft: rgba(20,184,166,.18);
 }
 :root[data-theme='dark'] {
-  --brand: #D946EF;
-  --brand-strong: #C026D3;
-  --brand-soft: rgba(217,70,239,.20);
-  --brand-tint: rgba(217,70,239,.11);
+  --brand: #d4d4d8;
+  --brand-strong: #767683;
+  --brand-soft: rgba(212,212,216,.20);
+  --brand-tint: rgba(212,212,216,.11);
   --blue: #F472B6;
   --blue-soft: rgba(244,114,182,.18);
-  --lilac: #C084FC;
-  --lilac-soft: rgba(192,132,252,.18);
+  --lilac: #d4d4d8;
+  --lilac-soft: rgba(212,212,216,.18);
   --amber: #FB923C;
   --amber-soft: rgba(251,146,60,.18);
   --rose: #FB7185;
@@ -33,14 +33,14 @@
   --mint-soft: rgba(45,212,191,.18);
 }
 :root[data-theme='light'] {
-  --brand: #A21CAF;
-  --brand-strong: #86198F;
-  --brand-soft: rgba(162,28,175,.12);
-  --brand-tint: rgba(162,28,175,.07);
+  --brand: #60606b;
+  --brand-strong: #505058;
+  --brand-soft: rgba(96,96,107,.12);
+  --brand-tint: rgba(96,96,107,.07);
   --blue: #BE185D;
   --blue-soft: rgba(190,24,93,.12);
-  --lilac: #7E22CE;
-  --lilac-soft: rgba(126,34,206,.12);
+  --lilac: #72727e;
+  --lilac-soft: rgba(114,114,126,.12);
   --amber: #C2410C;
   --amber-soft: rgba(194,65,12,.12);
   --rose: #BE123C;

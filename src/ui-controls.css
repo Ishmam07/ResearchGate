@@ -12,7 +12,7 @@
   --ui-ease:cubic-bezier(.22,.8,.3,1);
   --ui-ctl-h:50px;
   --ui-radius:14px;
-  --ui-focus:0 0 0 3px var(--brand-soft,rgba(108,123,255,.2));
+  --ui-focus:0 0 0 3px var(--brand-soft,rgba(212,212,216,.2));
   --ic-arrow-right:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14m-6-6 6 6-6 6'/%3E%3C/svg%3E");
   --ic-arrow-left:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 12H5m6 6-6-6 6-6'/%3E%3C/svg%3E");
   --ic-arrow-up-right:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 17 17 7M7 7h10v10'/%3E%3C/svg%3E");
@@ -79,7 +79,7 @@
 
 /* one clear keyboard focus ring */
 :root:root :is(.btn,.rgp-button,.ral-button,.bop-button,.rc-feature-button,.adm-btn,.acc-primary-button,.rgi-primary,.rgi-danger,.rgi-refresh,.oc-cta,.sign-out-button,.language-button,.text-action,.adm-link,.rgp-text-button,.rgp-clear-button,.ral-text-button,.icon-button,.nav-icon-control,.rgp-icon-button,.bop-icon-button,.rc-feature-modal-close,.rc-researcher-save,.oc-save,.segmented-tabs button,.bop-tabs button,.ral-tabs button,.match-role-filters button,.oc-toggle,.ral-tabs button,[data-arrow],[data-ico]):focus-visible{
-  outline:2px solid var(--brand,#6c7bff);
+  outline:2px solid var(--brand,#d4d4d8);
   outline-offset:2px;
 }
 
@@ -170,9 +170,9 @@
   box-shadow:none;
   transition:border-color .18s ease,box-shadow .2s ease,background-color .18s ease;
 }
-:root:root :is(.match-results-search,.bop-search-input,.rgp-search,.rc-discovery-input-shell,.ral-search-shell,.page-search):hover{border-color:color-mix(in srgb,var(--brand,#6c7bff) 38%,var(--line-strong,#d6d9e0))}
+:root:root :is(.match-results-search,.bop-search-input,.rgp-search,.rc-discovery-input-shell,.ral-search-shell,.page-search):hover{border-color:color-mix(in srgb,var(--brand,#d4d4d8) 38%,var(--line-strong,#d6d9e0))}
 :root:root :is(.match-results-search,.bop-search-input,.rgp-search,.rc-discovery-input-shell,.ral-search-shell,.page-search):focus-within{
-  border-color:var(--brand,#6c7bff);
+  border-color:var(--brand,#d4d4d8);
   box-shadow:var(--ui-focus);
   background:var(--surface,#fff);
 }
@@ -226,7 +226,7 @@
 }
 :root:root :is(.match-results-search,.bop-search-input,.rgp-search,.rc-discovery-input-shell,.ral-search-shell,.page-search)>svg{width:18px;height:18px}
 :root:root :is(.match-results-search,.bop-search-input,.rgp-search,.rc-discovery-input-shell,.ral-search-shell,.page-search)>:is(.ui-search-icon,.rc-match-search-icon) svg{width:18px;height:18px}
-:root:root :is(.match-results-search,.bop-search-input,.rgp-search,.rc-discovery-input-shell,.ral-search-shell,.page-search):focus-within>:is(svg,.ui-search-icon,.rc-match-search-icon){color:var(--brand,#6c7bff)}
+:root:root :is(.match-results-search,.bop-search-input,.rgp-search,.rc-discovery-input-shell,.ral-search-shell,.page-search):focus-within>:is(svg,.ui-search-icon,.rc-match-search-icon){color:var(--brand,#d4d4d8)}
 
 /* 3d. clear (x) button, fades/scales in when it appears */
 :root:root :is(.match-results-search,.bop-search-input,.rgp-search,.rc-discovery-input-shell,.ral-search-shell,.page-search) :is(button,.ui-search-clear){
@@ -274,13 +274,13 @@
   transition:border-color .18s ease,box-shadow .2s ease,background-color .18s ease;
 }
 :root:root .top-search:not(.page-search):hover{border-color:var(--line-strong,var(--line))}
-:root:root .top-search:not(.page-search):focus-within{border-color:var(--brand,#6c7bff);box-shadow:var(--ui-focus);background:var(--surface,#fff)}
+:root:root .top-search:not(.page-search):focus-within{border-color:var(--brand,#d4d4d8);box-shadow:var(--ui-focus);background:var(--surface,#fff)}
 :root:root .top-search:not(.page-search) input{
   flex:1 1 auto;min-width:0;height:100%;padding:0;border:0;outline:0;box-shadow:none;background:transparent;
   color:var(--text,inherit);font:inherit;font-size:13px;
 }
 :root:root .top-search:not(.page-search)>svg{flex:0 0 auto;color:var(--muted-2,#9aa1ae);transition:color .18s ease}
-:root:root .top-search:not(.page-search):focus-within>svg{color:var(--brand,#6c7bff)}
+:root:root .top-search:not(.page-search):focus-within>svg{color:var(--brand,#d4d4d8)}
 :root:root .top-search input::placeholder{color:var(--muted-2,#9aa1ae);opacity:1}
 :root:root .top-search kbd{
   flex:0 0 auto;margin-left:auto;padding:2px 6px;border:1px solid var(--line,transparent);border-radius:6px;
@@ -312,8 +312,8 @@
   box-shadow:none;
   transition:border-color .18s ease,box-shadow .2s ease,background-color .18s ease;
 }
-:root:root :is(.rgp-status-filter,.bop-search-bar>select,.bop-search-bar>input,.ral-filters>label>select,.ral-pagination select):hover{border-color:color-mix(in srgb,var(--brand,#6c7bff) 38%,var(--line-strong,#d6d9e0))}
-:root:root :is(.rgp-status-filter,.bop-search-bar>select,.bop-search-bar>input,.ral-filters>label>select,.ral-pagination select):focus{border-color:var(--brand,#6c7bff);box-shadow:var(--ui-focus)}
+:root:root :is(.rgp-status-filter,.bop-search-bar>select,.bop-search-bar>input,.ral-filters>label>select,.ral-pagination select):hover{border-color:color-mix(in srgb,var(--brand,#d4d4d8) 38%,var(--line-strong,#d6d9e0))}
+:root:root :is(.rgp-status-filter,.bop-search-bar>select,.bop-search-bar>input,.ral-filters>label>select,.ral-pagination select):focus{border-color:var(--brand,#d4d4d8);box-shadow:var(--ui-focus)}
 :root:root :is(.rgp-status-filter,.bop-search-bar>select,.ral-filters>label>select,.ral-pagination select){
   -webkit-appearance:none;
           appearance:none;

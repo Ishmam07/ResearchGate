@@ -31,7 +31,7 @@ function buildFeatures(lang) {
       cta: bn ? 'কমিউনিটি দেখুন' : 'Explore the network'
     },
     {
-      id: 'match', icon: 'sparkles', accent: '#9b7bff', live: false, status: proto, action: 'signup',
+      id: 'match', icon: 'sparkles', accent: '#d4d4d8', live: false, status: proto, action: 'signup',
       short: bn ? 'ম্যাচ' : 'Match',
       title: bn ? ['কেন মিলছে,', 'স্পষ্ট দেখুন।'] : ['See exactly', 'why you match.'],
       desc: bn

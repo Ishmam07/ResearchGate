@@ -1,0 +1,63 @@
+/* Loaded last: flat cards, neutral borders, only keywords highlighted. */
+:root{--cc-bg:#0c0c0d;--cc-line:rgba(255,255,255,.09);--cc-mark:#eadba4;--cc-mark-bg:rgba(234,219,164,.11)}
+:root[data-theme='light']{--cc-bg:#fff;--cc-line:rgba(0,0,0,.11);--cc-mark:#4d3f08;--cc-mark-bg:#f6e9ae}
+html:root body :is(.rc-backend-researcher-card,.rc-researcher-card,.researcher-card,.oc-card,.oix-card,.rgi-card,.rgp-project-card,.rgp-phase82-card,.rgp-phase8-owner-card,.rgp-phase8-invitation-card,.rgp-phase8-member-card,.project-card,.request-card,.feedback-card,.rg-saved-card,.rg-profile-card,.rg-restore-researcher-card,.bop-owner-card,.bop-application-card,.bop-role-card,.bop-published-role-card,.rc-affiliation-card,.rc-collab-audit-card,.rc-admin-verification-card,.phase8-card,.matches-overview-card,.match-planner-card,.match-methodology-card,.settings-card,.fo-card){background:var(--cc-bg)!important;background-image:none!important;border:1px solid var(--cc-line)!important;border-radius:14px!important;box-shadow:none!important}
+html:root body :is(.rc-backend-researcher-card,.rc-researcher-card,.researcher-card,.oc-card,.oix-card,.rgi-card,.rgp-project-card,.project-card,.request-card,.rg-saved-card)::before,
+html:root body :is(.rc-backend-researcher-card,.rc-researcher-card,.researcher-card,.oc-card,.oix-card,.rgi-card,.rgp-project-card,.project-card,.request-card,.rg-saved-card)::after{display:none!important}
+html:root body [class*="eyebrow"],html:root body .rgi-card-kicker{display:none!important}
+/* keywords */
+html:root body :is(.oc-skill,.rc-kw){background:var(--cc-mark-bg)!important;color:var(--cc-mark)!important;border:0!important;border-radius:4px!important;padding:3px 8px!important;font-size:13px!important;font-weight:600!important}
+html:root body :is(.oc-chip,.rgp-card-pills>*){background:none!important;border:1px solid var(--cc-line)!important;color:var(--muted)!important}
+/* researcher card */
+html:root body .rc-backend-researcher-card{display:flex!important;flex-direction:column;gap:14px;padding:20px!important;min-height:0!important}
+.rc-person{display:flex;align-items:center;gap:12px}
+.rc-person>div{flex:1;min-width:0}
+html:root body .rc-person h2{margin:0!important;font-size:17px!important;color:var(--text)!important}
+html:root body .rc-person p{margin:2px 0 0!important;font-size:13px;color:var(--muted)!important}
+html:root body .rc-backend-researcher-card :is(.rc-backend-avatar,.rc-backend-save-button){background:none!important;border:1px solid var(--cc-line)!important;color:var(--text)!important;box-shadow:none!important}
+html:root body .rc-backend-researcher-card .rc-backend-save-button.is-saved{background:var(--cc-mark-bg)!important;color:var(--cc-mark)!important}
+html:root body .rc-backend-researcher-card .rc-backend-bio{margin:0!important;min-height:0!important;color:var(--muted)!important;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rc-kws{display:flex;flex-wrap:wrap;gap:6px}
+html:root body .rc-backend-researcher-card .rc-backend-card-footer{margin-top:auto!important;padding-top:14px!important;border-top:1px solid var(--cc-line)!important;justify-content:flex-end!important}
+html:root body .rc-backend-researcher-card .rc-backend-card-footer button{color:var(--text)!important}
+
+/* layout fixes */
+html:root body .sidebar-scroll{overflow-x:hidden!important;min-height:0}
+html:root body .app-topbar{gap:12px;min-width:0}
+html:root body .app-topbar>*{min-width:0}
+html:root body .app-topbar nav{overflow-x:auto;scrollbar-width:none}
+html:root body .topbar-actions{flex-shrink:0}
+html:root body .rc-discovery-input-shell select{appearance:none;background-image:none!important}
+html:root body .app-shell main{padding-bottom:96px}
+@media(max-width:1500px){html:root body .app-topbar nav a span,html:root body .app-topbar [class*="breadcrumb"]{display:none}}
+html:root body .app-topbar .workspace-quicklinks{flex:1 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none;justify-content:safe center}
+html:root body .workspace-quicklinks>*{flex:0 0 auto;white-space:nowrap}
+@media(max-width:1500px){html:root body .app-topbar .breadcrumbs{display:none!important}}
+html:root body .rc-backend-dashboard-actions>button{background:var(--cc-bg)!important;border-color:var(--cc-line)!important}
+html:root body .rc-backend-dashboard-affiliation-action .rc-feature-button[data-arrow]::after{content:none!important}
+html:root body .toast{bottom:96px!important}
+html:root body .backend-connected-strip{display:none!important}
+html:root body .rg-guide-panel{background:var(--cc-bg)!important;backdrop-filter:none!important}
+/* guide tour */
+.rg-tour-ring{position:fixed;z-index:9000;pointer-events:none;border:2px solid #e4e4e7;border-radius:14px;box-shadow:0 0 0 9999px rgba(0,0,0,.45);transition:left .35s,top .35s,width .35s,height .35s}
+html:root body .rg-guide-pointer{transition:left .35s,top .35s;animation:none}
+html:root body .rg-guide-pointer>span{display:none}
+/* sidebar: smooth collapse, floating when collapsed */
+@media(min-width:901px){
+html:root body .app-root{transition:grid-template-columns .38s cubic-bezier(.22,1,.36,1)}
+html:root body .app-root>.sidebar{transition:width .38s cubic-bezier(.22,1,.36,1),height .38s,margin .38s,border-radius .38s}
+html:root body .app-root>.sidebar.is-collapsed{width:80px!important;height:calc(100vh - 24px)!important;margin:0 0 0 12px!important;top:12px!important;border:1px solid var(--cc-line)!important;border-radius:20px!important;background:var(--cc-bg)!important}
+}
+@media(prefers-reduced-motion:reduce){.rg-tour-ring,html:root body .app-root,html:root body .app-root>.sidebar{transition:none!important}}
+html:root body .rg-guide-panel,html:root body .rg-guide-fab-wrap{z-index:9001!important}
+/* sidebar toggle: arrow direction and even motion (all roles) */
+@media(min-width:901px){
+html:root body .app-root{transition:grid-template-columns .45s cubic-bezier(.65,0,.35,1)!important}
+html:root body .app-root>aside.sidebar{overflow:hidden;transition:width .45s cubic-bezier(.65,0,.35,1),height .45s cubic-bezier(.65,0,.35,1),margin .45s cubic-bezier(.65,0,.35,1),padding .45s cubic-bezier(.65,0,.35,1),border-radius .45s ease!important}
+html:root body aside.sidebar .sidebar-collapse-toggle>svg{transform:rotate(0deg);transition:transform .45s cubic-bezier(.65,0,.35,1)!important}
+html:root body aside.sidebar.is-collapsed .sidebar-collapse-toggle>svg{transform:rotate(180deg)!important}
+html:root body aside.sidebar:not(.is-collapsed) :is(.nav-item-label,.nav-label,.nav-count,.sidebar-brand>span:last-child,.sidebar-user>:not(.avatar),.workspace-chip){animation:sb-in .28s ease .22s backwards}
+html:root body aside.sidebar.is-collapsed :is(.nav-item>svg,.sidebar-user,.brand-mark){animation:sb-in .3s ease .18s backwards}
+}
+@keyframes sb-in{from{opacity:0}}
+@media(prefers-reduced-motion:reduce){html:root body aside.sidebar *{animation:none!important}html:root body .app-root,html:root body .app-root>aside.sidebar{transition:none!important}}

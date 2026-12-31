@@ -35,7 +35,7 @@ const ACCOUNT_COLORS = { ACTIVE: '#35b58c', DEACTIVATED: '#8a93a6', SUSPENDED: '
 
 const AFFILIATION_COLORS = { VERIFIED: '#35b58c', PENDING: '#e2a94a', REJECTED: '#e0657b', EXPIRED: '#8a93a6' };
 
-const OPPORTUNITY_COLORS = { OPEN: '#35b58c', DRAFT: '#8a93a6', PAUSED: '#e2a94a', FILLED: '#7480f0', COMPLETED: '#4ea8de', CANCELLED: '#e0657b', ARCHIVED: '#a98af0' };
+const OPPORTUNITY_COLORS = { OPEN: '#35b58c', DRAFT: '#8a93a6', PAUSED: '#e2a94a', FILLED: '#d4d4d8', COMPLETED: '#4ea8de', CANCELLED: '#e0657b', ARCHIVED: '#d4d4d8' };
 
 /* Fires once when the element first scrolls into view, so counts and charts animate when they can be seen. */
 
@@ -393,7 +393,7 @@ export default function AdminControlCenter({ queue, loading, error, onNavigate, 
       {error && <div className="adm-alert" role="alert">{error}</div>}
 
       <section className="adm-actions" aria-label={bn ? 'দ্রুত Admin কাজ' : 'Quick Admin actions'}>
-        <button type="button" className="adm-action" onClick={() => onNavigate('admin-users')} style={{ '--c': '#7480f0' }}>
+        <button type="button" className="adm-action" onClick={() => onNavigate('admin-users')} style={{ '--c': '#d4d4d8' }}>
           <span className="adm-ico"><Ico name="users" /></span>
           <span className="adm-action-copy"><b>{bn ? 'অ্যাকাউন্ট পরিচালনা' : 'Manage accounts'}</b><small>{bn ? 'Student ও Faculty search, status ও lifecycle' : 'Search Students and Faculty, inspect details, manage lifecycle'}</small><em>{overviewLoading ? <Skel w={150} h={12} r={6} /> : `${sTotal.toLocaleString()} Students · ${fTotal.toLocaleString()} Faculty`}</em></span>
           <Ico name="arrow" size={18} />
@@ -417,9 +417,9 @@ export default function AdminControlCenter({ queue, loading, error, onNavigate, 
 
       <SectionHead eyebrow="Monitoring snapshot" title={bn ? 'প্রতিষ্ঠানের বর্তমান অবস্থা' : 'Institutional snapshot'} desc={overview?.generatedAt ? `Generated ${formatDateTime(overview.generatedAt, language)}` : 'Live data from the protected Admin monitoring API.'} />
       <section className="adm-kpis" aria-label="Live institutional metrics" aria-busy={overviewLoading || undefined}>
-        <Kpi icon="users" label="Student accounts" value={students?.total ?? null} loading={overviewLoading} color="#7480f0" foot="Role-based account count" share={accountSum ? share(sTotal) : 0} shareLabel={`${share(sTotal)}% of all accounts`} />
+        <Kpi icon="users" label="Student accounts" value={students?.total ?? null} loading={overviewLoading} color="#d4d4d8" foot="Role-based account count" share={accountSum ? share(sTotal) : 0} shareLabel={`${share(sTotal)}% of all accounts`} />
         <Kpi icon="cap" label="Faculty accounts" value={faculty?.total ?? null} loading={overviewLoading} color="#35b58c" foot="Role-based account count" share={accountSum ? share(fTotal) : 0} shareLabel={`${share(fTotal)}% of all accounts`} />
-        <Kpi icon="key" label="Admin accounts" value={administrators?.total ?? null} loading={overviewLoading} color="#a98af0" foot="Separate administrator cohort" share={accountSum ? share(aTotal) : 0} shareLabel={`${share(aTotal)}% of all accounts`} />
+        <Kpi icon="key" label="Admin accounts" value={administrators?.total ?? null} loading={overviewLoading} color="#d4d4d8" foot="Separate administrator cohort" share={accountSum ? share(aTotal) : 0} shareLabel={`${share(aTotal)}% of all accounts`} />
         <Kpi icon="layers" label="Research opportunities" value={opportunities?.total ?? null} loading={overviewLoading} color="#e2a94a" foot="Opportunity records, not projects" share={oppTotal ? openShare : 0} shareLabel={`${openShare}% currently open`} />
       </section>
 
@@ -481,7 +481,7 @@ export default function AdminControlCenter({ queue, loading, error, onNavigate, 
       <SectionHead eyebrow="User intelligence" title="Live account directory" desc="Counts are role-based cohorts from the protected monitoring API. A person holding multiple roles may appear in more than one cohort." right={<LiveChip />} />
       <section className="adm-card adm-accounts" aria-busy={overviewLoading || undefined}>
         <div className="adm-account-grid">
-          {[['Students', students, '#7480f0', 'Live directory total'], ['Faculty', faculty, '#35b58c', 'Live directory total'], ['Administrators', administrators, '#a98af0', 'Separate Admin directory']].map(([name, data, color, fallback]) => (
+          {[['Students', students, '#d4d4d8', 'Live directory total'], ['Faculty', faculty, '#35b58c', 'Live directory total'], ['Administrators', administrators, '#d4d4d8', 'Separate Admin directory']].map(([name, data, color, fallback]) => (
             <div className="adm-account" key={name} style={{ '--c': color }}>
               <span className="adm-account-name"><i />{name}</span>
               <strong>{overviewLoading ? <Skel w={90} h={40} r={10} /> : <CountUp value={data?.total ?? null} />}</strong>

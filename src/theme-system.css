@@ -17,7 +17,7 @@
 :root:root[data-theme='light'] .badge-warning { color: #855309 !important; background: #fdf0d7 !important; border-color: #f3dbab !important; }
 :root:root[data-theme='light'] :is(.badge-danger, .badge-rose) { color: #a82843 !important; background: #fde6ea !important; border-color: #f6c4ce !important; }
 :root:root[data-theme='light'] .badge-blue { color: #14598f !important; background: #e0f0fc !important; border-color: #bddcf5 !important; }
-:root:root[data-theme='light'] .badge-lilac { color: #5533b5 !important; background: #ece7fd !important; border-color: #d6ccfa !important; }
+:root:root[data-theme='light'] .badge-lilac { color: #6e6e7a !important; background: #f1f1f3 !important; border-color: #e2e2e4 !important; }
 
 /* 3. Theme switch: a slow circular wave that grows from the theme button.
    Only clip-path animates; per-frame filters and blur are what made it stutter. */
@@ -89,7 +89,7 @@ html[data-theme-transition='true'] *, html[data-theme-transition='true'] *::befo
 :root:root[data-theme='light'] .oc-skill { color: #6f4a12 !important; }
 :root:root[data-theme='light'] .avatar-blue { color: #1f5599 !important; }
 :root:root[data-theme='light'] :is(.rgm-conversation-copy small, .rgm-conversation-meta small) { color: var(--muted); }
-:root:root[data-theme='dark'] .aom-primary-button { color: #15101f !important; }
+:root:root[data-theme='dark'] .aom-primary-button { color: #161619 !important; }
 
 /* 6. Typography. */
 :root:root {

@@ -85,7 +85,7 @@
   flex: 0 0 auto;
   border-radius: 50%;
 }
-.rg-legend-mauve { background: #A855F7; }
+.rg-legend-mauve { background: #d4d4d8; }
 .rg-legend-amber { background: #F97316; }
 .rg-activity-chart {
   display: grid;
@@ -152,7 +152,7 @@
   transition: filter .18s ease, opacity .18s ease;
 }
 .rg-bar:hover { filter: brightness(1.18); }
-.rg-bar-views { background: #A855F7; }
+.rg-bar-views { background: #d4d4d8; }
 .rg-bar-connections { background: #F97316; animation-delay: .08s; }
 .rg-day-bars small {
   align-self: end;

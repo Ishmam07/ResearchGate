@@ -1,3 +1,4 @@
+import { findHelp } from './guideBrain.js';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Skeleton from './Skeleton.jsx';
 import NightLight from './NightLight.jsx';
@@ -12,6 +13,7 @@ import AdminControlCenter from './AdminControlCenter.jsx';
 import AdminAccountLifecyclePage from './AdminAccountLifecyclePage.jsx';
 import AdminOpportunityModerationPage from './AdminOpportunityModerationPage.jsx';
 import FeatureOrbit from './FeatureOrbit.jsx';
+import ThreadHero from './ThreadHero.jsx';
 import HeroMotion from './HeroMotion.jsx';
 import Hero3D from './Hero3D.jsx';
 import Manifesto3D from './Manifesto3D.jsx';
@@ -290,7 +292,7 @@ function SessionRestoreSkeleton({ isAdmin = false, theme = 'dark', collapsed = f
       <div className="acc-panel-heading"><div><span className="acc-eyebrow"><i className="rg-restore-block" /></span><h2><i className="rg-restore-block" /></h2></div><span className="acc-sample-pill"><i className="rg-restore-block" /></span></div>
       <div className="acc-line-summary"><strong className="rg-restore-block" /><span className="rg-restore-block" /></div>
       <svg className="acc-line-chart rg-admin-line-skeleton" viewBox="0 0 470 190" aria-hidden="true">
-        <defs><linearGradient id="acc-line-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#8b5cf6" stopOpacity=".30"/><stop offset="100%" stopColor="#8b5cf6" stopOpacity="0"/></linearGradient></defs>
+        <defs><linearGradient id="acc-line-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#d4d4d8" stopOpacity=".30"/><stop offset="100%" stopColor="#d4d4d8" stopOpacity="0"/></linearGradient></defs>
         {[44, 82, 120, 158].map((y) => <line key={y} className="acc-line-grid" x1="28" x2="448" y1={y} y2={y} />)}
         <g className="acc-line-axis"><text x="2" y="47">300</text><text x="2" y="85">200</text><text x="2" y="123">100</text><text x="10" y="161">0</text></g>
         <path className="acc-line-area" d={`${linePoints} L 432 174 L 38 174 Z`} />
@@ -926,6 +928,12 @@ function LandingPage({t,lang='en',onNavigate,onSignUp,onSignIn,opportunities,onS
     return ()=>observer.disconnect();
   },[]);
 
+  useEffect(()=>{
+    const glow=e=>{const card=e.target.closest?.('.step-card,.trust-points>div');if(!card)return;const r=card.getBoundingClientRect();card.style.setProperty('--px',`${e.clientX-r.left}px`);card.style.setProperty('--py',`${e.clientY-r.top}px`);};
+    document.addEventListener('pointermove',glow);
+    return ()=>document.removeEventListener('pointermove',glow);
+  },[]);
+
   return <main className="rc-landing">
     <section className="rc-hero" aria-labelledby="rc-hero-title">
       <HeroMotion/>
@@ -963,12 +971,11 @@ function LandingPage({t,lang='en',onNavigate,onSignUp,onSignIn,opportunities,onS
       <div className="rc-hero-edge-mark" aria-hidden="true">RG<span>·</span></div>
     </section>
 
+    <ThreadHero lang={lang} onNavigate={onNavigate} onSignUp={onSignUp}/>
+
     <section className="rc-manifesto rc-reveal" id="rc-manifesto">
-      <div className="rc-watermark" aria-hidden="true">RESEARCH GATE</div>
       <div className="rc-manifesto-copy">
-        <span className="rc-section-kicker"><i/> {lang==='bn'?'কম কথা, বেশি গবেষণা':'LESS TALK, MORE RESEARCH'}</span>
         <h2>{lang==='bn'?<>ভালো গবেষণা শুরু হয়<br/><span>সঠিক সহযোগিতা থেকে।</span></>:<>Good research is not hidden<br/><span>behind a directory.</span></>}</h2>
-        <p>{lang==='bn'?'শুধু মানুষ খোঁজা নয়—গবেষণার লক্ষ্য, দক্ষতা ও সময়ের মিল খুঁজে সহযোগিতাকে বাস্তবে এগিয়ে নেওয়াই Research Gate-এর উদ্দেশ্য।':'Move beyond static directories. Find complementary expertise, make expectations clear, and turn promising research questions into teams that can do the work.'}</p>
         <div className="rc-manifesto-actions">
           <button onClick={()=>onNavigate('discover')}>{lang==='bn'?'কমিউনিটি দেখুন':'Explore the community'} <Icon name="arrow-up-right" size={16}/></button>
           <button onClick={()=>onNavigate('opportunities')}>{lang==='bn'?'গবেষণার সুযোগ':'Browse opportunities'} <Icon name="arrow-up-right" size={16}/></button>
@@ -977,37 +984,29 @@ function LandingPage({t,lang='en',onNavigate,onSignUp,onSignIn,opportunities,onS
       <Manifesto3D/>
     </section>
 
-    <section className="rc-stats-band rc-reveal" aria-label="Research Gate principles">
-      <div><strong>8+</strong><span>Research areas</span></div>
-      <div><strong>3 paths</strong><span>Discover · Join · Collaborate</span></div>
-      <div><strong>One network</strong><span>Across departments</span></div>
-      <div><strong>Evidence-led</strong><span>Trust over popularity</span></div>
-    </section>
-
     <FeatureOrbit lang={lang} Icon={Icon} onNavigate={onNavigate} onSignUp={onSignUp}/>
 
     <section className="home-section rc-home-section rc-reveal" id="how-it-works">
       <div className="section-heading">
-        <Badge>HOW IT WORKS</Badge><h2>{t('howItWorks')}</h2><p>From your first research question to a team that can move it forward.</p>
+        <h2>{t('howItWorks')}</h2>
       </div>
       <div className="step-grid"><StepCard number="01" icon="search" title={t('step1')} text={t('step1Text')}/><StepCard number="02" icon="network" title={t('step2')} text={t('step2Text')}/><StepCard number="03" icon="check-circle" title={t('step3')} text={t('step3Text')}/></div>
     </section>
 
     <section className="featured-section rc-featured-section rc-reveal">
-      <div className="section-heading section-heading-row"><div><Badge>OPEN FOR COLLABORATORS</Badge><h2>{t('featured')}</h2><p>Explore research ideas and opportunities from across the community.</p></div><Button arrow="right" variant="outline" onClick={()=>onNavigate('opportunities')}>{t('viewAll')}</Button></div>
+      <div className="section-heading section-heading-row"><div><h2>{t('featured')}</h2></div><Button arrow="right" variant="outline" onClick={()=>onNavigate('opportunities')}>{t('viewAll')}</Button></div>
       <div className="featured-grid">{opportunities.slice(0,3).map(o=><OpportunityCard key={o.id} item={o} mode="student" t={t} lang={lang} onShow={onShowOpportunity} compact/>)}</div>
     </section>
 
     <section className="trust-section rc-trust-section rc-reveal" id="why-research-connect">
-      <div className="trust-copy"><Badge>DESIGNED FOR TRUST</Badge><h2>{t('moreThanDirectory')}</h2><p>{t('whyText')}</p><div className="trust-points"><div><Icon name="check-circle"/><span><b>Explainable recommendations</b><small>See why a person or opportunity may fit.</small></span></div><div><Icon name="shield"/><span><b>Verified collaboration</b><small>Feedback is tied to real project participation.</small></span></div><div><Icon name="users"/><span><b>Research is a team effort</b><small>Student-led and interdisciplinary projects are welcome.</small></span></div></div><Button arrow="right" onClick={onSignUp}>{t('getStarted')}</Button></div>
-      <div className="trust-panel"><div className="trust-panel-head"><div><span className="mini-label">MATCH EXPLANATION</span><h3>Why you match</h3></div><Badge tone="good">Illustrative fit</Badge></div><div className="match-score-row"><div className="match-score">—</div><div><strong>Compatibility, not reputation</strong><p>Topic relevance, skill coverage and stated availability.</p></div></div><div className="match-bars"><div><span>Research topics</span><b>Signal</b><i><span style={{width:'78%'}}/></i></div><div><span>Skill alignment</span><b>Signal</b><i><span style={{width:'68%'}}/></i></div><div><span>Availability</span><b>Signal</b><i><span style={{width:'58%'}}/></i></div></div><div className="trust-panel-foot"><Icon name="info" size={16}/> Recommendations will explain their reasons; they are never a decision about a person's ability.</div></div>
+      <div className="trust-copy"><h2>{t('moreThanDirectory')}</h2><div className="trust-points"><div><Icon name="check-circle"/><span><b>Explainable recommendations</b><small>See why a person or opportunity may fit.</small></span></div><div><Icon name="shield"/><span><b>Verified collaboration</b><small>Feedback is tied to real project participation.</small></span></div><div><Icon name="users"/><span><b>Research is a team effort</b><small>Student-led and interdisciplinary projects are welcome.</small></span></div></div><Button arrow="right" onClick={onSignUp}>{t('getStarted')}</Button></div>
     </section>
 
-    <section className="closing-cta rc-closing-cta rc-reveal"><div><span className="cta-mark"><Icon name="network" size={24}/></span><h2>Good research is rarely a solo effort.</h2><p>Find the people, skills and opportunities to make yours possible.</p></div><Button arrow="right" size="lg" onClick={onSignUp}>{t('getStarted')}</Button></section>
+    <section className="closing-cta rc-closing-cta rc-reveal"><div><span className="cta-mark"><Icon name="network" size={24}/></span><h2>Good research is rarely a solo effort.</h2></div><Button arrow="right" size="lg" onClick={onSignUp}>{t('getStarted')}</Button></section>
   </main>;
 }
 function StepCard({number,icon,title,text}) { return <article className="step-card"><span className="step-number">{number}</span><div className="step-icon"><Icon name={icon} size={22}/></div><h3>{title}</h3><p>{text}</p><span className="step-line"/></article>; }
-function SiteFooter({t}) { return <footer className="site-footer"><div className="footer-brand"><span className="brand-mark"><Icon name="network"/></span><span><strong>Research Gate</strong><small>DIU Research Collaboration Network</small></span></div><p>A prototype for a more connected research community.</p><div><a href="#how-it-works">How it works</a><span>·</span><a href="#privacy">Privacy by design</a><span>·</span><span>Prototype v1.0</span></div></footer>; }
+function SiteFooter({t}) { return <footer className="site-footer"><div className="footer-brand"><span className="brand-mark"><Icon name="network"/></span><span><strong>Research Gate</strong><small>DIU Research Collaboration Network</small></span></div><div><a href="#how-it-works">How it works</a><span>·</span><a href="#privacy">Privacy by design</a></div></footer>; }
 function Sidebar({t,mode,user,groups,page,guideTargetPage,navigate,mobileOpen,closeMobile,onSignOut,collapsed=false,onToggleCollapsed}) {
   const [hoverTooltip,setHoverTooltip]=useState(null);
   const scrollRef=useRef(null);
@@ -1109,8 +1108,8 @@ function StatCard({icon,label,value,change,tone='sage',indicator,indicatorColor}
   </article>;
 }
 const RG_CHART_COLORS = {
-  violet:'#7657F6', slate:'#98A3B4', red:'#F04462', orange:'#F59E0B',
-  green:'#10B981', cyan:'#16A6E0', blue:'#4F6DFA', magenta:'#D946EF'
+  violet:'#d4d4d8', slate:'#98A3B4', red:'#F04462', orange:'#F59E0B',
+  green:'#10B981', cyan:'#16A6E0', blue:'#4F6DFA', magenta:'#d4d4d8'
 };
 function DonutChart({data=[],centerValue='0',centerLabel='items',size=190}) {
   const total=data.reduce((sum,item)=>sum+Math.max(0,Number(item.value)||0),0);
@@ -2040,7 +2039,7 @@ function GuideBot({role,lang,page,guideState,setGuideState,onNavigate,onDismiss}
       } else {
         const root=document.querySelector(`[data-guide-page="${step.page}"]`);
         target=root?.querySelector(getFocusSelector(step.page))||root?.querySelector('.page-header')||root?.firstElementChild||null;
-        if(target&&!didInitialScroll) { target.scrollIntoView?.({block:'nearest',behavior:'smooth'}); didInitialScroll=true; }
+        if(target&&!didInitialScroll) { target.scrollIntoView?.({block:'center',behavior:'smooth'}); didInitialScroll=true; }
       }
       if(!target) { setPointer(null); return; }
       if(phase==='explain') target.classList.add('rg-guide-focus-target');
@@ -2049,11 +2048,12 @@ function GuideBot({role,lang,page,guideState,setGuideState,onNavigate,onDismiss}
       const isNavigate=phase==='navigate';
       const left=isNavigate?Math.min(window.innerWidth-120,Math.max(8,rect.left+8)):Math.min(window.innerWidth-116,Math.max(8,rect.right-106));
       const top=isNavigate?Math.min(window.innerHeight-64,rect.bottom+2):Math.max(8,rect.top-43);
-      setPointer({left,top,kind:isNavigate?'nav':'page'});
+      const next={left,top,kind:isNavigate?'nav':'page',box:{left:rect.left-6,top:rect.top-6,width:rect.width+12,height:rect.height+12}};
+      setPointer(prev=>JSON.stringify(prev)===JSON.stringify(next)?prev:next);
     };
-    timer=window.setTimeout(()=>{locate();frame=window.requestAnimationFrame(locate);},120);
-    settleTimer=window.setTimeout(locate,380);
-    const onChange=()=>{if(frame)window.cancelAnimationFrame(frame);frame=window.requestAnimationFrame(locate);};
+    const follow=()=>{locate();frame=window.requestAnimationFrame(follow);};
+    timer=window.setTimeout(follow,60);
+    const onChange=()=>{locate();};
     window.addEventListener('resize',onChange);
     window.addEventListener('scroll',onChange,true);
     return ()=>{
@@ -2084,13 +2084,8 @@ function GuideBot({role,lang,page,guideState,setGuideState,onNavigate,onDismiss}
     const raw=helpQuery.trim();
     if(!raw) return;
     const q=raw.toLowerCase();
-    let best=null, bestScore=0;
-    for(const item of helpItems){
-      const hay=[item.title,...item.keywords].join(' ').toLowerCase();
-      const score=item.keywords.reduce((total,key)=>total+(q.includes(key)?(key.length>4?3:2):0),0)+(q.includes(item.title.toLowerCase())?5:0);
-      if(score>bestScore){best=item;bestScore=score;}
-    }
-    const result=bestScore>0?best:{title:isBn?'আমি কোন বিষয়ে সাহায্য করতে পারি?':'Here are a few things I can help with',page:null,en:'Try a task such as finding collaborators, reviewing requests, exploring opportunities or managing your profile. Choose one of the shortcuts below to open the right area.',bn:'সহযোগী খোঁজা, request দেখা, opportunity explore করা বা profile পরিচালনার মতো বিষয় লিখুন। নিচের shortcut দিয়ে সরাসরি প্রয়োজনীয় জায়গায় যেতে পারেন।'};
+    const best=findHelp(raw,helpItems,page);
+    const result=best||{title:isBn?'আমি কোন বিষয়ে সাহায্য করতে পারি?':'Here are a few things I can help with',page:null,en:'Try a task such as finding collaborators, reviewing requests, exploring opportunities or managing your profile. Choose one of the shortcuts below to open the right area.',bn:'সহযোগী খোঁজা, request দেখা, opportunity explore করা বা profile পরিচালনার মতো বিষয় লিখুন। নিচের shortcut দিয়ে সরাসরি প্রয়োজনীয় জায়গায় যেতে পারেন।'};
     setHelpResult(result);
     setHelpHistory(items=>[{question:raw,resultTitle:result.title},...items].slice(0,3));
   };
@@ -2110,6 +2105,7 @@ function GuideBot({role,lang,page,guideState,setGuideState,onNavigate,onDismiss}
   const quickHelpItems=role==='admin'?helpItems.slice(0,3):role==='public'?helpItems:([helpItems[0],helpItems.find(item=>item.page==='opportunities'),helpItems.find(item=>item.page===(role==='student'?'profile':'portfolio'))].filter(Boolean));
 
   return <div className={`rg-guide-root ${isOpen?'is-open':''}`}>
+    {isOpen&&pointer&&<div className="rg-tour-ring" style={pointer.box} aria-hidden="true"/>}
     {isOpen&&pointer&&<div className={`rg-guide-pointer rg-guide-pointer-${pointer.kind}`} style={{left:`${pointer.left}px`,top:`${pointer.top}px`}} aria-hidden="true"><span>{pointer.kind==='nav'?'👆':'👇'}</span><small>{pointer.kind==='nav'?(isBn?'এখানে click করুন':'Open this page'):(isBn?'এই অংশটি দেখুন':'Look here')}</small></div>}
     {isOpen&&<section className="rg-guide-panel" role="dialog" aria-modal="false" aria-label={isBn?'Research Gate Guide Bot':'Research Gate Guide Bot'}>
       <div className="rg-guide-panel-head"><span className="rg-guide-avatar"><Icon name="sparkles" size={20}/><i/></span><div><small>RESEARCH GATE · GUIDE BOT</small><strong>{isBn?'আপনার workspace সহকারী':'Your workspace assistant'}</strong><span className="rg-guide-status"><i/>{isBn?'সাহায্যের জন্য প্রস্তুত':'Ready to help'}</span></div><button className="rg-guide-close" onClick={()=>onDismiss(role)} aria-label={isBn?'গাইড বন্ধ করুন':'Close guide'}><Icon name="x" size={17}/></button></div>

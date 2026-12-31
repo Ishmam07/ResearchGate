@@ -6,21 +6,21 @@
   --rc-font-display: 'Sora', 'Noto Sans Bengali', sans-serif;
   --rg-font-body: var(--rc-font-body);
   --rg-font-heading: var(--rc-font-display);
-  --brand: #8b5cf6;
-  --brand-strong: #7044df;
-  --brand-soft: rgba(139, 92, 246, .16);
-  --brand-tint: rgba(139, 92, 246, .085);
+  --brand: #d4d4d8;
+  --brand-strong: #8c8c97;
+  --brand-soft: rgba(212, 212, 216, .16);
+  --brand-tint: rgba(212, 212, 216, .085);
   --blue: #43a4f4;
   --blue-soft: rgba(67, 164, 244, .15);
-  --lilac: #b28cff;
-  --lilac-soft: rgba(178, 140, 255, .16);
+  --lilac: #d4d4d8;
+  --lilac-soft: rgba(212, 212, 216, .16);
   --amber: #f3b34b;
   --amber-soft: rgba(243, 179, 75, .15);
   --rose: #ed719b;
   --rose-soft: rgba(237, 113, 155, .15);
   --mint: #38c99a;
   --mint-soft: rgba(56, 201, 154, .15);
-  --rc-accent-violet: #9b7bff;
+  --rc-accent-violet: #d4d4d8;
   --rc-accent-cyan: #37b8e8;
   --rc-accent-green: #35c79a;
   --rc-accent-amber: #f1b34e;
@@ -32,7 +32,7 @@
 
 :root[data-theme='dark'] {
   --bg: #111217;
-  --surface: #191a21;
+  --surface: #1c1c1e;
   --surface-2: #20222b;
   --surface-3: #2a2d38;
   --text: #f5f6fb;
@@ -40,10 +40,10 @@
   --muted-2: #858a9b;
   --line: rgba(224, 228, 244, .095);
   --line-strong: rgba(224, 228, 244, .17);
-  --brand: #a48aff;
-  --brand-strong: #8f70f2;
-  --brand-soft: rgba(164, 138, 255, .17);
-  --brand-tint: rgba(164, 138, 255, .09);
+  --brand: #d4d4d8;
+  --brand-strong: #d4d4d8;
+  --brand-soft: rgba(212, 212, 216, .17);
+  --brand-tint: rgba(212, 212, 216, .09);
   color-scheme: dark;
 }
 
@@ -52,15 +52,15 @@
   --surface: #ffffff;
   --surface-2: #f0f1f5;
   --surface-3: #e4e6ed;
-  --text: #20212b;
+  --text: #242427;
   --muted: #636779;
   --muted-2: #85899a;
   --line: rgba(34, 38, 58, .095);
   --line-strong: rgba(34, 38, 58, .16);
-  --brand: #7653df;
-  --brand-strong: #6040c8;
-  --brand-soft: rgba(118, 83, 223, .12);
-  --brand-tint: rgba(118, 83, 223, .055);
+  --brand: #d4d4d8;
+  --brand-strong: #7e7e8a;
+  --brand-soft: rgba(212, 212, 216, .12);
+  --brand-tint: rgba(212, 212, 216, .055);
   color-scheme: light;
 }
 
@@ -108,14 +108,14 @@ body { background: var(--bg); color: var(--text); }
 /* Give every workspace a gentle color atmosphere without overpowering content. */
 .app-root, .site-root, .rg-auth-screen {
   background-image:
-    radial-gradient(ellipse at 8% 0%, rgba(139, 92, 246, .075), transparent 30%),
+    radial-gradient(ellipse at 8% 0%, rgba(212, 212, 216, .075), transparent 30%),
     radial-gradient(ellipse at 94% 12%, rgba(55, 184, 232, .055), transparent 27%);
 }
 :root[data-theme='light'] .app-root,
 :root[data-theme='light'] .site-root,
 :root[data-theme='light'] .rg-auth-screen {
   background-image:
-    radial-gradient(ellipse at 8% 0%, rgba(139, 92, 246, .055), transparent 30%),
+    radial-gradient(ellipse at 8% 0%, rgba(212, 212, 216, .055), transparent 30%),
     radial-gradient(ellipse at 94% 12%, rgba(55, 184, 232, .045), transparent 27%);
 }
 
@@ -160,7 +160,7 @@ body { background: var(--bg); color: var(--text); }
   background: linear-gradient(90deg, var(--rc-card-accent), color-mix(in srgb, var(--rc-card-accent) 22%, transparent));
   opacity: .9;
 }
-.researcher-card.rc-researcher-card:nth-child(6n + 1) { --rc-card-accent: #a184ff; }
+.researcher-card.rc-researcher-card:nth-child(6n + 1) { --rc-card-accent: #d4d4d8; }
 .researcher-card.rc-researcher-card:nth-child(6n + 2) { --rc-card-accent: #38bce8; }
 .researcher-card.rc-researcher-card:nth-child(6n + 3) { --rc-card-accent: #38c99a; }
 .researcher-card.rc-researcher-card:nth-child(6n + 4) { --rc-card-accent: #efa94b; }
@@ -380,7 +380,7 @@ input:focus, select:focus, textarea:focus,
   border-radius: 0 0 99px 99px;
   background: linear-gradient(90deg, var(--rc-card-accent), transparent);
 }
-.rc-backend-researcher-card:nth-child(6n + 1) { --rc-card-accent: #a184ff; }
+.rc-backend-researcher-card:nth-child(6n + 1) { --rc-card-accent: #d4d4d8; }
 .rc-backend-researcher-card:nth-child(6n + 2) { --rc-card-accent: #38bce8; }
 .rc-backend-researcher-card:nth-child(6n + 3) { --rc-card-accent: #38c99a; }
 .rc-backend-researcher-card:nth-child(6n + 4) { --rc-card-accent: #efa94b; }

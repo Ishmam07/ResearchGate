@@ -253,9 +253,9 @@ export function BackendResearcherDashboard({ profile, affiliations = [], availab
         <div>
           <span className="rc-feature-eyebrow">YOUR RESEARCHCONNECT WORKSPACE</span>
           <h1>{bn ? `স্বাগতম, ${profile?.displayName || 'গবেষক'}` : `Welcome, ${profile?.displayName || 'researcher'}`}</h1>
-          <p>{bn ? 'আপনার profile, weekly availability এবং university affiliation-এর বর্তমান backend তথ্য এখানে দেখানো হচ্ছে।' : 'A live summary of your researcher profile, weekly availability and university affiliation from the backend.'}</p>
+          <p>{bn ? 'আপনার profile, weekly availability এবং university affiliation-এর বর্তমান backend তথ্য এখানে দেখানো হচ্ছে।' : 'Your profile, availability and affiliation.'}</p>
         </div>
-        <span className="rc-feature-live-indicator"><i />{bn ? 'Backend connected' : 'Backend connected'}</span>
+        
       </div>
 
       <div className="rc-backend-dashboard-summary">
@@ -337,8 +337,8 @@ export function BackendDiscoveryPage({ language = 'en', savedResearcherIds = new
   return (
     <div className="rc-backend-discovery">
       <div className="rc-feature-page-heading">
-        <div><span className="rc-feature-eyebrow">LIVE BACKEND DIRECTORY</span><h1>{bn ? 'গবেষক খুঁজুন' : 'Discover researchers'}</h1><p>{bn ? 'এখানে authenticated researcher directory API থেকে real profile result দেখানো হচ্ছে।' : 'Search real researcher profiles returned by the authenticated ResearchConnect discovery API.'}</p></div>
-        <span className="rc-feature-live-indicator"><i />{bn ? 'Backend connected' : 'Backend connected'}</span>
+        <div><span className="rc-feature-eyebrow">LIVE BACKEND DIRECTORY</span><h1>{bn ? 'গবেষক খুঁজুন' : 'Discover researchers'}</h1><p>{bn ? 'নাম, topic বা skill দিয়ে collaborator খুঁজুন।' : 'Find collaborators by name, topic or skill.'}</p></div>
+        
       </div>
 
       <form className="rc-discovery-filter" onSubmit={search}>
@@ -357,19 +357,17 @@ export function BackendDiscoveryPage({ language = 'en', savedResearcherIds = new
         <button className="rc-feature-button" type="submit" disabled={loading}><FeatureIcon name="search" size={15}/>{bn ? 'খুঁজুন' : 'Search researchers'}</button>
       </form>
 
-      <div className="rc-discovery-results-heading"><div><b>{Number(result?.totalElements || 0).toLocaleString(language === 'bn' ? 'bn-BD' : 'en-US')} {bn ? 'টি profile' : 'researcher profiles'}</b><span>{bn ? 'Backend search results' : 'Backend search results'}</span></div><span>{bn ? `Page ${page + 1} / ${Math.max(1, result?.totalPages || 1)}` : `Page ${page + 1} of ${Math.max(1, result?.totalPages || 1)}`}</span></div>
+      <div className="rc-discovery-results-heading"><div><b>{Number(result?.totalElements || 0).toLocaleString(language === 'bn' ? 'bn-BD' : 'en-US')} {bn ? 'টি profile' : 'researcher profiles'}</b></div><span>{bn ? `Page ${page + 1} / ${Math.max(1, result?.totalPages || 1)}` : `Page ${page + 1} of ${Math.max(1, result?.totalPages || 1)}`}</span></div>
 
       {error && <div className="rc-feature-alert rc-feature-alert-error" role="alert"><span>{error}</span><button data-ico="refresh" type="button" onClick={() => setSubmitted((current) => ({ ...current }))}>{bn ? 'আবার চেষ্টা' : 'Retry'}</button></div>}
       {loading ? <div className="rc-discovery-skeletons">{Array.from({ length: 6 }, (_, index) => <div className="rc-discovery-skeleton" key={index}><i /><span /><span /><span /></div>)}</div> : results.length ? (
         <div className="rc-backend-researcher-grid">
           {results.map((person) => (
             <article className="rc-backend-researcher-card" key={person.userId}>
-              <div className="rc-backend-researcher-card-head"><span className="rc-backend-avatar">{(person.displayName || person.username || 'R').split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('')}</span><span className="rc-backend-profile-tag">DIU researcher</span><button type="button" className={`rc-backend-save-button ${savedResearcherIds.has(person.userId) ? 'is-saved' : ''}`} disabled={savingItemKeys.has(`RESEARCHER:${person.userId}`)} aria-busy={savingItemKeys.has(`RESEARCHER:${person.userId}`)} aria-pressed={savedResearcherIds.has(person.userId)} aria-label={savedResearcherIds.has(person.userId) ? (bn ? 'সংরক্ষিত' : 'Saved researcher') : (bn ? 'গবেষক সংরক্ষণ করুন' : 'Save researcher')} onClick={() => onToggleSavedItem?.('RESEARCHER', person.userId)}><FeatureIcon name="bookmark" size={16}/></button></div>
-              <h2>{person.displayName || person.username}</h2>
-              <p className="rc-backend-username">@{person.username}</p>
-              <p className="rc-backend-bio">{person.biography || (bn ? 'এই গবেষক এখনো profile biography যোগ করেননি।' : 'This researcher has not added a profile biography yet.')}</p>
-              <div className="rc-backend-focus-list">{(person.focusAreas || []).slice(0, 6).map((focus, index) => <span key={`${focus.category}-${focus.name}-${index}`}><small>{categoryNames[focus.category] || focus.category}</small>{focus.name}</span>)}</div>
-              <div className="rc-backend-card-footer"><small>{bn ? 'Updated' : 'Updated'} · {dateTime(person.updatedAt, language)}</small><button data-arrow="up-right" type="button" onClick={() => setSelected(person)}>{bn ? 'Profile details' : 'View details'}</button></div>
+              <div className="rc-person"><span className="rc-backend-avatar">{(person.displayName || person.username || 'R').split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('')}</span><div><h2>{person.displayName || person.username}</h2><p>@{person.username}</p></div><button type="button" className={`rc-backend-save-button ${savedResearcherIds.has(person.userId) ? 'is-saved' : ''}`} disabled={savingItemKeys.has(`RESEARCHER:${person.userId}`)} aria-busy={savingItemKeys.has(`RESEARCHER:${person.userId}`)} aria-pressed={savedResearcherIds.has(person.userId)} aria-label={savedResearcherIds.has(person.userId) ? (bn ? 'সংরক্ষিত' : 'Saved researcher') : (bn ? 'গবেষক সংরক্ষণ করুন' : 'Save researcher')} onClick={() => onToggleSavedItem?.('RESEARCHER', person.userId)}><FeatureIcon name="bookmark" size={16}/></button></div>
+              {person.biography && <p className="rc-backend-bio">{person.biography}</p>}
+              <div className="rc-kws">{[...new Set((person.focusAreas || []).filter((focus) => focus.category !== 'GOAL').map((focus) => focus.name))].slice(0, 6).map((name) => <span className="rc-kw" key={name}>{name}</span>)}</div>
+              <div className="rc-backend-card-footer"><button data-arrow="up-right" type="button" onClick={() => setSelected(person)}>{bn ? 'Profile details' : 'View details'}</button></div>
             </article>
           ))}
         </div>
