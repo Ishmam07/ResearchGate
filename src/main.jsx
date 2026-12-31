@@ -1,6 +1,8 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
+import '@fontsource-variable/plus-jakarta-sans';
+import '@fontsource-variable/noto-sans-bengali';
 import './styles.css';
 import './black-admin-theme.css';
 import './researchconnect-theme.css';
@@ -21,9 +23,18 @@ import './manifesto-3d.css';
 import './admin-refined.css';
 import './ui-controls.css';
 import './theme-system.css';
+import './clean-cards.css';
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <App />
   </React.StrictMode>
 );
+
+// Ctrl/Cmd + B toggles the sidebar.
+window.addEventListener('keydown', (event) => {
+  if ((event.ctrlKey || event.metaKey) && !event.repeat && (event.code === 'KeyB' || event.key.toLowerCase() === 'b')) {
+    const toggle = document.querySelector('.sidebar-collapse-toggle');
+    if (toggle) { event.preventDefault(); toggle.click(); }
+  }
+}, true);

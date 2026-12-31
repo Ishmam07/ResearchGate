@@ -18,3 +18,8 @@ dist/
 # ResearchConnect private verification documents
 /private-documents/
 /private-data/
+
+node_modules/
+dist/
+.env*
+*.zip

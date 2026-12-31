@@ -13,7 +13,7 @@
 .rg-notifications-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
 .rg-notifications-tabs { display: inline-flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--surface-2); }
 .rg-notifications-tabs button { padding: 6px 14px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 700; transition: background .18s, color .18s; }
-.rg-notifications-tabs button.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 4px rgba(20, 16, 40, .09); }
+.rg-notifications-tabs button.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 4px rgba(27, 27, 29, .09); }
 .rg-notifications-tabs button span { margin-left: 4px; color: var(--brand); font-size: 10px; }
 .rg-notifications-toolbar-actions { display: flex; gap: 4px; }
 .rg-notification-text-action, .rg-notification-mark-all { padding: 7px 11px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font-size: 11px; font-weight: 700; }
@@ -116,7 +116,7 @@
   width: min(310px, calc(100vw - 28px)); padding: 13px;
   border: 1px solid var(--line); border-radius: 16px; overflow: hidden;
   background: var(--surface); color: var(--text);
-  box-shadow: 0 14px 36px rgba(20, 16, 40, .14);
+  box-shadow: 0 14px 36px rgba(27, 27, 29, .14);
   animation: notification-arrival-in .28s cubic-bezier(.2, .9, .3, 1.2) both;
 }
 .notification-arrival-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 11px; background: var(--brand-soft); color: var(--brand); }

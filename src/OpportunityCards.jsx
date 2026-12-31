@@ -15,11 +15,11 @@ const L = {
 };
 
 /* ── colour system ─────────────────────────────────────────────────── */
-export const CATS = { lang: '#7480f0', ml: '#a98af0', web: '#4ea8de', hw: '#e2a94a', data: '#35b58c', method: '#e0657b', other: '#8a93a6' };
-const PUBLISHER_COLORS = ['#7480f0', '#35b58c', '#e2a94a', '#e0657b', '#4ea8de', '#a98af0'];
+export const CATS = { lang: '#d4d4d8', ml: '#d4d4d8', web: '#4ea8de', hw: '#e2a94a', data: '#35b58c', method: '#e0657b', other: '#8a93a6' };
+const PUBLISHER_COLORS = ['#d4d4d8', '#35b58c', '#e2a94a', '#e0657b', '#4ea8de', '#d4d4d8'];
 const hashOf = (text = '') => [...String(text)].reduce((h, c) => ((h * 31) + c.charCodeAt(0)) >>> 0, 7);
 export const publisherColor = (name) => PUBLISHER_COLORS[hashOf(name) % PUBLISHER_COLORS.length];
-const fitColor = (s) => (s >= 80 ? '#35b58c' : s >= 60 ? '#7480f0' : s >= 40 ? '#e2a94a' : '#8a93a6');
+const fitColor = (s) => (s >= 80 ? '#35b58c' : s >= 60 ? '#d4d4d8' : s >= 40 ? '#e2a94a' : '#8a93a6');
 const initials = (name = '') => name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('') || 'RG';
 
 /* label, category, aliases… */

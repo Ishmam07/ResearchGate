@@ -1,8 +1,10 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import fontScale from './src/font-scale.js';
 
 export default defineConfig({
   plugins: [react()],
+  css: { postcss: { plugins: [fontScale()] } },
   server: {
     port: 5173,
     strictPort: true,

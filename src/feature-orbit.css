@@ -18,7 +18,7 @@
 @supports (height: 100dvh) { .fo { height: calc(100dvh + (var(--fo-n) - 1) * 88dvh); } }
 
 .fo-stage {
-  --accent: #9b7bff;
+  --accent: #d4d4d8;
   position: sticky;
   top: 0;
   height: 100vh;
