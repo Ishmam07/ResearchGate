@@ -11,6 +11,7 @@ import './phase8-work-items.css';
 import './research-projects.css';
 import './research-workspace-redesign.css';
 import './ui-controls.css';
+import WorkspaceDeck from './WorkspaceDeck.jsx';
 
 const PROJECT_STATUSES = ['DRAFT', 'ACTIVE', 'ON_HOLD', 'COMPLETED', 'CANCELLED', 'ARCHIVED'];
 const PROJECT_STAGES = ['IDEA', 'PLANNING', 'LITERATURE_REVIEW', 'DATA_COLLECTION', 'EXPERIMENTATION', 'ANALYSIS', 'WRITING', 'OTHER'];
@@ -258,25 +259,7 @@ function ProjectDetailsDialog({ project, loading, error, onClose, onRefresh, onE
   const milestoneProgress = milestones.length ? Math.round((completedMilestones / milestones.length) * 100) : 0;
   const currentAffiliation = project ? [project.ownerAffiliationType, project.departmentName, project.programName, project.institutionName].filter(Boolean).join(' · ') : '';
 
-  const jumpToWorkspaceSection = (key) => {
-    const scroller = document.querySelector('.rgp-workspace-scroll');
-    const target = document.getElementById(`rgp-workspace-${key}`);
-    if (!scroller || !target) return;
-    const top = target.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 14;
-    scroller.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
-  };
-
-  const workspaceSections = [
-    { key: 'overview', en: 'Overview', bn: 'সারসংক্ষেপ', icon: 'folder' },
-    { key: 'recruitment', en: 'Recruitment', bn: 'নিয়োগ', icon: 'megaphone' },
-    { key: 'team', en: 'Team', bn: 'টিম', icon: 'users' },
-    { key: 'responsibilities', en: 'Responsibilities', bn: 'দায়িত্ব', icon: 'list' },
-    { key: 'tasks', en: 'Tasks', bn: 'টাস্ক', icon: 'check' },
-    { key: 'contributions', en: 'Contributions', bn: 'অবদান', icon: 'spark' },
-    { key: 'agreement', en: 'Agreement', bn: 'চুক্তি', icon: 'shield' },
-    { key: 'milestones', en: 'Milestones', bn: 'মাইলস্টোন', icon: 'calendar' },
-    { key: 'lifecycle', en: 'Lifecycle', bn: 'লাইফসাইকেল', icon: 'refresh' },
-  ];
+  const [tab, setTab] = useState('overview');
 
   return (
     <div className="rgp-overlay rgp-workspace-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
@@ -300,47 +283,9 @@ function ProjectDetailsDialog({ project, loading, error, onClose, onRefresh, onE
         {loading && <div className="rgp-detail-loading rgp-workspace-loading"><span className="rgp-spinner"/>{textFor('loading', language)}</div>}
         {error && <div className="rgp-alert rgp-alert-error rgp-detail-error rgp-workspace-error">{error}<button data-ico="refresh" type="button" onClick={onRefresh}>{textFor('retry', language)}</button></div>}
 
-        {!loading && project && <div className="rgp-details-body rgp-workspace-scroll">
-          <section className="rgp-workspace-welcome">
-            <div className="rgp-workspace-welcome-copy">
-              <span className="rgp-eyebrow">{bn ? 'RESEARCH WORKSPACE' : 'RESEARCH WORKSPACE'}</span>
-              <h2>{bn ? 'গবেষণা এগিয়ে নেওয়ার জায়গা' : 'Your research, in motion.'}</h2>
-              <p>{project.researchGoal || textFor('noGoal', language)}</p>
-            </div>
-            <div className="rgp-workspace-welcome-side">
-              <span className="rgp-workspace-avatar"><ProjectGlyph name="layers" size={20}/></span>
-              <div><small>{bn ? 'প্রজেক্ট মালিকের affiliation' : 'Owner affiliation'}</small><b>{currentAffiliation || 'DIU'}</b></div>
-              <div><small>{textFor('dates', language)}</small><b>{formatDate(project.targetStartDate, language)} – {formatDate(project.targetEndDate, language)}</b></div>
-            </div>
-          </section>
+        {!loading && project && <div className="rgp-details-body rgp-workspace-scroll" data-tab={tab}>
+          <WorkspaceDeck projectId={project.id} milestones={milestones} tab={tab} onTab={setTab} language={language}/>
 
-          <div className="rgp-workspace-metrics" aria-label={bn ? 'প্রজেক্টের সারসংক্ষেপ' : 'Project summary'}>
-            <article className="rgp-workspace-metric rgp-metric-milestones">
-              <div className="rgp-workspace-metric-head"><span className="rgp-workspace-metric-icon"><ProjectGlyph name="check" size={17}/></span><small>{textFor('milestones', language)}</small></div>
-              <div className="rgp-workspace-metric-value"><strong>{completedMilestones}<span>/{milestones.length}</span></strong><em>{milestoneProgress}%</em></div>
-              <div className="rgp-workspace-progress"><span style={{ width: `${milestoneProgress}%` }}/></div>
-              <p>{bn ? 'মাইলস্টোন সম্পন্ন' : 'milestones completed'}</p>
-            </article>
-            <article className="rgp-workspace-metric rgp-metric-recruitment">
-              <div className="rgp-workspace-metric-head"><span className="rgp-workspace-metric-icon"><ProjectGlyph name="users" size={17}/></span><small>{textFor('recruitment', language)}</small></div>
-              <div className="rgp-workspace-metric-value"><strong>{activeRecruitment.length}<span>/{recruitmentOpportunities.length}</span></strong></div>
-              <p>{bn ? 'চলমান / মোট campaign' : 'active / total campaigns'}</p>
-            </article>
-            <article className="rgp-workspace-metric rgp-metric-stage">
-              <div className="rgp-workspace-metric-head"><span className="rgp-workspace-metric-icon"><ProjectGlyph name="spark" size={17}/></span><small>{textFor('stage', language)}</small></div>
-              <div className="rgp-workspace-stage-value">{stageText(project.projectStage, language)}</div>
-              <p>{bn ? 'গবেষণার বর্তমান ধাপ' : 'current research phase'}</p>
-            </article>
-            <article className="rgp-workspace-metric rgp-metric-version">
-              <div className="rgp-workspace-metric-head"><span className="rgp-workspace-metric-icon"><ProjectGlyph name="refresh" size={17}/></span><small>{bn ? 'সর্বশেষ activity' : 'Latest activity'}</small></div>
-              <div className="rgp-workspace-metric-value"><strong>v{project.version}</strong></div>
-              <p>{formatDateTime(project.updatedAt, language)}</p>
-            </article>
-          </div>
-
-          <nav className="rgp-workspace-nav" aria-label={bn ? 'Workspace section' : 'Workspace sections'}>
-            {workspaceSections.map((section) => <button type="button" key={section.key} onClick={() => jumpToWorkspaceSection(section.key)}><ProjectGlyph name={section.icon} size={14}/><span>{bn ? section.bn : section.en}</span></button>)}
-          </nav>
 
           <div className="rgp-workspace-grid">
             <main className="rgp-workspace-main">
