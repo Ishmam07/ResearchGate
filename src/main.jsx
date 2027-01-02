@@ -1,6 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
+import ErrorBoundary from './ErrorBoundary.jsx';
 import '@fontsource-variable/plus-jakarta-sans';
 import '@fontsource-variable/noto-sans-bengali';
 import './styles.css';
@@ -27,7 +28,7 @@ import './clean-cards.css';
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <App />
+    <ErrorBoundary><App /></ErrorBoundary>
   </React.StrictMode>
 );
 

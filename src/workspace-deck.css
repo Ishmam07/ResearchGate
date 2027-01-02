@@ -29,13 +29,22 @@
 .wd-more{display:grid;grid-template-rows:0fr;visibility:hidden;transition:.3s}
 .wd-more.on{grid-template-rows:1fr;visibility:visible}
 .wd-more p{overflow:hidden;margin:0;padding:0 6px;font-size:12px;opacity:.75}
-[data-tab] .rgp-workspace-module{animation:wd-in .35s ease both}
-[data-tab=overview] :is(#rgp-workspace-responsibilities,#rgp-workspace-tasks,#rgp-workspace-contributions,#rgp-workspace-agreement,#rgp-workspace-recruitment),
-[data-tab=tasks] :is(.rgp-workspace-rail,.rgp-workspace-main>:not(#rgp-workspace-tasks,#rgp-workspace-responsibilities)),
-[data-tab=docs] :is(.rgp-workspace-rail,.rgp-workspace-main>:not(#rgp-workspace-contributions,#rgp-workspace-agreement)),
-[data-tab=milestones] :is(.rgp-workspace-rail,.rgp-workspace-main>:not(#rgp-workspace-milestones)),
-[data-tab=team] :is(.rgp-workspace-main,#rgp-workspace-lifecycle){display:none}
-:is([data-tab=tasks],[data-tab=docs],[data-tab=milestones],[data-tab=team]) .rgp-workspace-grid{grid-template-columns:minmax(0,1fr)}
+[data-workspace-v2=false][data-tab] .rgp-workspace-module{animation:wd-in .35s ease both}
+[data-workspace-v2=false][data-tab=overview] :is(#rgp-workspace-responsibilities,#rgp-workspace-tasks,#rgp-workspace-contributions,#rgp-workspace-agreement,#rgp-workspace-recruitment),
+[data-workspace-v2=false][data-tab=tasks] :is(.rgp-workspace-rail,.rgp-workspace-main>:not(#rgp-workspace-tasks,#rgp-workspace-responsibilities)),
+[data-workspace-v2=false][data-tab=docs] :is(.rgp-workspace-rail,.rgp-workspace-main>:not(#rgp-workspace-contributions,#rgp-workspace-agreement)),
+[data-workspace-v2=false][data-tab=milestones] :is(.rgp-workspace-rail,.rgp-workspace-main>:not(#rgp-workspace-milestones)),
+[data-workspace-v2=false][data-tab=team] :is(.rgp-workspace-main,#rgp-workspace-lifecycle){display:none}
+:is([data-workspace-v2=false][data-tab=tasks],[data-workspace-v2=false][data-tab=docs],[data-workspace-v2=false][data-tab=milestones],[data-workspace-v2=false][data-tab=team]) .rgp-workspace-grid{grid-template-columns:minmax(0,1fr)}
 @keyframes wd-in{from{opacity:0;transform:translateY(8px)}}
 @media(max-width:700px){.wd-stats{grid-template-columns:1fr 1fr}.wd-card li>button{grid-template-columns:1fr auto}.wd-tabs button{font-size:11px}}
-@media(prefers-reduced-motion:reduce){.wd-over,.wd-card li,.wd-tabs>i,[data-tab] .rgp-workspace-module{animation:none;transition:none}}
+@media(prefers-reduced-motion:reduce){.wd-over,.wd-card li,.wd-tabs>i,[data-workspace-v2=false][data-tab] .rgp-workspace-module{animation:none;transition:none}}
+.pcc-assignee .rg-project-avatar{display:grid;place-items:center;flex:none;width:28px;height:28px;padding:0;border-radius:50%;overflow:hidden}
+.wd-tabs{max-width:900px;overflow-x:auto}
+.rgp-workspace-scroll{overflow-x:hidden}
+.rgp-workspace-scroll *{min-width:0}
+@media(max-width:760px){.rgp-workspace-scroll .pcc-grid,.rgp-workspace-scroll .rgp-workspace-grid,.rgp-workspace-scroll>div{grid-template-columns:minmax(0,1fr)}.rgp-workspace-scroll .pcc-tabs{grid-template-columns:repeat(7,110px)}.rgp-workspace-scroll .pcc-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.rgp-workspace-scroll [class^=pcc-]{flex-wrap:wrap;max-width:100%}.rgp-workspace-scroll .pcc-tabs{flex-wrap:nowrap}}
+/* sticky tabs sit flush under the header, so content never shows above them */
+.rgp-workspace-dialog .rgp-workspace-scroll{padding-top:0!important}
+.rgp-workspace-dialog .rgp-workspace-scroll>:first-child{margin-top:14px}
+.rgp-workspace-dialog .rgp-workspace-scroll .pcc-nav-sticky{top:0;padding-top:10px;background:var(--surface)}
