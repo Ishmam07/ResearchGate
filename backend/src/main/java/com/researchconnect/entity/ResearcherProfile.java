@@ -48,6 +48,9 @@ public class ResearcherProfile {
     @Column(name = "biography", columnDefinition = "text")
     private String biography;
 
+    @Column(name = "avatar_url", length = 1000)
+    private String avatarUrl;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "profile_visibility", nullable = false, length = 20)
     private ProfileVisibility profileVisibility =

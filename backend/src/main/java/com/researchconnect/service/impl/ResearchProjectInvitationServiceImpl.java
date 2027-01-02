@@ -345,7 +345,7 @@ public class ResearchProjectInvitationServiceImpl implements ResearchProjectInvi
         return new ResearchProjectTeamResponse(
                 project.getId(), project.getTitle(), project.getOwner().getId(),
                 project.getOwner().getUsername(), displayName(profiles, project.getOwner().getId()),
-                responses
+                avatarUrl(profiles, project.getOwner().getId()), responses
         );
     }
 
@@ -624,7 +624,8 @@ public class ResearchProjectInvitationServiceImpl implements ResearchProjectInvi
                 member.getMember().getUsername(), displayName(profiles, member.getMember().getId()),
                 affiliation.getAffiliationType(), affiliation.getDepartmentName(), affiliation.getProgramName(),
                 member.getStatus(), member.getJoinedAt(), member.getRemovedAt(), member.getVersion(),
-                member.getOpportunityRole() == null ? null : member.getOpportunityRole().getRoleName());
+                member.getOpportunityRole() == null ? null : member.getOpportunityRole().getRoleName(),
+                member.getTaskReviewRole(), avatarUrl(profiles, member.getMember().getId()));
     }
 
     private Map<UUID, ResearcherProfile> profileMap(List<UUID> userIds) {
@@ -634,6 +635,11 @@ public class ResearchProjectInvitationServiceImpl implements ResearchProjectInvi
             profiles.put(profile.getUserId(), profile);
         }
         return profiles;
+    }
+
+    private String avatarUrl(Map<UUID, ResearcherProfile> profiles, UUID userId) {
+        ResearcherProfile profile = profiles.get(userId);
+        return profile == null ? null : profile.getAvatarUrl();
     }
 
     private String displayName(Map<UUID, ResearcherProfile> profiles, UUID userId) {

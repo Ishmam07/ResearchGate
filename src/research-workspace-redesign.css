@@ -167,3 +167,16 @@
   .rgp-workspace-progress span, .rgp-workspace-nav button { transition: none; }
   .rgp-workspace-scroll { scroll-behavior: auto; }
 }
+
+
+/* Workspace scroll ownership: keep the project masthead fixed and the body as the only scroll container. */
+.rgp-workspace-overlay { width: 100vw; height: 100dvh; min-height: 0; }
+.rgp-details-dialog.rgp-workspace-dialog { min-height: 0; height: 100dvh; max-height: 100dvh; overflow: hidden; }
+.rgp-details-dialog.rgp-workspace-dialog > .rgp-details-head { flex: 0 0 auto; }
+.rgp-details-dialog.rgp-workspace-dialog > .rgp-details-body.rgp-workspace-scroll {
+  display: block;
+  flex: 1 1 0%; min-height: 0; height: auto; max-height: none; width: 100%;
+  overflow-y: auto !important; overflow-x: hidden !important;
+  overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch;
+  scrollbar-gutter: stable; padding-bottom: max(38px, env(safe-area-inset-bottom));
+}

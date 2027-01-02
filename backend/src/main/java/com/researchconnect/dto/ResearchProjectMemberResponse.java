@@ -2,6 +2,7 @@ package com.researchconnect.dto;
 
 import com.researchconnect.enums.AffiliationType;
 import com.researchconnect.enums.ResearchProjectMembershipStatus;
+import com.researchconnect.enums.TaskReviewRole;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -18,5 +19,7 @@ public record ResearchProjectMemberResponse(
         Instant joinedAt,
         Instant removedAt,
         long version,
-        String recruitmentRoleName
+        String recruitmentRoleName,
+        TaskReviewRole taskReviewRole,
+        String avatarUrl
 ) {}

@@ -58,3 +58,5 @@
 .rgp-phase8-readonly-note{margin:10px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2);color:var(--muted);font-size:10px;line-height:1.6}
 @media(max-width:720px){.rgp-shared-projects-head{align-items:flex-start}}
 .rgp-phase8-waiting-pill{border-color:var(--accent,#d4d4d8);color:var(--accent,#d4d4d8);background:color-mix(in srgb,var(--accent,#d4d4d8) 10%,transparent)}
+
+.rgp-phase8-avatar-photo{width:35px;height:35px;border-radius:11px}

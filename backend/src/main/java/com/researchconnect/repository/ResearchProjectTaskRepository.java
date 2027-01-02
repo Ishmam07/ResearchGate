@@ -1,4 +1,5 @@
 package com.researchconnect.repository;
+import jakarta.persistence.LockModeType;
 import com.researchconnect.entity.ResearchProjectTask;
 import com.researchconnect.enums.ProjectTaskPriority;
 import com.researchconnect.enums.ProjectTaskStatus;
@@ -14,4 +15,8 @@ public interface ResearchProjectTaskRepository extends JpaRepository<ResearchPro
  List<ResearchProjectTask> findAllByResponsibility_IdAndStatusIn(UUID responsibilityId,Collection<ProjectTaskStatus> statuses);
  boolean existsByResponsibility_IdAndStatusIn(UUID responsibilityId,Collection<ProjectTaskStatus> statuses);
  @EntityGraph(attributePaths={"project","responsibility","milestone","assignee","createdBy"}) Optional<ResearchProjectTask> findByIdAndProject_Id(UUID id,UUID projectId);
+
+ @Lock(LockModeType.PESSIMISTIC_WRITE)
+ @Query("SELECT t FROM ResearchProjectTask t WHERE t.id=:id AND t.project.id=:projectId")
+ Optional<ResearchProjectTask> findByIdAndProject_IdForUpdate(@Param("id") UUID id, @Param("projectId") UUID projectId);
 }

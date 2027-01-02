@@ -30,7 +30,9 @@ public record ResearcherProfileResponse(
 
         List<String> researchTools,
 
-        Instant updatedAt
+        Instant updatedAt,
+
+        String avatarUrl
 
 ) {
 }

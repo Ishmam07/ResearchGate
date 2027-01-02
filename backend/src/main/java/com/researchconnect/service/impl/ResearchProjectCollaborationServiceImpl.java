@@ -8,6 +8,7 @@ import com.researchconnect.service.CollaborationEmailNotificationService;
 import com.researchconnect.service.ResearchProjectCollaborationService;
 import org.springframework.data.domain.*;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +30,9 @@ public class ResearchProjectCollaborationServiceImpl implements ResearchProjectC
     private final ResearchProjectResponsibilityEventRepository responsibilityEventRepository;
     private final ResearchProjectTaskRepository taskRepository;
     private final ResearchProjectTaskEventRepository taskEventRepository;
+    private final ResearchProjectTaskSubmissionRepository taskSubmissionRepository;
+    private final ResearcherProfileRepository researcherProfileRepository;
+    private final JdbcTemplate jdbcTemplate;
     private final ResearchProjectContributionRepository contributionRepository;
     private final ResearchProjectContributionEventRepository contributionEventRepository;
     private final ResearchProjectWorkingAgreementRepository agreementRepository;
@@ -50,6 +54,7 @@ public class ResearchProjectCollaborationServiceImpl implements ResearchProjectC
             ResearchProjectResponsibilityRepository responsibilityRepository,
             ResearchProjectResponsibilityEventRepository responsibilityEventRepository,
             ResearchProjectTaskRepository taskRepository, ResearchProjectTaskEventRepository taskEventRepository,
+            ResearchProjectTaskSubmissionRepository taskSubmissionRepository, ResearcherProfileRepository researcherProfileRepository, JdbcTemplate jdbcTemplate,
             ResearchProjectContributionRepository contributionRepository,
             ResearchProjectContributionEventRepository contributionEventRepository,
             ResearchProjectWorkingAgreementRepository agreementRepository,
@@ -60,7 +65,8 @@ public class ResearchProjectCollaborationServiceImpl implements ResearchProjectC
         this.projectRepository=projectRepository; this.memberRepository=memberRepository;
         this.milestoneRepository=milestoneRepository; this.responsibilityRepository=responsibilityRepository;
         this.responsibilityEventRepository=responsibilityEventRepository; this.taskRepository=taskRepository;
-        this.taskEventRepository=taskEventRepository; this.contributionRepository=contributionRepository;
+        this.taskEventRepository=taskEventRepository; this.taskSubmissionRepository=taskSubmissionRepository;
+        this.researcherProfileRepository=researcherProfileRepository; this.jdbcTemplate=jdbcTemplate; this.contributionRepository=contributionRepository;
         this.contributionEventRepository=contributionEventRepository; this.agreementRepository=agreementRepository;
         this.acknowledgementRepository=acknowledgementRepository; this.acknowledgementEventRepository=acknowledgementEventRepository;
         this.userRepository=userRepository; this.userRoleRepository=userRoleRepository;
@@ -124,14 +130,14 @@ public class ResearchProjectCollaborationServiceImpl implements ResearchProjectC
         checkVersion(x.getVersion(),r.expectedVersion());if(r.status()!=ProjectResponsibilityStatus.IN_PROGRESS&&r.status()!=ProjectResponsibilityStatus.COMPLETED)throw bad("Use the decision endpoint for ACCEPTED or DECLINED; status updates support IN_PROGRESS or COMPLETED.");
         ProjectResponsibilityStatus from=x.getStatus();if(from!=ProjectResponsibilityStatus.ACCEPTED&&from!=ProjectResponsibilityStatus.IN_PROGRESS)throw conflict("The responsibility must be accepted before progress can be updated.");
         if(r.status()==ProjectResponsibilityStatus.COMPLETED&&taskRepository.existsByResponsibility_IdAndStatusIn(
-                x.getId(),List.of(ProjectTaskStatus.TODO,ProjectTaskStatus.IN_PROGRESS,ProjectTaskStatus.BLOCKED)))
+                x.getId(),List.of(ProjectTaskStatus.TODO,ProjectTaskStatus.IN_PROGRESS,ProjectTaskStatus.BLOCKED,ProjectTaskStatus.IN_REVIEW,ProjectTaskStatus.CHANGES_REQUESTED)))
             throw conflict("Complete or cancel all open Tasks before completing this Responsibility.");
         x.setStatus(r.status());if(r.status()==ProjectResponsibilityStatus.COMPLETED)x.setCompletedAt(clock.instant());
         logResponsibility(x,actor,ProjectResponsibilityEventType.STATUS_CHANGED,from,x.getStatus(),x.getAssignee(),x.getAssignee(),safeDetail(r.comment(),1000));
         emailService.queueProjectUpdate(CollaborationEmailEventType.PROJECT_RESPONSIBILITY_STATUS_CHANGED,p.getOwner().getId().equals(actorId)?x.getAssignee():p.getOwner(),actor,p,"RESPONSIBILITY",x.getId(),x.getTitle(),r.status().name(),null);responsibilityRepository.saveAndFlush(x);return responsibility(x);
     }
     @Override @Transactional
-    public ProjectResponsibilityResponse cancelResponsibility(UUID actorId,UUID projectId,UUID id){ResearchProject p=ownedWritableProject(actorId,projectId);ResearchProjectResponsibility x=responsibility(id,projectId);if(x.getStatus()==ProjectResponsibilityStatus.COMPLETED||x.getStatus()==ProjectResponsibilityStatus.CANCELLED)throw conflict("Responsibility is already terminal.");ProjectResponsibilityStatus from=x.getStatus();x.setStatus(ProjectResponsibilityStatus.CANCELLED);x.setCancelledAt(clock.instant());logResponsibility(x,p.getOwner(),ProjectResponsibilityEventType.CANCELLED,from,x.getStatus(),x.getAssignee(),x.getAssignee(),null);emailService.queueProjectUpdate(CollaborationEmailEventType.PROJECT_RESPONSIBILITY_CANCELLED,x.getAssignee(),p.getOwner(),p,"RESPONSIBILITY",x.getId(),x.getTitle(),"CANCELLED",null);for(ResearchProjectTask child:taskRepository.findAllByResponsibility_IdAndStatusIn(x.getId(),List.of(ProjectTaskStatus.TODO,ProjectTaskStatus.IN_PROGRESS,ProjectTaskStatus.BLOCKED))){ProjectTaskStatus taskFrom=child.getStatus();child.setStatus(ProjectTaskStatus.CANCELLED);child.setCancelledAt(clock.instant());logTask(child,p.getOwner(),ProjectTaskEventType.CANCELLED,taskFrom,child.getStatus(),child.getAssignee(),child.getAssignee(),"Automatically cancelled because the parent Responsibility was cancelled.");emailService.queueProjectUpdate(CollaborationEmailEventType.PROJECT_TASK_CANCELLED,child.getAssignee(),p.getOwner(),p,"TASK",child.getId(),child.getTitle(),"CANCELLED",null);taskRepository.saveAndFlush(child);}responsibilityRepository.saveAndFlush(x);return responsibility(x);}
+    public ProjectResponsibilityResponse cancelResponsibility(UUID actorId,UUID projectId,UUID id){ResearchProject p=ownedWritableProject(actorId,projectId);ResearchProjectResponsibility x=responsibility(id,projectId);if(x.getStatus()==ProjectResponsibilityStatus.COMPLETED||x.getStatus()==ProjectResponsibilityStatus.CANCELLED)throw conflict("Responsibility is already terminal.");ProjectResponsibilityStatus from=x.getStatus();x.setStatus(ProjectResponsibilityStatus.CANCELLED);x.setCancelledAt(clock.instant());logResponsibility(x,p.getOwner(),ProjectResponsibilityEventType.CANCELLED,from,x.getStatus(),x.getAssignee(),x.getAssignee(),null);emailService.queueProjectUpdate(CollaborationEmailEventType.PROJECT_RESPONSIBILITY_CANCELLED,x.getAssignee(),p.getOwner(),p,"RESPONSIBILITY",x.getId(),x.getTitle(),"CANCELLED",null);for(ResearchProjectTask child:taskRepository.findAllByResponsibility_IdAndStatusIn(x.getId(),List.of(ProjectTaskStatus.TODO,ProjectTaskStatus.IN_PROGRESS,ProjectTaskStatus.BLOCKED,ProjectTaskStatus.IN_REVIEW,ProjectTaskStatus.CHANGES_REQUESTED))){ProjectTaskStatus taskFrom=child.getStatus();cancelPendingTaskSubmission(child,p.getOwner(),"The parent Responsibility was cancelled before this submission was reviewed.");child.setStatus(ProjectTaskStatus.CANCELLED);child.setCancelledAt(clock.instant());logTask(child,p.getOwner(),ProjectTaskEventType.CANCELLED,taskFrom,child.getStatus(),child.getAssignee(),child.getAssignee(),"Automatically cancelled because the parent Responsibility was cancelled.");emailService.queueProjectUpdate(CollaborationEmailEventType.PROJECT_TASK_CANCELLED,child.getAssignee(),p.getOwner(),p,"TASK",child.getId(),child.getTitle(),"CANCELLED",null);taskRepository.saveAndFlush(child);}responsibilityRepository.saveAndFlush(x);return responsibility(x);}
     @Override @Transactional(readOnly=true)
     public List<ProjectResponsibilityEventResponse> responsibilityHistory(UUID actorId,UUID projectId,UUID id){readableProject(actorId,projectId);responsibility(id,projectId);return responsibilityEventRepository.findAllByResponsibility_IdOrderByCreatedAtDescIdDesc(id,PageRequest.of(0,HISTORY_SIZE)).getContent().stream().map(e->new ProjectResponsibilityEventResponse(e.getId(),e.getEventType(),e.getActor().getId(),e.getActor().getUsername(),e.getFromStatus(),e.getToStatus(),id(e.getPreviousAssignee()),id(e.getNewAssignee()),e.getDetail(),e.getCreatedAt())).toList();}
 
@@ -141,28 +147,152 @@ public class ResearchProjectCollaborationServiceImpl implements ResearchProjectC
         ResearchProject p=ownedWritableProject(actorId,projectId);User assignee=eligibleAssignee(p,r.assigneeUserId());validateDates(r.startDate(),r.dueDate());
         ResearchProjectResponsibility responsibility=null;if(r.responsibilityId()!=null){responsibility=responsibility(r.responsibilityId(),projectId);if(responsibility.getStatus()!=ProjectResponsibilityStatus.ACCEPTED&&responsibility.getStatus()!=ProjectResponsibilityStatus.IN_PROGRESS)throw conflict("A Task can only be added after its parent Responsibility has been accepted and before it is completed or cancelled.");}
         ResearchProjectMilestone milestone=null;if(r.milestoneId()!=null){milestone=milestoneRepository.findById(r.milestoneId()).orElseThrow(()->notFound("Project milestone not found."));if(!milestone.getProject().getId().equals(projectId))throw bad("Milestone must belong to the same Project.");if(milestone.getStatus()==ProjectMilestoneStatus.COMPLETED||milestone.getStatus()==ProjectMilestoneStatus.CANCELLED)throw conflict("Tasks cannot be added to a completed or cancelled milestone.");}
-        ResearchProjectTask t=new ResearchProjectTask();t.setProject(p);t.setResponsibility(responsibility);t.setMilestone(milestone);t.setAssignee(assignee);t.setCreatedBy(p.getOwner());t.setTitle(text(r.title(),3,180,"Task title"));t.setDescription(optional(r.description(),4000,"Task description"));t.setPriority(r.priority());t.setStatus(ProjectTaskStatus.TODO);t.setStartDate(r.startDate());t.setDueDate(r.dueDate());t=taskRepository.saveAndFlush(t);
+        ResearchProjectTask t=new ResearchProjectTask();t.setProject(p);t.setResponsibility(responsibility);t.setMilestone(milestone);t.setAssignee(assignee);t.setCreatedBy(p.getOwner());t.setTitle(text(r.title(),3,180,"Task title"));t.setDescription(optional(r.description(),4000,"Task description"));t.setRequirements(optional(r.requirements(),10000,"Task requirements"));t.setDeliverables(optional(r.deliverables(),5000,"Task deliverables"));t.setProgressPercentage(0);t.setPriority(r.priority());t.setStatus(ProjectTaskStatus.TODO);t.setStartDate(r.startDate());t.setDueDate(r.dueDate());t=taskRepository.saveAndFlush(t);
         logTask(t,p.getOwner(),ProjectTaskEventType.CREATED,null,t.getStatus(),null,assignee,null);emailService.queueProjectUpdate(CollaborationEmailEventType.PROJECT_TASK_ASSIGNED,assignee,p.getOwner(),p,"TASK",t.getId(),t.getTitle(),"TODO",null);return task(t);
     }
     @Override @Transactional(readOnly=true)
     public ProjectTaskPageResponse listTasks(UUID actorId,UUID projectId,ProjectTaskStatus status,ProjectTaskPriority priority,UUID assigneeId,UUID responsibilityId,UUID milestoneId,int page,int size){readableProject(actorId,projectId);Page<ResearchProjectTask> result=taskRepository.findProjectTasks(projectId,status,priority,assigneeId,responsibilityId,milestoneId,pageable(page,size));return new ProjectTaskPageResponse(result.getContent().stream().map(this::task).toList(),result.getNumber(),result.getSize(),result.getTotalElements(),result.getTotalPages(),result.isFirst(),result.isLast());}
     @Override @Transactional(readOnly=true) public ProjectTaskResponse getTask(UUID actorId,UUID projectId,UUID id){readableProject(actorId,projectId);return task(task(id,projectId));}
-    @Override @Transactional public ProjectTaskResponse updateTask(UUID actorId,UUID projectId,UUID id,ProjectTaskUpdateRequest r){ResearchProject p=ownedWritableProject(actorId,projectId);ResearchProjectTask t=task(id,projectId);checkVersion(t.getVersion(),r.expectedVersion());if(terminal(t.getStatus()))throw conflict("A completed or cancelled task cannot be edited.");validateDates(r.startDate(),r.dueDate());t.setTitle(text(r.title(),3,180,"Task title"));t.setDescription(optional(r.description(),4000,"Task description"));t.setPriority(r.priority());t.setStartDate(r.startDate());t.setDueDate(r.dueDate());logTask(t,p.getOwner(),ProjectTaskEventType.UPDATED,t.getStatus(),t.getStatus(),t.getAssignee(),t.getAssignee(),null);emailService.queueProjectUpdate(CollaborationEmailEventType.PROJECT_TASK_UPDATED,t.getAssignee(),p.getOwner(),p,"TASK",t.getId(),t.getTitle(),"UPDATED",null);taskRepository.saveAndFlush(t);return task(t);}
-    @Override @Transactional public ProjectTaskResponse reassignTask(UUID actorId,UUID projectId,UUID id,ProjectTaskAssigneeRequest r){ResearchProject p=ownedWritableProject(actorId,projectId);ResearchProjectTask t=task(id,projectId);checkVersion(t.getVersion(),r.expectedVersion());if(terminal(t.getStatus()))throw conflict("A completed or cancelled task cannot be reassigned.");User old=t.getAssignee(),next=eligibleAssignee(p,r.assigneeUserId());if(old.getId().equals(next.getId()))throw bad("The selected researcher is already assigned.");t.setAssignee(next);logTask(t,p.getOwner(),ProjectTaskEventType.REASSIGNED,t.getStatus(),t.getStatus(),old,next,null);emailService.queueProjectUpdate(CollaborationEmailEventType.PROJECT_TASK_REASSIGNED,old,p.getOwner(),p,"TASK",t.getId(),t.getTitle(),"REASSIGNED",null);emailService.queueProjectUpdate(CollaborationEmailEventType.PROJECT_TASK_REASSIGNED,next,p.getOwner(),p,"TASK",t.getId(),t.getTitle(),t.getStatus().name(),null);taskRepository.saveAndFlush(t);return task(t);}
+    @Override @Transactional public ProjectTaskResponse updateTask(UUID actorId,UUID projectId,UUID id,ProjectTaskUpdateRequest r){ResearchProject p=ownedWritableProject(actorId,projectId);ResearchProjectTask t=taskRepository.findByIdAndProject_IdForUpdate(id,projectId).orElseThrow(()->notFound("Project task not found."));checkVersion(t.getVersion(),r.expectedVersion());if(terminal(t.getStatus()))throw conflict("A completed or cancelled task cannot be edited.");if(t.getStatus()==ProjectTaskStatus.IN_REVIEW)throw conflict("Task details are locked while a submission is awaiting review.");validateDates(r.startDate(),r.dueDate());t.setTitle(text(r.title(),3,180,"Task title"));t.setDescription(optional(r.description(),4000,"Task description"));if(r.requirements()!=null)t.setRequirements(optional(r.requirements(),10000,"Task requirements"));if(r.deliverables()!=null)t.setDeliverables(optional(r.deliverables(),5000,"Task deliverables"));t.setPriority(r.priority());t.setStartDate(r.startDate());t.setDueDate(r.dueDate());logTask(t,p.getOwner(),ProjectTaskEventType.UPDATED,t.getStatus(),t.getStatus(),t.getAssignee(),t.getAssignee(),null);emailService.queueProjectUpdate(CollaborationEmailEventType.PROJECT_TASK_UPDATED,t.getAssignee(),p.getOwner(),p,"TASK",t.getId(),t.getTitle(),"UPDATED",null);taskRepository.saveAndFlush(t);return task(t);}
+    @Override @Transactional public ProjectTaskResponse reassignTask(UUID actorId,UUID projectId,UUID id,ProjectTaskAssigneeRequest r){ResearchProject p=ownedWritableProject(actorId,projectId);ResearchProjectTask t=taskRepository.findByIdAndProject_IdForUpdate(id,projectId).orElseThrow(()->notFound("Project task not found."));checkVersion(t.getVersion(),r.expectedVersion());if(terminal(t.getStatus()))throw conflict("A completed or cancelled task cannot be reassigned.");if(t.getStatus()==ProjectTaskStatus.IN_REVIEW)throw conflict("Task assignment is locked while a submission is awaiting review.");User old=t.getAssignee(),next=eligibleAssignee(p,r.assigneeUserId());if(old.getId().equals(next.getId()))throw bad("The selected researcher is already assigned.");t.setAssignee(next);logTask(t,p.getOwner(),ProjectTaskEventType.REASSIGNED,t.getStatus(),t.getStatus(),old,next,null);emailService.queueProjectUpdate(CollaborationEmailEventType.PROJECT_TASK_REASSIGNED,old,p.getOwner(),p,"TASK",t.getId(),t.getTitle(),"REASSIGNED",null);emailService.queueProjectUpdate(CollaborationEmailEventType.PROJECT_TASK_REASSIGNED,next,p.getOwner(),p,"TASK",t.getId(),t.getTitle(),t.getStatus().name(),null);taskRepository.saveAndFlush(t);return task(t);}
     @Override @Transactional public ProjectTaskResponse updateTaskStatus(UUID actorId,UUID projectId,UUID id,ProjectTaskStatusRequest r){
-        ResearchProject p=ownedOrMemberWritableProject(actorId,projectId);ResearchProjectTask t=task(id,projectId);User actor=user(actorId);boolean owner=p.getOwner().getId().equals(actorId);if(!owner&&!t.getAssignee().getId().equals(actorId))throw denied("Only the Project owner or assigned researcher can update this Task.");checkVersion(t.getVersion(),r.expectedVersion());if(terminal(t.getStatus()))throw conflict("A completed or cancelled task cannot be changed.");ProjectTaskStatus from=t.getStatus(),to=r.status();
+        ResearchProject p=ownedOrMemberWritableProject(actorId,projectId);ResearchProjectTask t=taskRepository.findByIdAndProject_IdForUpdate(id,projectId).orElseThrow(()->notFound("Project task not found."));User actor=user(actorId);boolean owner=p.getOwner().getId().equals(actorId);if(!owner&&!t.getAssignee().getId().equals(actorId))throw denied("Only the Project owner or assigned researcher can update this Task.");checkVersion(t.getVersion(),r.expectedVersion());if(terminal(t.getStatus()))throw conflict("A completed or cancelled task cannot be changed.");ProjectTaskStatus from=t.getStatus(),to=r.status();
         if(to==ProjectTaskStatus.CANCELLED&&!owner)throw denied("Only the Project owner can cancel a Task.");
+        if(to==ProjectTaskStatus.COMPLETED)throw conflict("Tasks must be submitted for review and approved before completion.");
+        if(to==ProjectTaskStatus.IN_REVIEW||to==ProjectTaskStatus.CHANGES_REQUESTED)throw bad("Task review states are controlled by the submission workflow.");
+        if(from==ProjectTaskStatus.IN_REVIEW&&to!=ProjectTaskStatus.CANCELLED)throw conflict("This Task is awaiting review. A reviewer must decide before work can continue.");
         if(to==ProjectTaskStatus.BLOCKED){String reason=text(r.blockedReason(),3,1000,"Blocked reason");t.setBlockedReason(reason);}
         else {t.setBlockedReason(null);}
-        if(to==ProjectTaskStatus.COMPLETED){if(from!=ProjectTaskStatus.IN_PROGRESS&&from!=ProjectTaskStatus.BLOCKED)throw conflict("A task must be in progress or blocked before completion.");t.setCompletedAt(clock.instant());}
-        else if(to==ProjectTaskStatus.CANCELLED){t.setCancelledAt(clock.instant());}
-        else if(to==ProjectTaskStatus.IN_PROGRESS){if(from!=ProjectTaskStatus.TODO&&from!=ProjectTaskStatus.BLOCKED&&from!=ProjectTaskStatus.IN_PROGRESS)throw conflict("Invalid transition to IN_PROGRESS.");}
-        else if(to==ProjectTaskStatus.TODO){if(!owner)throw denied("Only the Project owner can move a Task back to TODO.");if(from!=ProjectTaskStatus.IN_PROGRESS&&from!=ProjectTaskStatus.BLOCKED)throw conflict("Only an open Task can return to TODO.");}
+        if(to==ProjectTaskStatus.CANCELLED){t.setCancelledAt(clock.instant()); cancelPendingTaskSubmission(t, actor, "The Task was cancelled before this submission was reviewed.");}
+        else if(to==ProjectTaskStatus.IN_PROGRESS){if(from!=ProjectTaskStatus.TODO&&from!=ProjectTaskStatus.BLOCKED&&from!=ProjectTaskStatus.IN_PROGRESS&&from!=ProjectTaskStatus.CHANGES_REQUESTED)throw conflict("Invalid transition to IN_PROGRESS.");}
+        else if(to==ProjectTaskStatus.TODO){if(!owner)throw denied("Only the Project owner can move a Task back to TODO.");if(from!=ProjectTaskStatus.IN_PROGRESS&&from!=ProjectTaskStatus.BLOCKED&&from!=ProjectTaskStatus.CHANGES_REQUESTED)throw conflict("Only an open Task can return to TODO.");t.setProgressPercentage(0);}
         else if(to!=ProjectTaskStatus.BLOCKED)throw bad("Unsupported task status.");
         t.setStatus(to);logTask(t,actor,to==ProjectTaskStatus.CANCELLED?ProjectTaskEventType.CANCELLED:ProjectTaskEventType.STATUS_CHANGED,from,to,t.getAssignee(),t.getAssignee(),safeDetail(r.blockedReason(),1000));
         User recipient=owner?t.getAssignee():p.getOwner();CollaborationEmailEventType event=to==ProjectTaskStatus.CANCELLED?CollaborationEmailEventType.PROJECT_TASK_CANCELLED:CollaborationEmailEventType.PROJECT_TASK_STATUS_CHANGED;emailService.queueProjectUpdate(event,recipient,actor,p,"TASK",t.getId(),t.getTitle(),to.name(),null);taskRepository.saveAndFlush(t);return task(t);
     }
     @Override @Transactional(readOnly=true) public List<ProjectTaskEventResponse> taskHistory(UUID actorId,UUID projectId,UUID id){readableProject(actorId,projectId);task(id,projectId);return taskEventRepository.findAllByTask_IdOrderByCreatedAtDescIdDesc(id,PageRequest.of(0,HISTORY_SIZE)).getContent().stream().map(e->new ProjectTaskEventResponse(e.getId(),e.getEventType(),e.getActor().getId(),e.getActor().getUsername(),e.getFromStatus(),e.getToStatus(),id(e.getPreviousAssignee()),id(e.getNewAssignee()),e.getDetail(),e.getCreatedAt())).toList();}
+    @Override @Transactional
+    public ProjectTaskSubmissionResponse submitTaskProgress(UUID actorId, UUID projectId, UUID taskId, ProjectTaskSubmissionCreateRequest request) {
+        ResearchProject project=ownedOrMemberWritableProject(actorId,projectId);
+        User actor=user(actorId); ResearchProjectTask task=taskRepository.findByIdAndProject_IdForUpdate(taskId,projectId).orElseThrow(()->notFound("Project task not found."));
+        if(!task.getAssignee().getId().equals(actorId)) throw denied("Only the assigned researcher can submit progress for this Task.");
+        if(terminal(task.getStatus())) throw conflict("A completed or cancelled Task cannot accept a new submission.");
+        if(task.getStatus()==ProjectTaskStatus.IN_REVIEW) throw conflict("This Task already has a submission awaiting review.");
+        if(request.progressPercentage()<task.getProgressPercentage()) throw bad("Progress cannot be lower than the previously recorded percentage.");
+        String summary=text(request.updateSummary(),10,5000,"Progress update");
+        String evidence=optional(request.evidenceReference(),1000,"Evidence reference");
+        Map<UUID, User> reviewers = new LinkedHashMap<>();
+        if (!project.getOwner().getId().equals(actorId)) reviewers.put(project.getOwner().getId(), project.getOwner());
+        for (ResearchProjectMember member : memberRepository.findActiveMembersByProjectId(projectId)) {
+            TaskReviewRole role = member.getTaskReviewRole();
+            User memberUser = member.getMember();
+            if (memberUser.getId().equals(actorId)) continue;
+            if (role == TaskReviewRole.MENTOR || role == TaskReviewRole.SUPERVISOR) reviewers.put(memberUser.getId(), memberUser);
+        }
+        if (reviewers.isEmpty()) throw conflict("No eligible reviewer is available. The Project owner must designate an active Mentor/Supervisor before this owner-assigned Task can be submitted.");
+        if (request.progressPercentage() < 0 || request.progressPercentage() > 100) throw bad("Progress must be between 0 and 100.");
+        ProjectTaskStatus from=task.getStatus();
+        task.setProgressPercentage(request.progressPercentage()); task.setStatus(ProjectTaskStatus.IN_REVIEW); task.setBlockedReason(null);
+        task=taskRepository.saveAndFlush(task);
+        ResearchProjectTaskSubmission submission=new ResearchProjectTaskSubmission();
+        submission.setTask(task); submission.setProject(project); submission.setSubmittedBy(actor);
+        submission.setProgressPercentage(request.progressPercentage()); submission.setUpdateSummary(summary);
+        submission.setEvidenceReference(evidence); submission.setReviewStatus(ProjectTaskSubmissionStatus.PENDING); submission.setSubmittedAt(clock.instant());
+        submission=taskSubmissionRepository.saveAndFlush(submission);
+        logTask(task,actor,ProjectTaskEventType.SUBMITTED_FOR_REVIEW,from,ProjectTaskStatus.IN_REVIEW,task.getAssignee(),task.getAssignee(),"Progress submitted: "+request.progressPercentage()+"%.");
+        for (User reviewer : reviewers.values()) {
+            emailService.queueProjectUpdate(CollaborationEmailEventType.PROJECT_TASK_STATUS_CHANGED, reviewer, actor, project,
+                    "TASK", task.getId(), task.getTitle(), ProjectTaskStatus.IN_REVIEW.name(), null);
+        }
+        return taskSubmission(submission);
+    }
+
+    @Override @Transactional(readOnly=true)
+    public List<ProjectTaskSubmissionResponse> taskSubmissions(UUID actorId, UUID projectId, UUID taskId) {
+        readableProject(actorId,projectId); task(taskId,projectId);
+        return taskSubmissionRepository.findByTask_IdAndProject_IdOrderBySubmittedAtDescIdDesc(taskId,projectId,PageRequest.of(0,HISTORY_SIZE))
+                .stream().map(this::taskSubmission).toList();
+    }
+
+    @Override @Transactional
+    public ProjectTaskSubmissionResponse reviewTaskSubmission(UUID actorId, UUID projectId, UUID taskId, UUID submissionId, ProjectTaskReviewRequest request) {
+        ResearchProject project=memberOrOwnerWritableProject(actorId,projectId);
+        User reviewer=user(actorId); ResearchProjectTask task=taskRepository.findByIdAndProject_IdForUpdate(taskId,projectId).orElseThrow(()->notFound("Project task not found."));
+        if(task.getAssignee().getId().equals(actorId)) throw denied("The assigned researcher cannot review their own Task submission.");
+        if(!isTaskReviewer(project,actorId)) throw denied("Only the Project owner or an explicitly designated active Mentor/Supervisor can review Tasks.");
+        ResearchProjectTaskSubmission submission=taskSubmissionRepository.findForUpdate(submissionId,taskId,projectId)
+                .orElseThrow(()->notFound("Task submission not found."));
+        ResearchProjectTaskSubmission latest=taskSubmissionRepository.findTopByTask_IdOrderBySubmittedAtDescIdDesc(taskId)
+                .orElseThrow(()->notFound("Task submission not found."));
+        if(!latest.getId().equals(submissionId)) throw conflict("Only the latest Task submission can be reviewed.");
+        if(submission.getReviewStatus()!=ProjectTaskSubmissionStatus.PENDING || task.getStatus()!=ProjectTaskStatus.IN_REVIEW) throw conflict("This submission has already been reviewed or is no longer awaiting review.");
+        String comment=optional(request.comment(),3000,"Review comment");
+        if(request.decision()==ProjectTaskReviewDecision.REQUEST_CHANGES && (comment==null||comment.length()<3)) throw bad("A review comment of at least 3 characters is required when requesting changes.");
+        if (request.decision() == null) throw bad("A review decision is required.");
+        ProjectTaskStatus from=task.getStatus();
+        submission.setReviewedBy(reviewer); submission.setReviewedAt(clock.instant()); submission.setReviewComment(comment);
+        if (request.decision() == ProjectTaskReviewDecision.ACKNOWLEDGE_PROGRESS) {
+            if (submission.getProgressPercentage() >= 100) throw conflict("A 100% submission must be approved or returned for changes, not acknowledged as partial progress.");
+            submission.setReviewStatus(ProjectTaskSubmissionStatus.ACKNOWLEDGED);
+            task.setStatus(ProjectTaskStatus.IN_PROGRESS);
+            task.setCompletedAt(null); task.setCancelledAt(null); task.setBlockedReason(null);
+            logTask(task,reviewer,ProjectTaskEventType.PROGRESS_UPDATED,from,ProjectTaskStatus.IN_PROGRESS,task.getAssignee(),task.getAssignee(),safeDetail(comment,1000));
+        } else if(request.decision()==ProjectTaskReviewDecision.APPROVE) {
+            if(submission.getProgressPercentage()<100) throw conflict("A Task can only be approved when the submitted progress is 100%. Acknowledge partial progress or request changes.");
+            submission.setReviewStatus(ProjectTaskSubmissionStatus.APPROVED); task.setStatus(ProjectTaskStatus.COMPLETED);
+            task.setProgressPercentage(100); task.setCompletedAt(clock.instant()); task.setCancelledAt(null); task.setBlockedReason(null);
+            logTask(task,reviewer,ProjectTaskEventType.REVIEW_APPROVED,from,ProjectTaskStatus.COMPLETED,task.getAssignee(),task.getAssignee(),safeDetail(comment,1000));
+        } else {
+            submission.setReviewStatus(ProjectTaskSubmissionStatus.CHANGES_REQUESTED); task.setStatus(ProjectTaskStatus.CHANGES_REQUESTED);
+            task.setCompletedAt(null); task.setCancelledAt(null); task.setProgressPercentage(submission.getProgressPercentage());
+            logTask(task,reviewer,ProjectTaskEventType.CHANGES_REQUESTED,from,ProjectTaskStatus.CHANGES_REQUESTED,task.getAssignee(),task.getAssignee(),safeDetail(comment,1000));
+        }
+        taskRepository.saveAndFlush(task); submission=taskSubmissionRepository.saveAndFlush(submission);
+        emailService.queueProjectUpdate(CollaborationEmailEventType.PROJECT_TASK_STATUS_CHANGED,task.getAssignee(),reviewer,project,"TASK",task.getId(),task.getTitle(),task.getStatus().name(),null);
+        return taskSubmission(submission);
+    }
+
+    @Override @Transactional
+    public void updateProjectMemberTaskReviewRole(UUID actorId, UUID projectId, UUID memberId, TaskReviewRole role) {
+        ownedWritableProject(actorId,projectId);
+        if(role==null) throw bad("A task review role is required.");
+        ResearchProjectMember member=memberRepository.findActiveMemberForTaskReviewRoleForUpdate(memberId,projectId)
+                .orElseThrow(()->notFound("Active Project member not found."));
+        TaskReviewRole previous=member.getTaskReviewRole();
+        if(previous==role) return;
+        member.setTaskReviewRole(role); memberRepository.saveAndFlush(member);
+        jdbcTemplate.update("INSERT INTO research_project_member_task_review_role_events (project_id,membership_id,member_user_id,actor_user_id,previous_role,new_role,created_at) VALUES (?,?,?,?,?,?,?)",
+                projectId,member.getId(),member.getMember().getId(),actorId,previous.name(),role.name(),java.sql.Timestamp.from(clock.instant()));
+    }
+
+    private boolean isTaskReviewer(ResearchProject project, UUID actorId) {
+        if(project.getOwner().getId().equals(actorId)) return true;
+        return memberRepository.findActiveMembershipForUpdate(project.getId(),actorId)
+                .map(member->member.getTaskReviewRole()==TaskReviewRole.MENTOR || member.getTaskReviewRole()==TaskReviewRole.SUPERVISOR)
+                .orElse(false);
+    }
+
+    private void cancelPendingTaskSubmission(ResearchProjectTask task, User actor, String reason) {
+        taskSubmissionRepository.findTopByTask_IdOrderBySubmittedAtDescIdDesc(task.getId()).ifPresent(submission -> {
+            if (submission.getReviewStatus() != ProjectTaskSubmissionStatus.PENDING) return;
+            submission.setReviewStatus(ProjectTaskSubmissionStatus.CANCELLED);
+            submission.setReviewedBy(actor);
+            submission.setReviewedAt(clock.instant());
+            submission.setReviewComment(reason);
+            taskSubmissionRepository.saveAndFlush(submission);
+        });
+    }
+
+    private ProjectTaskSubmissionResponse taskSubmission(ResearchProjectTaskSubmission submission) {
+        ResearcherProfile submitterProfile=researcherProfileRepository.findById(submission.getSubmittedBy().getId()).orElse(null);
+        User reviewer=submission.getReviewedBy();
+        ResearcherProfile reviewerProfile=reviewer==null?null:researcherProfileRepository.findById(reviewer.getId()).orElse(null);
+        return new ProjectTaskSubmissionResponse(submission.getId(),submission.getTask().getId(),submission.getSubmittedBy().getId(),
+                submission.getSubmittedBy().getUsername(),submitterProfile==null?null:submitterProfile.getDisplayName(),submitterProfile==null?null:submitterProfile.getAvatarUrl(),
+                submission.getProgressPercentage(),submission.getUpdateSummary(),submission.getEvidenceReference(),submission.getReviewStatus(),
+                reviewer==null?null:reviewer.getId(),reviewer==null?null:reviewer.getUsername(),reviewerProfile==null?null:reviewerProfile.getDisplayName(),reviewerProfile==null?null:reviewerProfile.getAvatarUrl(),
+                submission.getReviewComment(),submission.getSubmittedAt(),submission.getReviewedAt());
+    }
 
     // -------------------- Contribution ledger --------------------
     @Override @Transactional public ProjectContributionResponse createContribution(UUID actorId,UUID projectId,ProjectContributionCreateRequest r){
@@ -229,7 +359,7 @@ public class ResearchProjectCollaborationServiceImpl implements ResearchProjectC
     @Override @Transactional(readOnly=true) public List<ProjectAgreementAcknowledgementEventResponse> agreementAcknowledgementHistory(UUID actorId,UUID projectId,UUID agreementId){readableProject(actorId,projectId);agreement(agreementId,projectId);return acknowledgementEventRepository.findAllByAgreement_IdOrderByCreatedAtDescIdDesc(agreementId,PageRequest.of(0,HISTORY_SIZE)).getContent().stream().map(e->new ProjectAgreementAcknowledgementEventResponse(e.getId(),e.getEventType(),e.getMember().getId(),e.getMember().getUsername(),e.getComment(),e.getCreatedAt())).toList();}
 
     // Project lifecycle integration: terminal projects preserve completed work and close all other open execution records.
-    @Override @Transactional public void closeOpenWorkForTerminalProject(UUID ownerId,UUID projectId){ResearchProject p=projectRepository.findOwnedByIdForUpdate(projectId,ownerId).orElseThrow(()->notFound("Project not found."));List<ResearchProjectResponsibility> rs=responsibilityRepository.findAllByProject_IdAndStatusIn(projectId,List.of(ProjectResponsibilityStatus.ASSIGNED,ProjectResponsibilityStatus.ACCEPTED,ProjectResponsibilityStatus.DECLINED,ProjectResponsibilityStatus.IN_PROGRESS));for(ResearchProjectResponsibility r:rs){ProjectResponsibilityStatus from=r.getStatus();r.setStatus(ProjectResponsibilityStatus.CANCELLED);r.setCancelledAt(clock.instant());logResponsibility(r,p.getOwner(),ProjectResponsibilityEventType.CANCELLED,from,r.getStatus(),r.getAssignee(),r.getAssignee(),"Automatically cancelled because the Project entered a terminal lifecycle state.");emailService.queueProjectUpdate(CollaborationEmailEventType.PROJECT_RESPONSIBILITY_CANCELLED,r.getAssignee(),p.getOwner(),p,"RESPONSIBILITY",r.getId(),r.getTitle(),"CANCELLED",null);}List<ResearchProjectTask> ts=taskRepository.findAllByProject_IdAndStatusIn(projectId,List.of(ProjectTaskStatus.TODO,ProjectTaskStatus.IN_PROGRESS,ProjectTaskStatus.BLOCKED));for(ResearchProjectTask t:ts){ProjectTaskStatus from=t.getStatus();t.setStatus(ProjectTaskStatus.CANCELLED);t.setCancelledAt(clock.instant());logTask(t,p.getOwner(),ProjectTaskEventType.CANCELLED,from,t.getStatus(),t.getAssignee(),t.getAssignee(),"Automatically cancelled because the Project entered a terminal lifecycle state.");emailService.queueProjectUpdate(CollaborationEmailEventType.PROJECT_TASK_CANCELLED,t.getAssignee(),p.getOwner(),p,"TASK",t.getId(),t.getTitle(),"CANCELLED",null);}}
+    @Override @Transactional public void closeOpenWorkForTerminalProject(UUID ownerId,UUID projectId){ResearchProject p=projectRepository.findOwnedByIdForUpdate(projectId,ownerId).orElseThrow(()->notFound("Project not found."));List<ResearchProjectResponsibility> rs=responsibilityRepository.findAllByProject_IdAndStatusIn(projectId,List.of(ProjectResponsibilityStatus.ASSIGNED,ProjectResponsibilityStatus.ACCEPTED,ProjectResponsibilityStatus.DECLINED,ProjectResponsibilityStatus.IN_PROGRESS));for(ResearchProjectResponsibility r:rs){ProjectResponsibilityStatus from=r.getStatus();r.setStatus(ProjectResponsibilityStatus.CANCELLED);r.setCancelledAt(clock.instant());logResponsibility(r,p.getOwner(),ProjectResponsibilityEventType.CANCELLED,from,r.getStatus(),r.getAssignee(),r.getAssignee(),"Automatically cancelled because the Project entered a terminal lifecycle state.");emailService.queueProjectUpdate(CollaborationEmailEventType.PROJECT_RESPONSIBILITY_CANCELLED,r.getAssignee(),p.getOwner(),p,"RESPONSIBILITY",r.getId(),r.getTitle(),"CANCELLED",null);}List<ResearchProjectTask> ts=taskRepository.findAllByProject_IdAndStatusIn(projectId,List.of(ProjectTaskStatus.TODO,ProjectTaskStatus.IN_PROGRESS,ProjectTaskStatus.BLOCKED,ProjectTaskStatus.IN_REVIEW,ProjectTaskStatus.CHANGES_REQUESTED));for(ResearchProjectTask t:ts){ProjectTaskStatus from=t.getStatus();cancelPendingTaskSubmission(t,p.getOwner(),"The Project entered a terminal lifecycle state before this submission was reviewed.");t.setStatus(ProjectTaskStatus.CANCELLED);t.setCancelledAt(clock.instant());logTask(t,p.getOwner(),ProjectTaskEventType.CANCELLED,from,t.getStatus(),t.getAssignee(),t.getAssignee(),"Automatically cancelled because the Project entered a terminal lifecycle state.");emailService.queueProjectUpdate(CollaborationEmailEventType.PROJECT_TASK_CANCELLED,t.getAssignee(),p.getOwner(),p,"TASK",t.getId(),t.getTitle(),"CANCELLED",null);}}
 
     /**
      * When a member is removed, their open assignments are handed to the Project Owner.
@@ -262,14 +392,18 @@ public class ResearchProjectCollaborationServiceImpl implements ResearchProjectC
                     formerMember,owner,project,"RESPONSIBILITY",item.getId(),item.getTitle(),"REASSIGNED",null);
         }
         List<ResearchProjectTask> tasks=taskRepository.findAllByProject_IdAndStatusIn(projectId,List.of(
-                ProjectTaskStatus.TODO,ProjectTaskStatus.IN_PROGRESS,ProjectTaskStatus.BLOCKED
+                ProjectTaskStatus.TODO,ProjectTaskStatus.IN_PROGRESS,ProjectTaskStatus.BLOCKED,ProjectTaskStatus.IN_REVIEW,ProjectTaskStatus.CHANGES_REQUESTED
         ));
         for(ResearchProjectTask item:tasks){
             if(!item.getAssignee().getId().equals(removedMemberId)) continue;
             ProjectTaskStatus state=item.getStatus();
+            if (state == ProjectTaskStatus.IN_REVIEW) {
+                cancelPendingTaskSubmission(item, owner, "The assigned member left the Project before review; the Task was reassigned.");
+                item.setStatus(ProjectTaskStatus.IN_PROGRESS);
+            }
             item.setAssignee(owner);
             taskRepository.saveAndFlush(item);
-            logTask(item,owner,ProjectTaskEventType.REASSIGNED,state,state,formerMember,owner,
+            logTask(item,owner,ProjectTaskEventType.REASSIGNED,state,item.getStatus(),formerMember,owner,
                     "Automatically reassigned to the Project Owner after team membership was removed.");
             emailService.queueProjectUpdate(CollaborationEmailEventType.PROJECT_TASK_REASSIGNED,
                     formerMember,owner,project,"TASK",item.getId(),item.getTitle(),"REASSIGNED",null);
@@ -310,7 +444,10 @@ public class ResearchProjectCollaborationServiceImpl implements ResearchProjectC
     private void logTask(ResearchProjectTask x,User actor,ProjectTaskEventType type,ProjectTaskStatus from,ProjectTaskStatus to,User oldAssignee,User newAssignee,String detail){ResearchProjectTaskEvent e=new ResearchProjectTaskEvent();e.setTask(x);e.setProject(x.getProject());e.setActor(actor);e.setEventType(type);e.setFromStatus(from);e.setToStatus(to);e.setPreviousAssignee(oldAssignee);e.setNewAssignee(newAssignee);e.setDetail(detail);e.setCreatedAt(clock.instant());taskEventRepository.save(e);}
     private void logContribution(ResearchProjectContribution x,User actor,ProjectContributionEventType type,ProjectContributionStatus from,ProjectContributionStatus to,String detail){ResearchProjectContributionEvent e=new ResearchProjectContributionEvent();e.setContribution(x);e.setProject(x.getProject());e.setActor(actor);e.setEventType(type);e.setFromStatus(from);e.setToStatus(to);e.setDetail(detail);e.setCreatedAt(clock.instant());contributionEventRepository.save(e);}
     private ProjectResponsibilityResponse responsibility(ResearchProjectResponsibility x){return new ProjectResponsibilityResponse(x.getId(),x.getProject().getId(),x.getTitle(),x.getDescription(),x.getCategory(),x.getStatus(),x.getAssignee().getId(),x.getAssignee().getUsername(),x.getCreatedBy().getId(),x.getStartDate(),x.getDueDate(),x.getAcceptedAt(),x.getCompletedAt(),x.getCancelledAt(),x.getVersion(),x.getCreatedAt(),x.getUpdatedAt());}
-    private ProjectTaskResponse task(ResearchProjectTask x){return new ProjectTaskResponse(x.getId(),x.getProject().getId(),id(x.getResponsibility()),id(x.getMilestone()),x.getTitle(),x.getDescription(),x.getAssignee().getId(),x.getAssignee().getUsername(),x.getPriority(),x.getStatus(),x.getBlockedReason(),x.getStartDate(),x.getDueDate(),x.getCompletedAt(),x.getCancelledAt(),x.getDueDate()!=null&&x.getDueDate().isBefore(businessToday())&&x.getStatus()!=ProjectTaskStatus.COMPLETED&&x.getStatus()!=ProjectTaskStatus.CANCELLED,x.getVersion(),x.getCreatedAt(),x.getUpdatedAt());}
+    private ProjectTaskResponse task(ResearchProjectTask x){
+        ResearcherProfile profile=researcherProfileRepository.findById(x.getAssignee().getId()).orElse(null);
+        return new ProjectTaskResponse(x.getId(),x.getProject().getId(),id(x.getResponsibility()),id(x.getMilestone()),x.getTitle(),x.getDescription(),x.getAssignee().getId(),x.getAssignee().getUsername(),x.getPriority(),x.getStatus(),x.getBlockedReason(),x.getStartDate(),x.getDueDate(),x.getCompletedAt(),x.getCancelledAt(),x.getDueDate()!=null&&x.getDueDate().isBefore(businessToday())&&x.getStatus()!=ProjectTaskStatus.COMPLETED&&x.getStatus()!=ProjectTaskStatus.CANCELLED,x.getVersion(),x.getCreatedAt(),x.getUpdatedAt(),x.getRequirements(),x.getDeliverables(),x.getProgressPercentage(),profile==null?null:profile.getDisplayName(),profile==null?null:profile.getAvatarUrl(),x.getCreatedBy().getUsername());
+    }
     private ProjectContributionResponse contribution(ResearchProjectContribution x){return new ProjectContributionResponse(x.getId(),x.getProject().getId(),x.getContributor().getId(),x.getContributor().getUsername(),x.getCategory(),x.getStatus(),x.getTitle(),x.getDescription(),x.getContributionDate(),id(x.getRelatedTask()),id(x.getRelatedResponsibility()),id(x.getRelatedMilestone()),x.getEvidenceReference(),id(x.getReviewedBy()),x.getReviewedAt(),x.getReviewComment(),x.getDisputeReason(),x.getDisputedAt(),x.getVersion(),x.getCreatedAt(),x.getUpdatedAt());}
     private ProjectWorkingAgreementResponse agreement(ResearchProjectWorkingAgreement a){return new ProjectWorkingAgreementResponse(a.getId(),a.getProject().getId(),a.getVersionNumber(),a.getTitle(),a.getContent(),a.getStatus(),a.getCreatedBy().getId(),a.getCreatedBy().getUsername(),a.getPublishedAt(),a.getVersion(),a.getCreatedAt(),a.getUpdatedAt());}
     private ProjectWorkingAgreementAcknowledgementResponse acknowledgement(ResearchProjectWorkingAgreementAcknowledgement a){return new ProjectWorkingAgreementAcknowledgementResponse(a.getId(),a.getAgreement().getId(),a.getMember().getId(),a.getMember().getUsername(),a.getStatus(),a.getComment(),a.getActedAt(),a.getVersion());}

@@ -9,5 +9,6 @@ public record ResearchProjectTeamResponse(
         UUID ownerUserId,
         String ownerUsername,
         String ownerDisplayName,
+        String ownerAvatarUrl,
         List<ResearchProjectMemberResponse> members
 ) {}

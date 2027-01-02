@@ -1,3 +1,5 @@
+import { wordMatch } from './liveSearch.js';
+import LiveSearch from './LiveSearch.jsx';
 import { createPortal } from 'react-dom';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Skeleton from './Skeleton.jsx';
@@ -379,6 +381,13 @@ export default function ResearchProjectsPage({ affiliations = [], accountRoles =
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
+  // LIVE-GRID: one page is filtered in the browser; more pages ask the server after a pause.
+  useEffect(() => {
+    const draft = searchDraft.trim();
+    if (draft === searchQuery || (!searchQuery && totalPages <= 1 && sharedTotalPages <= 1)) return undefined;
+    const timer = setTimeout(() => { setPage(0); setSharedPage(0); setSearchQuery(draft); }, 350);
+    return () => clearTimeout(timer);
+  }, [searchDraft]);
   const [totalElements, setTotalElements] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -628,6 +637,10 @@ export default function ResearchProjectsPage({ affiliations = [], accountRoles =
   const applySearch = (event) => { event.preventDefault(); setPage(0); setSharedPage(0); setSearchQuery(searchDraft.trim()); };
   const clearFilters = () => { setSearchDraft(''); setSearchQuery(''); setStatusFilter(''); setPage(0); setSharedPage(0); };
   const pageCount = Math.max(totalPages, 1);
+  const liveQuery = totalPages <= 1 && sharedTotalPages <= 1 ? searchDraft.trim() : '';
+  const liveMatch = (item) => wordMatch(liveQuery, item);
+  const shownProjects = projects.filter(liveMatch);
+  const shownShared = sharedProjects.filter(liveMatch);
 
   return (
     <div className="rgp-page">
@@ -636,15 +649,15 @@ export default function ResearchProjectsPage({ affiliations = [], accountRoles =
       <ProjectInvitationsInbox language={language} onMembershipChange={refreshList}/>
       {notice && <div className="rgp-toast" role="status">{notice}</div>}
       <form className="rgp-toolbar" onSubmit={applySearch}>
-        <label className="rgp-search"><ProjectGlyph name="search" size={17}/><input value={searchDraft} onChange={(event) => setSearchDraft(event.target.value)} maxLength={180} placeholder={textFor('search', language)} aria-label={textFor('search', language)}/></label>
+        <LiveSearch className="rgp-search" kinds={['projects']} seedKind="projects" quiet value={searchDraft} onChange={setSearchDraft}  maxLength={180} placeholder={textFor('search', language)} aria-label={textFor('search', language)}>{<><ProjectGlyph name="search" size={17}/></>}{null}</LiveSearch>
         <select className="rgp-status-filter" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(0); setSharedPage(0); }} aria-label={textFor('status', language)}><option value="">{textFor('allStatuses', language)}</option>{PROJECT_STATUSES.map((status) => <option value={status} key={status}>{statusText(status, language)}</option>)}</select>
         <button data-ico="search" type="submit" className="rgp-button rgp-button-secondary">{textFor('searchButton', language)}</button>
         {(searchDraft || searchQuery || statusFilter) && <button data-ico="x" type="button" className="rgp-clear-button" onClick={clearFilters}>{textFor('clear', language)}</button>}
       </form>
-      <div className="rgp-results-line"><b>{totalElements} {textFor('results', language)}</b><span>{loading ? textFor('loading', language) : `${textFor('page', language)} ${page + 1} ${textFor('of', language)} ${pageCount}`}</span></div>
+      <div className="rgp-results-line"><b>{liveQuery ? shownProjects.length : totalElements} {textFor('results', language)}</b><span>{loading ? textFor('loading', language) : `${textFor('page', language)} ${page + 1} ${textFor('of', language)} ${pageCount}`}</span></div>
       {error && <div className="rgp-alert rgp-alert-error" role="alert"><span>{error}</span><button data-ico="refresh" type="button" onClick={() => loadProjects(page)}>{textFor('retry', language)}</button></div>}
       {!loading && !error && !eligibleAffiliations.length && projects.length > 0 && <section className="rgp-affiliation-callout"><div className="rgp-empty-symbol"><ProjectGlyph name="lock" size={22}/></div><div><h3>{textFor('noAffTitle', language)}</h3><p>{textFor('noAffText', language)}</p><button type="button" className="rgp-text-button" onClick={() => onNavigate?.('profile')}>{textFor('openProfile', language)} <ProjectGlyph name="arrow" size={14}/></button></div></section>}
-      {loading ? <div className="rgp-project-grid" aria-busy="true" aria-label={textFor('loading', language)}>{Array.from({ length: 6 }, (_, index) => <div className="rgp-project-skeleton" key={index}><i/><i/><i/><i/></div>)}</div> : !error && projects.length > 0 ? <div className="rgp-project-grid">{projects.map((project) => <article className="rgp-project-card" key={project.id}>
+      {loading ? <div className="rgp-project-grid" aria-busy="true" aria-label={textFor('loading', language)}>{Array.from({ length: 6 }, (_, index) => <div className="rgp-project-skeleton" key={index}><i/><i/><i/><i/></div>)}</div> : !error && projects.length > 0 ? <div className="rgp-project-grid">{!shownProjects.length && <p>{bn ? 'মিল পাওয়া যায়নি।' : 'No matching projects.'}</p>}{shownProjects.map((project) => <article className="rgp-project-card" key={project.id}>
         <div className="rgp-project-card-top"><div className="rgp-project-icon"><ProjectGlyph name="folder" size={20}/></div><StatusPill value={project.status} language={language}/></div>
         <div className="rgp-project-meta"><span>{stageText(project.projectStage, language)}</span>{project.researchArea && <><i/> <span>{project.researchArea}</span></>}</div>
         <h2>{project.title}</h2>
@@ -657,7 +670,7 @@ export default function ResearchProjectsPage({ affiliations = [], accountRoles =
       <section className="rgp-shared-projects">
         <div className="rgp-shared-projects-head"><div><span className="rgp-eyebrow">TEAM MEMBERSHIP</span><h2>{bn ? 'আপনার সঙ্গে share করা project' : 'Shared with you'}</h2><p>{bn ? 'Accepted collaborator হলে project এখানে দেখা যাবে। Owner publish না করা পর্যন্ত limited preview থাকবে।' : 'Accepted collaborators appear here. Projects waiting for owner publication show a limited preview until the workspace opens.'}</p></div><span className="rgp-recruitment-count">{sharedTotalElements}</span></div>
         {sharedError && <div className="rgp-alert rgp-alert-error" role="alert">{sharedError}<button type="button" onClick={() => loadSharedProjects(sharedPage)}>{bn ? 'আবার চেষ্টা' : 'Retry'}</button></div>}
-        {sharedLoading ? <Skeleton variant="list" rows={2} label={bn ? 'Shared project লোড হচ্ছে…' : 'Loading shared projects…'}/> : sharedProjects.length ? <div className="rgp-project-grid">{sharedProjects.map((project) => {
+        {sharedLoading ? <Skeleton variant="list" rows={2} label={bn ? 'Shared project লোড হচ্ছে…' : 'Loading shared projects…'}/> : sharedProjects.length ? <div className="rgp-project-grid">{!shownShared.length && <p>{bn ? 'মিল পাওয়া যায়নি।' : 'No matching projects.'}</p>}{shownShared.map((project) => {
           const waitingForPublish = project.membershipStatus === 'WAITING_FOR_PUBLISH';
           return <article className={`rgp-project-card rgp-shared-project-card${waitingForPublish ? ' rgp-project-awaiting-publish' : ''}`} key={project.id}>
           <div className="rgp-project-card-top"><div className="rgp-project-icon"><ProjectGlyph name="users" size={20}/></div><StatusPill value={project.status} language={language}/></div>

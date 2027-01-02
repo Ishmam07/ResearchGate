@@ -78,7 +78,13 @@ public record ResearcherProfileRequest(
                 @NotBlank(message = "Research tool cannot be blank.")
                 @Size(max = 120, message = "Research tool cannot exceed 120 characters.")
                         String
-                > researchTools
+                > researchTools,
+
+        @Size(max = 1000, message = "Avatar URL cannot exceed 1000 characters.")
+        String avatarUrl
 
 ) {
+    public ResearcherProfileRequest(String displayName, String biography, List<String> fieldsOfInterest, List<String> workingAreas, List<String> skills, List<String> researchGoals, List<String> researchMethods, List<String> researchTools) {
+        this(displayName, biography, fieldsOfInterest, workingAreas, skills, researchGoals, researchMethods, researchTools, null);
+    }
 }

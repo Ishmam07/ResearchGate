@@ -1,3 +1,6 @@
+import PortfolioView from './PortfolioView.jsx';
+import LiveSearch, { openSearch } from './LiveSearch.jsx';
+import { clearSearchCache } from './liveSearch.js';
 import { findHelp } from './guideBrain.js';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Skeleton from './Skeleton.jsx';
@@ -650,7 +653,7 @@ export default function App() {
       }
     }
   };
-  const clearLocalSession=()=>{resetBackendSavedWorkspace();setBackendNotificationUnreadCount(0);setBackendMessageUnreadCount(0);clearCsrfToken();sessionStorage.removeItem('research-gate-session');setAuthSession(null);setResearchProfile(null);setAvailability({availabilityTimezone:'Asia/Dhaka',slots:[]});setAffiliations([]);setAffiliationsLoading(false);setAdminQueue({items:[],page:0,size:20,totalElements:0,totalPages:0,hasNext:false});setAdminKnownCases([]);setProfileMissing(false);setProfileDraftName('');setOpportunityProjectDraft(null);setOpportunityCampaignToManage(null);};
+  const clearLocalSession=()=>{clearSearchCache();resetBackendSavedWorkspace();setBackendNotificationUnreadCount(0);setBackendMessageUnreadCount(0);clearCsrfToken();sessionStorage.removeItem('research-gate-session');setAuthSession(null);setResearchProfile(null);setAvailability({availabilityTimezone:'Asia/Dhaka',slots:[]});setAffiliations([]);setAffiliationsLoading(false);setAdminQueue({items:[],page:0,size:20,totalElements:0,totalPages:0,hasNext:false});setAdminKnownCases([]);setProfileMissing(false);setProfileDraftName('');setOpportunityProjectDraft(null);setOpportunityCampaignToManage(null);};
   const roleNavigate=(next)=>{
     if(next==='public'){
       clearLocalSession();setMode('public');setAuthView(null);setMobileNavOpen(false);setQuery('');setPage('home');setGuideState(null);return;
@@ -835,7 +838,7 @@ export default function App() {
     {page==='requests'&&(backendUser?<React.Suspense fallback={<Skeleton variant="requests" rows={3} label={lang==='bn'?'Applications inbox লোড হচ্ছে…':'Loading applications inbox…'}/>}><BackendRequestsPage language={lang} onOpenMessage={openMessageConversation} initialTab={requestsInitialTab}/></React.Suspense>:<RequestsPage t={t} rows={requestRows} onStatus={setRequestStatus} notify={notify}/>)}
     {page==='messages'&&(backendUser&&!isAdmin?<React.Suspense fallback={<Skeleton variant="messages" rows={3} label={lang==='bn'?'Messages লোড হচ্ছে…':'Loading Messages…'}/>}><DirectMessagesView language={lang} currentUserId={authSession?.userId} initialConversation={initialMessageConversation} onNavigate={navigate}/></React.Suspense>:<MessagesPage t={t} messages={messages} setMessages={setMessages} active={activeConversation} setActive={setActiveConversation} draft={messageDraft} setDraft={setMessageDraft} notify={notify}/>)}
     {page==='feedback'&&<>{backendUser&&<PrototypePageNotice page={page} language={lang}/>}<FeedbackPage t={t} rows={feedbackRows} onStart={f=>setModal({type:'feedback',data:f})}/></>}
-    {page==='portfolio'&&<>{backendUser&&<PrototypePageNotice page={page} language={lang}/>}<PortfolioPage t={t} user={currentUser} projects={projects} notify={notify} affiliationVerified={affiliations.some((item)=>item.current&&item.verificationStatus==='VERIFIED')} onEdit={()=>backendUser?navigate('profile'):notify('Profile editing through the backend is available after account sign-in.')} onSettings={()=>navigate('settings')}/></>}
+    {page==='portfolio'&&<PortfolioView live={backendUser} profile={backendUser?researchProfile:{fieldsOfInterest:['NLP','Reliable AI'],skills:['Python','FastAPI','Vector Search']}} user={currentUser} demoProjects={projects} notify={notify} verified={affiliations.some((item)=>item.current&&item.verificationStatus==='VERIFIED')} onEdit={()=>backendUser?navigate('profile'):notify('Profile editing is available after sign-in.')} onSettings={()=>navigate('settings')} onOpenProjects={()=>navigate('projects')}/>}
     {page==='saved'&&(backendUser&&!isAdmin?<React.Suspense fallback={<Skeleton variant="saved" rows={3} label={lang==='bn'?'Saved Items লোড হচ্ছে…':'Loading Saved Items…'}/>}><SavedItemsPage items={backendSavedItems} loading={backendSavedLoading} error={backendSavedError} onRetry={()=>loadBackendSavedItems().catch(()=>{})} onRemoveItem={toggleBackendSavedItem} onOpenItem={openSavedItem} onNavigate={navigate} language={lang}/></React.Suspense>:<>{backendUser&&<PrototypePageNotice page={page} language={lang}/>}<SavedPage t={t} lang={lang} mode={mode} people={savedPeople} opportunities={savedOpps} onShow={showResearcher} onShowOpportunity={showOpportunity} toggleSaved={toggleSaved} onNavigate={navigate}/></>)}
     {page==='notifications'&&(backendUser?<BackendNotificationsPage language={lang} onOpenNotification={openBackendNotification} onNavigate={navigate} onUnreadCountChange={setBackendNotificationUnreadCount}/>:<NotificationsPage t={t} rows={notifications} setRows={setNotifications} navigate={navigate}/>) }
     {page==='settings'&&<SettingsPage t={t} lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} profileVisible={profileVisible} setProfileVisible={setProfileVisible} backendUser={backendUser} isAdmin={isAdmin} profileVisibility={researchProfile?.profileVisibility} affiliationVerified={affiliations.some((item)=>item.current&&item.verificationStatus==='VERIFIED')} onUpdateProfileVisibility={saveProfileVisibility} emailAlerts={emailAlerts} setEmailAlerts={setEmailAlerts} matchAlerts={matchAlerts} setMatchAlerts={setMatchAlerts} projectReminders={projectReminders} setProjectReminders={setProjectReminders} compactMode={compactMode} setCompactMode={setCompactMode} notify={notify}/>}
@@ -1070,7 +1073,7 @@ function AppTopbar({t,lang,setLang,theme,setTheme,mode,activePage,title,query,se
       {quickItems.map(item=><button key={item.id} className={activePage===item.id?'active':''} data-guide-nav={item.id} aria-current={activePage===item.id?'page':undefined} onClick={()=>navigate(item.id)}><Icon name={item.icon} size={14}/><span>{item.label}</span></button>)}
     </nav>
     <div className="topbar-actions">
-      {mode!=='admin'&&<label className="top-search"><Icon name="search" size={17}/><input aria-label={t('search')} value={query} onChange={e=>{setQuery(e.target.value);if(e.target.value.trim())navigate('discover');}} placeholder={t('search')}/>{query?<button type="button" className="ui-search-clear" aria-label="Clear search" onClick={()=>setQuery('')}><Icon name="x" size={14}/></button>:<kbd>⌘ K</kbd>}</label>}
+      {mode!=='admin'&&(backendUser?<LiveSearch className="top-search" kinds={['projects','opportunities']} value={query} onChange={setQuery} aria-label="Search projects and opportunities" placeholder={lang==='bn'?'প্রজেক্ট ও সুযোগ খুঁজুন…':'Search projects, opportunities…'} onPick={row=>{setQuery('');navigate(row.kind);openSearch(row.kind,row.title);}}>{<Icon name="search" size={17}/>}{<kbd>⌘ K</kbd>}</LiveSearch>:<label className="top-search"><Icon name="search" size={17}/><input aria-label={t('search')} value={query} onChange={e=>{setQuery(e.target.value);if(e.target.value.trim())navigate('discover');}} placeholder={t('search')}/>{query?<button type="button" className="ui-search-clear" aria-label="Clear search" onClick={()=>setQuery('')}><Icon name="x" size={14}/></button>:<kbd>⌘ K</kbd>}</label>)}
       <button className="language-button" aria-label={lang==='en'?'Switch language to Bengali':'Switch language to English'} onClick={()=>setLang(lang==='en'?'bn':'en')}><Icon name="globe" size={15}/><span>{lang==='en'?'বাংলা':'English'}</span></button>
       <button className="nav-icon-control" aria-label={theme==='light'?'Switch to dark mode':'Switch to light mode'} onClick={event=>applyThemeWithRipple(theme==='light'?'dark':'light',setTheme,event)}><Icon name={theme==='light'?'moon':'sun'} size={17}/></button><NightLight className="nav-icon-control" lang={lang}/>
       {(mode!=='admin'||backendUser)&&<div className="notification-bell-anchor">
@@ -1756,6 +1759,7 @@ function ResearcherProfilePage({profile,availability,initialDisplayName='',profi
   const [form,setForm]=useState({
     displayName:profile?.displayName||initialDisplayName||'',
     biography:profile?.biography||'',
+    avatarUrl:profile?.avatarUrl||'',
     fieldsOfInterest:(profile?.fieldsOfInterest||[]).join('\n'),
     workingAreas:(profile?.workingAreas||[]).join('\n'),
     skills:(profile?.skills||[]).join('\n'),
@@ -1773,6 +1777,7 @@ function ResearcherProfilePage({profile,availability,initialDisplayName='',profi
     setForm({
       displayName:profile?.displayName||initialDisplayName||'',
       biography:profile?.biography||'',
+      avatarUrl:profile?.avatarUrl||'',
       fieldsOfInterest:(profile?.fieldsOfInterest||[]).join('\n'),
       workingAreas:(profile?.workingAreas||[]).join('\n'),
       skills:(profile?.skills||[]).join('\n'),
@@ -1793,6 +1798,7 @@ function ResearcherProfilePage({profile,availability,initialDisplayName='',profi
     const payload={
       displayName:form.displayName.trim(),
       biography:form.biography.trim()||null,
+      avatarUrl:form.avatarUrl.trim(),
       fieldsOfInterest:splitValues(form.fieldsOfInterest),
       workingAreas:splitValues(form.workingAreas),
       skills:splitValues(form.skills),
@@ -1831,6 +1837,7 @@ function ResearcherProfilePage({profile,availability,initialDisplayName='',profi
       <div className="rg-profile-form-grid">
         <label className="rg-profile-field rg-profile-field-wide"><span>{isBn?'প্রদর্শিত নাম':'Display name'} <b>*</b></span><input required maxLength={120} value={form.displayName} onChange={e=>updateField('displayName',e.target.value)} placeholder="Your name as researchers will see it"/></label>
         <label className="rg-profile-field rg-profile-field-wide"><span>{isBn?'সংক্ষিপ্ত পরিচিতি':'Biography'}</span><textarea rows="4" maxLength={2000} value={form.biography} onChange={e=>updateField('biography',e.target.value)} placeholder="Tell collaborators about your research background and interests…"/><small>{form.biography.length}/2000 characters</small></label>
+        <label className="rg-profile-field rg-profile-field-wide"><span>{isBn?'প্রোফাইল ছবির URL':'Profile picture URL'}</span><input type="url" maxLength={1000} value={form.avatarUrl} onChange={e=>updateField('avatarUrl',e.target.value)} placeholder="https://example.com/your-photo.jpg"/><small>{isBn?'HTTPS image URL দিলে project team ও task assignment-এ ছবি দেখা যাবে।':'Use an HTTPS image URL. It will appear beside your name in project teams and task assignments.'}</small></label>
         {fieldLabels.map(([key,label,placeholder])=><label className="rg-profile-field" key={key}><span>{label}</span><textarea rows="3" maxLength={2600} value={form[key]} onChange={e=>updateField(key,e.target.value)} placeholder={placeholder}/><small>{isBn?'প্রতি লাইনে একটি item; কমা দিয়েও আলাদা করতে পারেন।':'One item per line or comma-separated · up to 20 items, 120 characters each'}</small></label>)}
       </div>
       <div className="rg-profile-form-footer"><span><Icon name="lock" size={15}/> {isBn?'নতুন প্রোফাইল private থাকবে।':'New profiles are private by default.'}</span><Button type="submit" disabled={saving||!form.displayName.trim()} icon="check">{saving?(isBn?'সংরক্ষণ হচ্ছে…':'Saving…'):(profile?'Update researcher profile':'Create researcher profile')}</Button></div>

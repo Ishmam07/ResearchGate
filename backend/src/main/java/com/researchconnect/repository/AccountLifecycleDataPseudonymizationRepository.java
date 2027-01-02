@@ -569,7 +569,7 @@ public class AccountLifecycleDataPseudonymizationRepository {
                     JOIN research_projects project ON project.id = task.project_id
                     WHERE task.assignee_user_id = ?
                       AND project.owner_user_id <> ?
-                      AND task.status IN ('TODO', 'IN_PROGRESS', 'BLOCKED')
+                      AND task.status IN ('TODO', 'IN_PROGRESS', 'BLOCKED', 'IN_REVIEW', 'CHANGES_REQUESTED')
                     FOR UPDATE OF task
                 ), updated AS (
                     UPDATE research_project_tasks task
@@ -637,7 +637,7 @@ public class AccountLifecycleDataPseudonymizationRepository {
                     FROM research_project_tasks task
                     JOIN research_projects project ON project.id = task.project_id
                     WHERE project.owner_user_id = ?
-                      AND task.status IN ('TODO', 'IN_PROGRESS', 'BLOCKED')
+                      AND task.status IN ('TODO', 'IN_PROGRESS', 'BLOCKED', 'IN_REVIEW', 'CHANGES_REQUESTED')
                     FOR UPDATE OF task
                 ), updated AS (
                     UPDATE research_project_tasks task
