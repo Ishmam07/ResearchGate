@@ -35,3 +35,14 @@
 .ah-menu label input::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff}
 .ah-menu label input:checked{background:#9ca3af}.ah-menu label input:checked::after{left:21px}
 .ah-back{background:none;border:0;color:var(--muted);cursor:pointer;padding:0}
+
+/* profile menu, matched to the reference */
+.ah-menu-wrap .ah-menu{width:min(352px,92vw);padding:0;border:0;border-radius:22px;background:var(--surface,#1f1f22);max-height:calc(100vh - 90px)}
+.ah-menu .ah-me{padding:22px 16px 18px;gap:6px}
+.ah-menu .ah-me b{font-size:16px}.ah-menu .ah-me small{font-size:13px}
+.ah-menu .ah-me mark{background:rgba(14,165,233,.14);color:#0ea5e9;padding:3px 12px}
+.ah-menu-wrap .ah-menu>button,.ah-menu-wrap .ah-menu>label{min-height:56px;width:100%;margin:0;padding:8px 18px;gap:16px;border:0;border-radius:0;font-size:16px;font-weight:500;justify-content:flex-start}
+.ah-menu i{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;flex:none;color:var(--muted);font-style:normal}
+.ah-menu-wrap .ah-menu>.ah-out{color:var(--text);border-top:1px solid var(--line);min-height:68px}
+.ah-menu .ah-out i{background:rgba(239,68,68,.15);color:#ef4444}
+.ah-menu label input:checked{background:#71717a}

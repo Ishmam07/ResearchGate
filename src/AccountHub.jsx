@@ -85,12 +85,12 @@ export function ProfileMenu({ user, email, theme, setTheme, navigate, openThemes
     <button className="ah-trigger" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Open profile menu"><Photo user={user} /></button>
     {open && <div className="ah-menu">
       <div className="ah-me"><Photo user={user} /><b>{user.name}</b><small>{email}</small><mark>{user.role}</mark></div>
-      <button onClick={go(() => navigate('dashboard'))}><Icon name="home" />Dashboard</button>
-      <button onClick={go(() => navigate('accounts'))}><Icon name="user" />Accounts</button>
-      <button onClick={go(() => navigate('accounts', 'report'))}><Icon name="help" />Report an issue</button>
-      <label><Icon name="moon" />Dark theme<input type="checkbox" role="switch" checked={theme === 'dark'} onChange={(e) => setTheme(e.target.checked ? 'dark' : 'light')} /></label>
-      <button onClick={go(openThemes)}><Icon name="sliders" />Themes &amp; Colours</button>
-      <button className="ah-out" onClick={go(onSignOut)}><Icon name="logout" />Sign out</button>
+      <button onClick={go(() => navigate('dashboard'))}><i><Icon name="home" size={19} /></i>Dashboard</button>
+      <button onClick={go(() => navigate('accounts'))}><i><Icon name="user" size={19} /></i>Accounts</button>
+      <button onClick={go(() => navigate('accounts', 'report'))}><i><Icon name="help" size={19} /></i>Report an issue</button>
+      <label><i><Icon name="moon" size={19} /></i>Dark theme<input type="checkbox" role="switch" checked={theme === 'dark'} onChange={(e) => setTheme(e.target.checked ? 'dark' : 'light')} /></label>
+      <button onClick={go(openThemes)}><i><Icon name="sliders" size={19} /></i>Themes &amp; Colours</button>
+      <button className="ah-out" onClick={go(onSignOut)}><i><Icon name="logout" size={19} /></i>Sign out</button>
     </div>}
   </div>;
 }
