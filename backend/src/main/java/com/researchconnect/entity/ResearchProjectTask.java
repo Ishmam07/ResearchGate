@@ -22,6 +22,9 @@ public class ResearchProjectTask {
     @ManyToOne(fetch=FetchType.LAZY, optional=false) @JoinColumn(name="created_by_user_id", nullable=false, updatable=false) private User createdBy;
     @Column(nullable=false, length=180) private String title;
     @Column(columnDefinition="text") private String description;
+    @Column(columnDefinition="text") private String requirements;
+    @Column(columnDefinition="text") private String deliverables;
+    @Column(name="progress_percentage", nullable=false) private int progressPercentage=0;
     @Enumerated(EnumType.STRING) @Column(nullable=false, length=16) private ProjectTaskPriority priority=ProjectTaskPriority.MEDIUM;
     @Enumerated(EnumType.STRING) @Column(nullable=false, length=20) private ProjectTaskStatus status=ProjectTaskStatus.TODO;
     @Column(name="blocked_reason", length=1000) private String blockedReason;

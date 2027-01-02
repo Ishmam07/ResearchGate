@@ -113,10 +113,15 @@ class ResearchProjectCollaborationServiceIntegrationTest {
                         "Collect ten consented Bangla audio samples.",
                         responsibility.id(), null, fixture.member().getId(),
                         ProjectTaskPriority.HIGH,
-                        LocalDate.now(ZoneId.of("Asia/Dhaka")), LocalDate.now(ZoneId.of("Asia/Dhaka")).plusDays(5)
+                        LocalDate.now(ZoneId.of("Asia/Dhaka")), LocalDate.now(ZoneId.of("Asia/Dhaka")).plusDays(5),
+                        "Use approved consent records and anonymize identifiers before dataset publication.",
+                        "A validated CSV manifest and a short collection note."
                 )
         );
         assertEquals(ProjectTaskStatus.TODO, task.status());
+        assertTrue(task.requirements().contains("approved consent"));
+        assertTrue(task.deliverables().contains("CSV manifest"));
+        assertEquals("Researcher " + fixture.member().getUsername(), task.assigneeDisplayName());
 
         ProjectTaskResponse started = collaborationService.updateTaskStatus(
                 fixture.member().getId(), fixture.projectId(), task.id(),
@@ -130,11 +135,48 @@ class ResearchProjectCollaborationServiceIntegrationTest {
         assertEquals(ProjectTaskStatus.BLOCKED, blocked.status());
         assertNotNull(blocked.blockedReason());
 
-        ProjectTaskResponse completed = collaborationService.updateTaskStatus(
+        ResponseStatusException directCompletion = assertThrows(ResponseStatusException.class, () ->
+                collaborationService.updateTaskStatus(
+                        fixture.member().getId(), fixture.projectId(), task.id(),
+                        new ProjectTaskStatusRequest(ProjectTaskStatus.COMPLETED, null, blocked.version())
+                ));
+        assertEquals(409, directCompletion.getStatusCode().value(), "An assignee cannot mark a task complete without review.");
+
+        ProjectTaskSubmissionResponse partial = collaborationService.submitTaskProgress(
                 fixture.member().getId(), fixture.projectId(), task.id(),
-                new ProjectTaskStatusRequest(ProjectTaskStatus.COMPLETED, null, blocked.version())
+                new ProjectTaskSubmissionCreateRequest(60,
+                        "Collected the first six consented Bangla audio samples and documented consent metadata.",
+                        "https://example.com/partial-dataset-notes")
         );
+        assertEquals(ProjectTaskSubmissionStatus.PENDING, partial.reviewStatus());
+        assertEquals(ProjectTaskStatus.IN_REVIEW,
+                collaborationService.getTask(fixture.owner().getId(), fixture.projectId(), task.id()).status());
+        ProjectTaskSubmissionResponse acknowledged = collaborationService.reviewTaskSubmission(
+                fixture.owner().getId(), fixture.projectId(), task.id(), partial.id(),
+                new ProjectTaskReviewRequest(ProjectTaskReviewDecision.ACKNOWLEDGE_PROGRESS, "The current progress and consent notes look good."));
+        assertEquals(ProjectTaskSubmissionStatus.ACKNOWLEDGED, acknowledged.reviewStatus());
+        ProjectTaskResponse inProgressAfterReview = collaborationService.getTask(fixture.owner().getId(), fixture.projectId(), task.id());
+        assertEquals(ProjectTaskStatus.IN_PROGRESS, inProgressAfterReview.status());
+        assertEquals(60, inProgressAfterReview.progressPercentage());
+
+        ProjectTaskSubmissionResponse submitted = collaborationService.submitTaskProgress(
+                fixture.member().getId(), fixture.projectId(), task.id(),
+                new ProjectTaskSubmissionCreateRequest(100,
+                        "Collected and checked all ten consented Bangla audio samples and recorded the dataset manifest.",
+                        "https://example.com/dataset-manifest")
+        );
+        assertEquals(ProjectTaskSubmissionStatus.PENDING, submitted.reviewStatus());
+        assertEquals(ProjectTaskStatus.IN_REVIEW,
+                collaborationService.getTask(fixture.owner().getId(), fixture.projectId(), task.id()).status());
+
+        ProjectTaskSubmissionResponse reviewed = collaborationService.reviewTaskSubmission(
+                fixture.owner().getId(), fixture.projectId(), task.id(), submitted.id(),
+                new ProjectTaskReviewRequest(ProjectTaskReviewDecision.APPROVE, "Verified the deliverables and evidence."));
+        assertEquals(ProjectTaskSubmissionStatus.APPROVED, reviewed.reviewStatus());
+        assertEquals(2, collaborationService.taskSubmissions(fixture.owner().getId(), fixture.projectId(), task.id()).size());
+        ProjectTaskResponse completed = collaborationService.getTask(fixture.owner().getId(), fixture.projectId(), task.id());
         assertEquals(ProjectTaskStatus.COMPLETED, completed.status());
+        assertEquals(100, completed.progressPercentage());
         assertNotNull(completed.completedAt());
         assertTrue(collaborationService.taskHistory(
                 fixture.owner().getId(), fixture.projectId(), task.id()).size() >= 4);
@@ -147,6 +189,71 @@ class ResearchProjectCollaborationServiceIntegrationTest {
         assertTrue(outboxRepository.countByEventTypeAndDeliveryStatus(
                 CollaborationEmailEventType.PROJECT_RESPONSIBILITY_STATUS_CHANGED, NotificationDeliveryStatus.PENDING) >= 1);
         assertNotNull(inProgress);
+    }
+
+    @Test
+    void cancellingTaskClosesAnyPendingReviewSubmission() {
+        Fixture fixture = createActiveTeamFixture();
+        ProjectTaskResponse task = collaborationService.createTask(
+                fixture.owner().getId(), fixture.projectId(),
+                new ProjectTaskCreateRequest("Prepare the initial data dictionary", "Document fields used in the pilot dataset.",
+                        null, null, fixture.member().getId(), ProjectTaskPriority.MEDIUM, null,
+                        LocalDate.now(ZoneId.of("Asia/Dhaka")).plusDays(5),
+                        "Describe each field and allowed values.", "A reviewed Markdown data dictionary."));
+        ProjectTaskSubmissionResponse pending = collaborationService.submitTaskProgress(
+                fixture.member().getId(), fixture.projectId(), task.id(),
+                new ProjectTaskSubmissionCreateRequest(35,
+                        "Drafted the first version of the data dictionary and documented six dataset fields.", null));
+        ProjectTaskResponse inReview = collaborationService.getTask(fixture.owner().getId(), fixture.projectId(), task.id());
+
+        ProjectTaskResponse cancelled = collaborationService.updateTaskStatus(
+                fixture.owner().getId(), fixture.projectId(), task.id(),
+                new ProjectTaskStatusRequest(ProjectTaskStatus.CANCELLED, null, inReview.version()));
+
+        assertEquals(ProjectTaskStatus.CANCELLED, cancelled.status());
+        ProjectTaskSubmissionResponse closed = collaborationService.taskSubmissions(
+                        fixture.owner().getId(), fixture.projectId(), task.id()).stream()
+                .filter(item -> item.id().equals(pending.id())).findFirst().orElseThrow();
+        assertEquals(ProjectTaskSubmissionStatus.CANCELLED, closed.reviewStatus());
+        assertEquals(fixture.owner().getUsername(), closed.reviewedByUsername());
+        assertNotNull(closed.reviewedAt());
+    }
+
+    @Test
+    void designatedSupervisorCanAcknowledgeProgressButAssigneeCannotReviewTheirOwnSubmission() {
+        Fixture fixture = createActiveTeamFixture();
+        User admin = createUser("admin", "ADMIN");
+        User supervisor = createUser("supervisor", "FACULTY");
+        createVerifiedAffiliation(supervisor, AffiliationType.FACULTY, admin);
+        createProfile(supervisor, ProfileVisibility.PUBLIC);
+        var invite = invitationService.createInvitation(fixture.owner().getId(), fixture.projectId(),
+                new ResearchProjectInvitationCreateRequest(supervisor.getId(), "Join as a project supervisor."));
+        invitationService.decideInvitation(supervisor.getId(), invite.id(),
+                new ResearchProjectInvitationDecisionRequest(ResearchProjectInvitationStatus.ACCEPTED));
+        var team = invitationService.getProjectTeam(fixture.owner().getId(), fixture.projectId());
+        var supervisorMembership = team.members().stream()
+                .filter(member -> member.userId().equals(supervisor.getId())).findFirst().orElseThrow();
+        collaborationService.updateProjectMemberTaskReviewRole(fixture.owner().getId(), fixture.projectId(),
+                supervisorMembership.id(), TaskReviewRole.SUPERVISOR);
+
+        ProjectTaskResponse task = collaborationService.createTask(fixture.owner().getId(), fixture.projectId(),
+                new ProjectTaskCreateRequest("Review the pilot data labels", "Check the consistency of the pilot labels.",
+                        null, null, fixture.member().getId(), ProjectTaskPriority.MEDIUM, null,
+                        LocalDate.now(ZoneId.of("Asia/Dhaka")).plusDays(7),
+                        "Compare every sample against the agreed annotation rules.", "A reviewed label file with flagged disagreements."));
+        ProjectTaskSubmissionResponse submission = collaborationService.submitTaskProgress(fixture.member().getId(),
+                fixture.projectId(), task.id(), new ProjectTaskSubmissionCreateRequest(45,
+                        "Reviewed the first batch of labels and listed cases needing expert judgement.", null));
+
+        assertThrows(org.springframework.security.access.AccessDeniedException.class, () ->
+                collaborationService.reviewTaskSubmission(fixture.member().getId(), fixture.projectId(), task.id(),
+                        submission.id(), new ProjectTaskReviewRequest(ProjectTaskReviewDecision.ACKNOWLEDGE_PROGRESS, null)));
+        ProjectTaskSubmissionResponse acknowledged = collaborationService.reviewTaskSubmission(supervisor.getId(),
+                fixture.projectId(), task.id(), submission.id(),
+                new ProjectTaskReviewRequest(ProjectTaskReviewDecision.ACKNOWLEDGE_PROGRESS, "Labels look consistent so far."));
+        assertEquals(ProjectTaskSubmissionStatus.ACKNOWLEDGED, acknowledged.reviewStatus());
+        assertEquals(ProjectTaskStatus.IN_PROGRESS,
+                collaborationService.getTask(supervisor.getId(), fixture.projectId(), task.id()).status());
     }
 
     @Test

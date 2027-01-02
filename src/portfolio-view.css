@@ -1,0 +1,28 @@
+.pv{display:grid;gap:14px;animation:pv-in .4s ease both}
+.pv section,.pv-stats>div{min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:22px;color:var(--text)}
+.pv-hero{display:flex;align-items:flex-start;gap:20px}
+.pv-hero>div{min-width:0;overflow-wrap:anywhere}
+.pv-hero h1{margin:0 0 4px;font-size:28px}.pv p{margin:4px 0;color:var(--muted)}
+.pv-avatar{flex:none;display:grid;place-items:center;width:72px;height:72px;border-radius:50%;overflow:hidden;background:var(--surface-3);font-weight:700;font-size:22px}
+.pv-avatar img{width:100%;height:100%;object-fit:cover}
+.pv small.ok{color:#137a52}
+:root[data-theme=dark] .pv small.ok{color:#4fd1a0}.pv-bio{max-width:52ch}
+.pv-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.pv-actions button,.pv-chips span{border:1px solid var(--line-strong);background:var(--surface-2);color:var(--text);border-radius:999px;padding:8px 14px;transition:transform .18s,background .18s}
+.pv-actions button{cursor:pointer}
+.pv-actions button:hover{transform:translateY(-2px)}
+.pv-actions .main{background:var(--text);color:var(--surface)}
+.pv-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.pv-stats b{display:block;font-size:30px}.pv-stats span{color:var(--muted);font-size:13px}
+.pv-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+.pv h3{margin:0 0 12px;font-size:16px}.pv-group+.pv-group{margin-top:22px}
+.pv-chips{display:flex;flex-wrap:wrap;gap:8px}
+.pv-link{background:none;border:0;padding:0;color:var(--text);text-decoration:underline;cursor:pointer}
+.pv-project{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;width:100%;margin-top:10px;padding:14px;text-align:left;background:var(--surface-2);color:var(--text);border:0;border-radius:14px;cursor:pointer;transition:transform .18s}
+.pv-project:hover{transform:translateX(4px)}
+.pv-project b{overflow-wrap:anywhere}.pv-project span{grid-column:1;color:var(--muted);font-size:12px}
+.pv-project small{grid-column:2;grid-row:1;text-transform:capitalize;color:var(--muted)}
+@media(max-width:900px){.pv-grid{grid-template-columns:minmax(0,1fr)}.pv-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){.pv,.pv *{animation:none;transition:none}}
+@keyframes pv-in{from{opacity:0;transform:translateY(10px)}}
+@media(max-width:560px){.pv-hero{flex-direction:column}.pv section,.pv-stats>div{padding:16px}.pv-hero h1{font-size:23px}}

@@ -314,6 +314,14 @@ export const researchGateApi = {
     apiRequest(`/research-projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/status`, { method: 'PATCH', body: update }),
   getProjectTaskHistory: (projectId, taskId) =>
     apiRequest(`/research-projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/history`),
+  getProjectTaskSubmissions: (projectId, taskId) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/submissions`),
+  submitProjectTaskProgress: (projectId, taskId, submission) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/submissions`, { method: 'POST', body: submission }),
+  reviewProjectTaskSubmission: (projectId, taskId, submissionId, review) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/tasks/${encodeURIComponent(taskId)}/submissions/${encodeURIComponent(submissionId)}/review`, { method: 'POST', body: review }),
+  updateProjectMemberTaskReviewRole: (projectId, membershipId, taskReviewRole) =>
+    apiRequest(`/research-projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(membershipId)}/task-review-role`, { method: 'PATCH', body: { taskReviewRole } }),
 
   // Project contribution ledger (Phase 8.4)
   getProjectContributionSummary: (projectId) =>

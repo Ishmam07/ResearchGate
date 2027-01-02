@@ -1,6 +1,7 @@
 package com.researchconnect.entity;
 
 import com.researchconnect.enums.ResearchProjectMembershipStatus;
+import com.researchconnect.enums.TaskReviewRole;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -61,6 +62,10 @@ public class ResearchProjectMember {
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
     private ResearchProjectMembershipStatus status = ResearchProjectMembershipStatus.ACTIVE;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "task_review_role", nullable = false, length = 20)
+    private TaskReviewRole taskReviewRole = TaskReviewRole.MEMBER;
 
     @Column(name = "joined_at", nullable = false, updatable = false)
     private Instant joinedAt;

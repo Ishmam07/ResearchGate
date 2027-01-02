@@ -21,6 +21,10 @@ public interface ResearchProjectCollaborationService {
  ProjectTaskResponse reassignTask(UUID actorId,UUID projectId,UUID taskId,ProjectTaskAssigneeRequest request);
  ProjectTaskResponse updateTaskStatus(UUID actorId,UUID projectId,UUID taskId,ProjectTaskStatusRequest request);
  java.util.List<ProjectTaskEventResponse> taskHistory(UUID actorId,UUID projectId,UUID taskId);
+ ProjectTaskSubmissionResponse submitTaskProgress(UUID actorId, UUID projectId, UUID taskId, ProjectTaskSubmissionCreateRequest request);
+ java.util.List<ProjectTaskSubmissionResponse> taskSubmissions(UUID actorId, UUID projectId, UUID taskId);
+ ProjectTaskSubmissionResponse reviewTaskSubmission(UUID actorId, UUID projectId, UUID taskId, UUID submissionId, ProjectTaskReviewRequest request);
+ void updateProjectMemberTaskReviewRole(UUID actorId, UUID projectId, UUID memberId, TaskReviewRole role);
  ProjectContributionResponse createContribution(UUID actorId,UUID projectId,ProjectContributionCreateRequest request);
  java.util.List<ProjectContributionContributorSummaryResponse> contributionSummary(UUID actorId,UUID projectId);
  ProjectContributionPageResponse listContributions(UUID actorId,UUID projectId,ProjectContributionStatus status,ProjectContributionCategory category,UUID contributorId,int page,int size);

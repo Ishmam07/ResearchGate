@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Skeleton from './Skeleton.jsx';
 import { researchGateApi as api } from './api.js';
+import ProjectAvatar from './ProjectAvatar.jsx';
 import './phase8-team.css';
 
 function initials(value) {
@@ -190,14 +191,14 @@ export default function ProjectTeamPanel({ projectId, currentUsername, currentUs
         <>
           <div className="rgp-phase8-team-list">
             <article className="rgp-phase8-member-card rgp-phase8-owner-card">
-              <span className="rgp-phase8-avatar">{initials(team.ownerDisplayName || team.ownerUsername)}</span>
+              <ProjectAvatar className="rgp-phase8-avatar-photo" src={team.ownerAvatarUrl} name={team.ownerDisplayName} username={team.ownerUsername} size="md"/>
               <div className="rgp-phase8-member-copy"><b>{team.ownerDisplayName || team.ownerUsername}</b><small>@{team.ownerUsername}</small></div>
               <span className="rgp-phase8-role-pill">{bn ? 'Project owner' : 'Project owner'}</span>
               {!isOwner && isCurrentMember && <button type="button" className="rgp-button rgp-button-secondary rgp-button-small" onClick={() => openMessageConversation()} disabled={Boolean(busyId)}>{busyId === 'message:owner' ? (bn ? 'খুলছে…' : 'Opening…') : (bn ? 'বার্তা' : 'Message')}</button>}
             </article>
             {members.map((member) => (
               <article className="rgp-phase8-member-card" key={member.id}>
-                <span className="rgp-phase8-avatar">{initials(member.displayName || member.username)}</span>
+                <ProjectAvatar className="rgp-phase8-avatar-photo" src={member.avatarUrl} name={member.displayName} username={member.username} size="md"/>
                 <div className="rgp-phase8-member-copy"><b>{member.displayName || member.username}</b><small>@{member.username}{affiliationLabel(member) ? ` · ${affiliationLabel(member)}` : ''}</small></div>
                 <span className="rgp-phase8-role-pill">{member.recruitmentRoleName || (bn ? 'Member' : 'Member')}</span>
                 {member.status === 'WAITING_FOR_PUBLISH' && <span className="rgp-phase8-role-pill rgp-phase8-waiting-pill">{bn ? 'Publish অপেক্ষায়' : 'Waiting for publish'}</span>}
@@ -225,7 +226,7 @@ export default function ProjectTeamPanel({ projectId, currentUsername, currentUs
                   const isSelf = Boolean(currentUsername && person.username?.toLowerCase() === currentUsername.toLowerCase());
                   const disabled = !canInvite || alreadyMember || alreadyInvited || isSelf || Boolean(busyId);
                   return <article className="rgp-phase8-researcher-result" key={person.userId}>
-                    <span className="rgp-phase8-avatar">{initials(person.displayName || person.username)}</span>
+                    <ProjectAvatar className="rgp-phase8-avatar-photo" src={person.avatarUrl} name={person.displayName} username={person.username} size="md"/>
                     <div className="rgp-phase8-member-copy"><b>{person.displayName || person.username}</b><small>@{person.username}</small>{person.biography && <p>{person.biography}</p>}</div>
                     {isSelf ? <span className="rgp-phase8-state-label">{bn ? 'You' : 'You'}</span> : alreadyMember ? <span className="rgp-phase8-state-label">{bn ? 'Already member' : 'Already a member'}</span> : alreadyInvited ? <span className="rgp-phase8-state-label">{bn ? 'Invited' : 'Invited'}</span> : <button type="button" className="rgp-button rgp-button-primary rgp-button-small" onClick={() => inviteResearcher(person)} disabled={disabled}>{busyId === person.userId ? (bn ? 'পাঠাচ্ছে…' : 'Sending…') : (bn ? 'Invite' : 'Invite')}</button>}
                   </article>;

@@ -1,0 +1,13 @@
+.ls{position:relative;min-width:0;flex:1}
+.ls>label{width:100%;transition:box-shadow .25s,transform .25s,background .25s}
+.ls>label:focus-within{transform:translateY(-1px);box-shadow:0 8px 28px rgba(0,0,0,.35),0 0 0 2px var(--line-strong)}
+.ls-pop{position:absolute;top:calc(100% + 8px);left:0;right:0;z-index:80;min-width:260px;max-height:min(420px,60vh);overflow-y:auto;padding:6px;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 44px rgba(0,0,0,.35);opacity:0;visibility:hidden;transform:translateY(-6px);transition:opacity .2s,transform .2s,visibility .2s}
+.ls-pop.on{opacity:1;visibility:visible;transform:none}
+.ls-pop button{display:grid;gap:2px;width:100%;padding:10px 12px;background:none;border:0;border-radius:9px;color:inherit;text-align:left;cursor:pointer}
+.ls-pop button[aria-selected=true]{background:var(--surface-2)}
+.ls-pop small,.ls-pop p{font-size:12px;opacity:.65}.ls-pop p{margin:0;padding:10px 12px}
+.ls-pop mark{background:none;color:var(--cc-mark,#eeda9f);font-weight:700}
+.ls-bar{display:block;height:2px;width:30%;background:var(--cc-mark,#eeda9f);opacity:0}
+.ls-bar.on{opacity:1;animation:ls-run .9s ease-in-out infinite alternate}
+@keyframes ls-run{to{transform:translateX(230%)}}
+@media(prefers-reduced-motion:reduce){.ls *{transition:none!important;animation:none!important}}

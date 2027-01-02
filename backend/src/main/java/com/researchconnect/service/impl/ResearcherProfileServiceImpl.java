@@ -26,6 +26,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.time.DayOfWeek;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -100,6 +102,7 @@ public class ResearcherProfileServiceImpl
         profile.setUser(user);
         profile.setDisplayName(displayName);
         profile.setBiography(biography);
+        profile.setAvatarUrl(normalizeAvatarUrl(request.avatarUrl()));
         profile.setProfileVisibility(ProfileVisibility.PRIVATE);
 
         addFocusAreas(
@@ -210,6 +213,9 @@ public class ResearcherProfileServiceImpl
 
         profile.setDisplayName(displayName);
         profile.setBiography(biography);
+        if (request.avatarUrl() != null) {
+            profile.setAvatarUrl(normalizeAvatarUrl(request.avatarUrl()));
+        }
 
         profile.getFocusAreas().clear();
 
@@ -648,6 +654,23 @@ public class ResearcherProfileServiceImpl
         return normalizedSlots;
     }
 
+    private String normalizeAvatarUrl(String value) {
+        if (value == null || value.isBlank()) return null;
+        String normalized = value.trim();
+        if (normalized.length() > 1000) throw ProfileFlowException.invalidProfileInput();
+        try {
+            URI uri = new URI(normalized);
+            String scheme = uri.getScheme();
+            if (uri.getHost() == null || uri.getUserInfo() != null || scheme == null
+                    || !scheme.equalsIgnoreCase("https")) {
+                throw ProfileFlowException.invalidProfileInput();
+            }
+            return normalized;
+        } catch (URISyntaxException exception) {
+            throw ProfileFlowException.invalidProfileInput();
+        }
+    }
+
     // ==========================================
     // CONVERT PROFILE TO STANDARD RESPONSE
     // ==========================================
@@ -704,7 +727,8 @@ public class ResearcherProfileServiceImpl
                 researchGoals,
                 researchMethods,
                 researchTools,
-                profile.getUpdatedAt()
+                profile.getUpdatedAt(),
+                profile.getAvatarUrl()
         );
     }
 
