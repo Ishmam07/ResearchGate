@@ -215,6 +215,9 @@ public class SecurityConfig {
                                 "/api/v1/notifications/**"
                         ).authenticated()
 
+                        // Each signed-in account manages only its own settings.
+                        .requestMatchers("/api/v1/account/**").authenticated()
+
                         // Deny every endpoint not explicitly permitted.
 
                         .anyRequest().denyAll()
