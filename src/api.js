@@ -168,6 +168,9 @@ export const researchGateApi = {
   }),
 
   // Researcher profile and availability
+  getAccountSettings: () => apiRequest('/account/settings'),
+  saveAccountSettings: (body) => apiRequest('/account/settings', { method: 'PUT', body }),
+  reportIssue: (message) => apiRequest('/account/issues', { method: 'POST', body: { message } }),
   getMyProfile: () => apiRequest('/profiles/me'),
   createMyProfile: (profile) => apiRequest('/profiles/me', {
     method: 'POST', body: profile,
